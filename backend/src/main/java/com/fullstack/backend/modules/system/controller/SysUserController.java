@@ -19,19 +19,9 @@ public class SysUserController {
 
     private final SysUserService sysUserService;
 
-    @GetMapping("/current")
-    public Result<UserVO> current() {
-        return Result.success(sysUserService.getCurrentUser());
-    }
-
     @GetMapping("/{id}")
     public Result<UserVO> getById(@PathVariable Long id) {
         return Result.success(sysUserService.findById(id));
-    }
-
-    @GetMapping("/list")
-    public Result<List<UserVO>> list() {
-        return Result.success(sysUserService.findAll());
     }
 
     @PutMapping("/{id}")

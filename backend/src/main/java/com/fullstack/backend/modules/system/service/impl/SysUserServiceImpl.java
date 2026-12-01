@@ -80,12 +80,6 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     @Override
-    public List<UserVO> findAll() {
-        List<SysUser> list = sysUserRepository.findAll();
-        return sysUserConvert.toVOList(list);
-    }
-
-    @Override
     @Transactional(rollbackFor = Exception.class)
     public UserVO update(Long id, UserDTO dto) {
         SysUser user = sysUserRepository

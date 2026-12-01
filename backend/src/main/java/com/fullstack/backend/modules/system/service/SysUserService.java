@@ -30,11 +30,6 @@ public interface SysUserService {
     UserVO findById(Long id);
 
     /**
-     * 查询全部
-     */
-    List<UserVO> findAll();
-
-    /**
      * 更新
      */
     UserVO update(Long id, UserDTO dto);
