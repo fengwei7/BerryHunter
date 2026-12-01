@@ -1,0 +1,25 @@
+# 切换数据库配置：mysql | sqlite
+spring:
+  profiles:
+    active: sqlite
+  application:
+    name: fullstack-backend
+
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+
+# Sa-Token
+sa-token:
+  token-name: Authorization
+  timeout: 2592000
+  active-timeout: -1
+  is-concurrent: true
+  is-share: true
+  token-style: uuid
+  is-log: true
+
+# Logging (Log4j2 managed by spring-boot-starter-log4j2)
+# Custom log4j2.xml in resources

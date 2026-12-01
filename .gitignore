@@ -1,0 +1,27 @@
+# IDE
+.idea/
+*.iml
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# Backend
+backend/target/
+backend/*.db
+backend/db/
+
+# SQLite database files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
