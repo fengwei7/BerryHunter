@@ -1,9 +1,12 @@
 package com.fullstack.backend.modules.system.service;
 
+import com.fullstack.backend.modules.system.dto.ChangePasswordDTO;
 import com.fullstack.backend.modules.system.dto.LoginDTO;
 import com.fullstack.backend.modules.system.dto.RegisterDTO;
 import com.fullstack.backend.modules.system.dto.UserDTO;
+import com.fullstack.backend.modules.system.vo.RoleVO;
 import com.fullstack.backend.modules.system.vo.UserVO;
+import org.springframework.data.domain.Page;
 
 import java.util.List;
 
@@ -25,17 +28,42 @@ public interface SysUserService {
     UserVO getCurrentUser();
 
     /**
-     * 根据 ID 查询
+     * 根据 ID 查询（管理员）
      */
     UserVO findById(Long id);
 
     /**
-     * 更新
+     * 分页查询用户列表（管理员）
+     */
+    Page<UserVO> list(int page, int size);
+
+    /**
+     * 更新指定用户（管理员，可变更状态）
      */
     UserVO update(Long id, UserDTO dto);
 
     /**
-     * 逻辑删除
+     * 更新当前登录用户资料（忽略状态字段）
+     */
+    UserVO updateProfile(UserDTO dto);
+
+    /**
+     * 修改当前用户密码，成功后失效全部会话
+     */
+    void changePassword(ChangePasswordDTO dto);
+
+    /**
+     * 逻辑删除（管理员）
      */
     void delete(Long id);
+
+    /**
+     * 给用户分配角色
+     */
+    void assignRoles(Long userId, List<Long> roleIds);
+
+    /**
+     * 获取用户的角色列表
+     */
+    List<RoleVO> getUserRoles(Long userId);
 }

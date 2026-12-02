@@ -12,6 +12,7 @@ public class UserVO implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private Long id;
+    private String code;
     private String username;
     private String nickname;
     private String email;
@@ -20,6 +21,7 @@ public class UserVO implements Serializable {
     private Integer gender;
     private String remark;
     private Integer status;
+    private String role;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;

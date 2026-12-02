@@ -1,7 +1,10 @@
 package com.fullstack.backend.common.base;
 
+import com.fullstack.backend.common.constants.CommonConstants;
 import lombok.Data;
+import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -27,6 +30,18 @@ public abstract class BaseEntity implements Serializable {
     @LastModifiedDate
     private LocalDateTime updateTime;
 
+    @CreatedBy
+    @Column(updatable = false, length = 32)
+    private String createBy;
+
+    @LastModifiedBy
+    @Column(length = 32)
+    private String updateBy;
+
+    @Version
     @Column(nullable = false)
-    private Integer deleted = 0;
+    private Integer version = CommonConstants.VERSION_ONE;
+
+    @Column(nullable = false)
+    private Integer deleted = CommonConstants.DELETED_NO;
 }

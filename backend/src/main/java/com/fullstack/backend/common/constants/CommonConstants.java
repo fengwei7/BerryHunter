@@ -17,6 +17,6 @@ public final class CommonConstants {
     /** 逻辑删除：未删除 */
     public static final Integer DELETED_NO = 0;
 
-    /** 默认密码（初始化或重置时使用） */
-    public static final String DEFAULT_PASSWORD = "123456";
+    /** 默认版本号 */
+    public static final Integer VERSION_ONE = 1;
 }

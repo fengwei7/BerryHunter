@@ -1,6 +1,8 @@
-﻿spring:
+spring:
   datasource:
-    url: jdbc:sqlite:db/fullstack.db
+#    url: jdbc:sqlite:db/fullstack.db
+    # date_class=TEXT + 显式格式：避免时间戳存成毫秒数字符串导致 Hibernate 读取失败
+    url: "jdbc:sqlite:D:\\Codes\\box-box\\fullstack-app\\db\\fullstack.db?date_class=TEXT&date_string_format=yyyy-MM-dd HH:mm:ss.SSS"
     driver-class-name: org.sqlite.JDBC
     type: com.zaxxer.hikari.HikariDataSource
     hikari:
