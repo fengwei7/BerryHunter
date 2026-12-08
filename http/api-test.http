@@ -1,7 +1,7 @@
 ### 变量声明
 @baseUrl = http://localhost:8080
 
-### 1. 注册
+### 1. 注册（自动分配 user 角色，不携带管理权限）
 POST {{baseUrl}}/api/auth/register
 Content-Type: application/json
 
@@ -25,17 +25,20 @@ Content-Type: application/json
   "phone": "13800138001"
 }
 
-### 3. 登录（自动提取 token）
+### 3. 登录 admin（自动提取 token）
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
 {
   "username": "admin001",
-  "password": "654321"
+  "password": "123456"
 }
 
+> {%
+    client.global.set("adminToken", response.body.json.data);
+%}
 
-### 4. 普通用户登录（自动提取 token）
+### 4. 登录普通用户（自动提取 token）
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
@@ -48,12 +51,14 @@ Content-Type: application/json
     client.global.set("userToken", response.body.json.data);
 %}
 
-### 5. 获取当前登录用户信息
+### 5. 获取当前登录用户信息（返回 code/roles/permissions，无 id）
 GET {{baseUrl}}/api/auth/info
+token: {{adminToken}}
 
 ### 6. 修改当前用户资料（null 字段不覆盖）
 PUT {{baseUrl}}/api/user/profile
 Content-Type: application/json
+token: {{adminToken}}
 
 {
   "nickname": "更新后的昵称",
@@ -63,24 +68,110 @@ Content-Type: application/json
 ### 7. 修改密码（成功后全部会话失效，需重新登录）
 POST {{baseUrl}}/api/auth/password
 Content-Type: application/json
+token: {{adminToken}}
 
 {
   "oldPassword": "123456",
   "newPassword": "654321"
 }
 
-### 8. 用户列表
-GET {{baseUrl}}/api/user/list?page=1&size=10
-Authorization: {{token}}
+### ============================================
+### 权限管理（按方法需 permission:view/create/update/delete）
+### ============================================
 
-### 9. 根据 ID 查询用户
-GET {{baseUrl}}/api/user/2
-Authorization: {{token}}
-
-### 10. 更新指定用户（可变更状态，禁用后立即踢下线）
-PUT {{baseUrl}}/api/user/2
+### 8. 创建权限
+POST {{baseUrl}}/api/permission
 Content-Type: application/json
-Authorization: {{token}}
+token: {{adminToken}}
+
+{
+  "code": "order:create",
+  "name": "订单创建",
+  "type": "API",
+  "status": 1
+}
+
+### 9. 查询全部权限（返回无 id）
+GET {{baseUrl}}/api/permission/list
+token: {{adminToken}}
+
+### 10. 根据编码查询权限
+GET {{baseUrl}}/api/permission/user:view
+token: {{adminToken}}
+
+### 11. 更新权限（路径传 code）
+PUT {{baseUrl}}/api/permission/order:create
+Content-Type: application/json
+token: {{adminToken}}
+
+{
+  "code": "order:create",
+  "name": "订单创建（更新）",
+  "type": "API"
+}
+
+### 12. 删除权限（路径传 code）
+DELETE {{baseUrl}}/api/permission/order:create
+token: {{adminToken}}
+
+### ============================================
+### 角色管理（按方法需 role:view/create/update/delete，内置角色禁删）
+### ============================================
+
+### 13. 创建角色（携带权限编码列表）
+POST {{baseUrl}}/api/role
+Content-Type: application/json
+token: {{adminToken}}
+
+{
+  "code": "editor",
+  "name": "编辑",
+  "status": 1,
+  "permissionCodes": ["user:view", "user:update"]
+}
+
+### 14. 查询全部角色（返回 permissions 字段，无 id）
+GET {{baseUrl}}/api/role/list
+token: {{adminToken}}
+
+### 15. 根据编码查询角色
+GET {{baseUrl}}/api/role/admin
+token: {{adminToken}}
+
+### 16. 更新角色（重新绑定权限，路径传 code）
+PUT {{baseUrl}}/api/role/editor
+Content-Type: application/json
+token: {{adminToken}}
+
+{
+  "code": "editor",
+  "name": "高级编辑",
+  "status": 1,
+  "permissionCodes": ["user:view", "user:update", "user:create"]
+}
+
+### 17. 删除角色（路径传 code）
+DELETE {{baseUrl}}/api/role/editor
+token: {{adminToken}}
+
+### ============================================
+### 用户管理（按方法需 user:view/update/delete，分配角色需 user:assign）
+### ============================================
+
+### 18. 用户列表（返回无 id）
+GET {{baseUrl}}/api/user/list?page=1&size=10
+token: {{adminToken}}
+
+### 19. 根据编码查询用户（返回 roles 和 permissions，无 id）
+# 请替换为实际用户编码，可通过 /api/user/list 获取
+GET {{baseUrl}}/api/user/U202412010001
+token: {{adminToken}}
+
+### 20. 更新指定用户（路径传 code，可变更状态）
+# 请替换为实际用户编码
+PUT {{baseUrl}}/api/user/U202412010001
+Content-Type: application/json
+token: {{adminToken}}
 
 {
   "nickname": "被管理员修改的昵称",
@@ -88,52 +179,50 @@ Authorization: {{token}}
   "status": 1
 }
 
-### 11. 创建角色
-POST {{baseUrl}}/api/role
+### 21. 给用户分配角色（传角色编码列表）
+# 请替换为实际用户编码
+POST {{baseUrl}}/api/user/U202412010001/roles
 Content-Type: application/json
+token: {{adminToken}}
 
 {
-  "code": "admin",
-  "name": "管理员",
-  "status": 1
+  "roleCodes": ["admin", "user"]
 }
 
-### 12. 创建普通角色
-POST {{baseUrl}}/api/role
-Content-Type: application/json
+### 22. 查询用户角色列表
+# 请替换为实际用户编码
+GET {{baseUrl}}/api/user/U202412010001/roles
+token: {{adminToken}}
 
-{
-  "code": "user",
-  "name": "普通用户",
-  "status": 1
-}
+### 23. 删除用户（路径传 code，逻辑删除并回收会话，不能删除自己）
+# 请替换为实际用户编码
+DELETE {{baseUrl}}/api/user/U202412010001
+token: {{adminToken}}
 
-### 13. 查询全部角色
+### ============================================
+### 鉴权测试
+### ============================================
+
+### 24. 普通用户访问用户管理接口（应返回 403）
+GET {{baseUrl}}/api/user/list?page=1&size=10
+token: {{userToken}}
+
+### 25. 普通用户访问角色管理接口（应返回 403）
 GET {{baseUrl}}/api/role/list
+token: {{userToken}}
 
-
-### 14. 给用户分配角色
-POST {{baseUrl}}/api/user/1/roles
+### 26. 普通用户修改自己资料（应成功，200）
+PUT {{baseUrl}}/api/user/profile
 Content-Type: application/json
+token: {{userToken}}
 
 {
-  "roleIds": [1,2]
+  "nickname": "普通用户新昵称"
 }
 
-### 15. 查询用户角色列表
-GET {{baseUrl}}/api/user/1/roles
-
-### 16. 删除用户（逻辑删除并回收会话，不能删除自己）
-DELETE {{baseUrl}}/api/user/2
-Authorization: {{token}}
-
-### 17. 删除角色
-DELETE {{baseUrl}}/api/role/2
-Authorization: {{token}}
-
-### 18. 登出
+### 27. 登出
 POST {{baseUrl}}/api/auth/logout
-Authorization: {{token}}
+token: {{adminToken}}
 
-### 19. 未登录访问（应返回 401）
+### 28. 未登录访问（应返回 401）
 GET {{baseUrl}}/api/auth/info

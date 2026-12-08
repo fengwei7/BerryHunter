@@ -20,6 +20,9 @@ public interface SysUserConvert {
     @Mapping(target = "password", ignore = true)
     SysUser toEntity(RegisterDTO dto);
 
+    /** 角色和权限由服务层查询后显式设置 */
+    @Mapping(target = "roles", ignore = true)
+    @Mapping(target = "permissions", ignore = true)
     UserVO toVO(SysUser entity);
 
     List<UserVO> toVOList(List<SysUser> entities);

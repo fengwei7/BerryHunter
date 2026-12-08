@@ -15,17 +15,17 @@ public interface SysRoleService {
     /**
      * 更新角色
      */
-    RoleVO update(Long id, RoleDTO dto);
+    RoleVO update(String code, RoleDTO dto);
 
     /**
      * 删除角色（逻辑删除）
      */
-    void delete(Long id);
+    void delete(String code);
 
     /**
-     * 根据 ID 查询
+     * 根据编码查询
      */
-    RoleVO findById(Long id);
+    RoleVO findByCode(String code);
 
     /**
      * 查询全部有效角色

@@ -1,0 +1,53 @@
+package com.fullstack.backend.modules.system.controller;
+
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.fullstack.backend.common.vo.Result;
+import com.fullstack.backend.modules.system.dto.PermissionDTO;
+import com.fullstack.backend.modules.system.service.SysPermissionService;
+import com.fullstack.backend.modules.system.vo.PermissionVO;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
+
+import javax.validation.Valid;
+import java.util.List;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/permission")
+@RequiredArgsConstructor
+public class PermissionController {
+
+    private final SysPermissionService sysPermissionService;
+
+    @PostMapping
+    @SaCheckPermission("permission:create")
+    public Result<PermissionVO> create(@Valid @RequestBody PermissionDTO dto) {
+        return Result.success(sysPermissionService.create(dto));
+    }
+
+    @PutMapping("/{code}")
+    @SaCheckPermission("permission:update")
+    public Result<PermissionVO> update(@PathVariable String code, @Valid @RequestBody PermissionDTO dto) {
+        return Result.success(sysPermissionService.update(code, dto));
+    }
+
+    @DeleteMapping("/{code}")
+    @SaCheckPermission("permission:delete")
+    public Result<Void> delete(@PathVariable String code) {
+        sysPermissionService.delete(code);
+        return Result.success();
+    }
+
+    @GetMapping("/{code}")
+    @SaCheckPermission("permission:view")
+    public Result<PermissionVO> getByCode(@PathVariable String code) {
+        return Result.success(sysPermissionService.findByCode(code));
+    }
+
+    @GetMapping("/list")
+    @SaCheckPermission("permission:view")
+    public Result<List<PermissionVO>> list() {
+        return Result.success(sysPermissionService.listAll());
+    }
+}

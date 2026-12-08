@@ -13,7 +13,7 @@ server:
 
 # Sa-Token
 sa-token:
-  token-name: Authorization
+  token-name: token
   timeout: 2592000
   active-timeout: -1
   is-concurrent: true

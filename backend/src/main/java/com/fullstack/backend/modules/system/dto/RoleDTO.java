@@ -4,6 +4,7 @@ import lombok.Data;
 
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.Size;
+import java.util.List;
 
 @Data
 public class RoleDTO {
@@ -22,4 +23,7 @@ public class RoleDTO {
 
     @Size(max = 500, message = "备注长度不能超过500")
     private String remark;
+
+    /** 权限编码列表，创建/更新角色时绑定权限 */
+    private List<String> permissionCodes;
 }

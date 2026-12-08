@@ -16,7 +16,7 @@ public class SysUser extends BaseEntity {
 
     private static final long serialVersionUID = 1L;
 
-    @Column(nullable = false, unique = true, length = 14)
+    @Column(nullable = false, unique = true, length = 36)
     private String code;
 
     @Column(nullable = false, unique = true, length = 64)

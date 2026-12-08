@@ -1,5 +1,7 @@
 package com.fullstack.backend.modules.system.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.fullstack.backend.common.vo.Result;
 import com.fullstack.backend.modules.system.dto.AssignRoleDTO;
 import com.fullstack.backend.modules.system.dto.UserDTO;
@@ -22,44 +24,51 @@ public class SysUserController {
 
     private final SysUserService sysUserService;
 
-    @GetMapping("/{id}")
-    public Result<UserVO> getById(@PathVariable Long id) {
-        return Result.success(sysUserService.findById(id));
+    @GetMapping("/{code}")
+    @SaCheckPermission("user:view")
+    public Result<UserVO> getByCode(@PathVariable String code) {
+        return Result.success(sysUserService.findByCode(code));
     }
 
     @GetMapping("/list")
+    @SaCheckPermission("user:view")
     public Result<Page<UserVO>> list(@RequestParam(defaultValue = "1") int page,
                                      @RequestParam(defaultValue = "10") int size) {
         return Result.success(sysUserService.list(page, size));
     }
 
-    @PutMapping("/{id}")
-    public Result<UserVO> update(@PathVariable Long id, @Valid @RequestBody UserDTO dto) {
-        return Result.success(sysUserService.update(id, dto));
+    @PutMapping("/{code}")
+    @SaCheckPermission("user:update")
+    public Result<UserVO> update(@PathVariable String code, @Valid @RequestBody UserDTO dto) {
+        return Result.success(sysUserService.update(code, dto));
     }
 
-    /** 更新当前登录用户资料 */
+    /** 更新当前登录用户资料（任何登录用户均可修改自己的资料） */
     @PutMapping("/profile")
+    @SaCheckLogin
     public Result<UserVO> updateProfile(@Valid @RequestBody UserDTO dto) {
         return Result.success(sysUserService.updateProfile(dto));
     }
 
-    /** 给用户分配角色 */
-    @PostMapping("/{id}/roles")
-    public Result<Void> assignRoles(@PathVariable Long id, @Valid @RequestBody AssignRoleDTO dto) {
-        sysUserService.assignRoles(id, dto.getRoleIds());
+    /** 给用户分配角色（独立权限，仅管理员，防止普通用户自我提权） */
+    @PostMapping("/{code}/roles")
+    @SaCheckPermission("user:assign")
+    public Result<Void> assignRoles(@PathVariable String code, @Valid @RequestBody AssignRoleDTO dto) {
+        sysUserService.assignRoles(code, dto.getRoleCodes());
         return Result.success();
     }
 
     /** 获取用户角色列表 */
-    @GetMapping("/{id}/roles")
-    public Result<List<RoleVO>> getUserRoles(@PathVariable Long id) {
-        return Result.success(sysUserService.getUserRoles(id));
+    @GetMapping("/{code}/roles")
+    @SaCheckPermission("user:view")
+    public Result<List<RoleVO>> getUserRoles(@PathVariable String code) {
+        return Result.success(sysUserService.getUserRoles(code));
     }
 
-    @DeleteMapping("/{id}")
-    public Result<Void> delete(@PathVariable Long id) {
-        sysUserService.delete(id);
+    @DeleteMapping("/{code}")
+    @SaCheckPermission("user:delete")
+    public Result<Void> delete(@PathVariable String code) {
+        sysUserService.delete(code);
         return Result.success();
     }
 }

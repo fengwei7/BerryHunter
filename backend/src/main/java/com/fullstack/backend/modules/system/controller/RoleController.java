@@ -1,5 +1,6 @@
 package com.fullstack.backend.modules.system.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.fullstack.backend.common.vo.Result;
 import com.fullstack.backend.modules.system.dto.RoleDTO;
 import com.fullstack.backend.modules.system.service.SysRoleService;
@@ -20,27 +21,32 @@ public class RoleController {
     private final SysRoleService sysRoleService;
 
     @PostMapping
+    @SaCheckPermission("role:create")
     public Result<RoleVO> create(@Valid @RequestBody RoleDTO dto) {
         return Result.success(sysRoleService.create(dto));
     }
 
-    @PutMapping("/{id}")
-    public Result<RoleVO> update(@PathVariable Long id, @Valid @RequestBody RoleDTO dto) {
-        return Result.success(sysRoleService.update(id, dto));
+    @PutMapping("/{code}")
+    @SaCheckPermission("role:update")
+    public Result<RoleVO> update(@PathVariable String code, @Valid @RequestBody RoleDTO dto) {
+        return Result.success(sysRoleService.update(code, dto));
     }
 
-    @DeleteMapping("/{id}")
-    public Result<Void> delete(@PathVariable Long id) {
-        sysRoleService.delete(id);
+    @DeleteMapping("/{code}")
+    @SaCheckPermission("role:delete")
+    public Result<Void> delete(@PathVariable String code) {
+        sysRoleService.delete(code);
         return Result.success();
     }
 
-    @GetMapping("/{id}")
-    public Result<RoleVO> getById(@PathVariable Long id) {
-        return Result.success(sysRoleService.findById(id));
+    @GetMapping("/{code}")
+    @SaCheckPermission("role:view")
+    public Result<RoleVO> getByCode(@PathVariable String code) {
+        return Result.success(sysRoleService.findByCode(code));
     }
 
     @GetMapping("/list")
+    @SaCheckPermission("role:view")
     public Result<List<RoleVO>> list() {
         return Result.success(sysRoleService.listAll());
     }

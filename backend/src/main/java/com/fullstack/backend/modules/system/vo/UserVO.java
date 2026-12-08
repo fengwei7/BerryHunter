@@ -5,13 +5,13 @@ import lombok.Data;
 
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 public class UserVO implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    private Long id;
     private String code;
     private String username;
     private String nickname;
@@ -21,7 +21,12 @@ public class UserVO implements Serializable {
     private Integer gender;
     private String remark;
     private Integer status;
-    private String role;
+
+    /** 用户拥有的角色编码列表 */
+    private List<String> roles;
+
+    /** 用户拥有的权限编码列表（去重） */
+    private List<String> permissions;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;

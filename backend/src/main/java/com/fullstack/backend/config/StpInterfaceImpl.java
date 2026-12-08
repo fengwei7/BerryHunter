@@ -1,9 +1,13 @@
 package com.fullstack.backend.config;
 
 import cn.dev33.satoken.stp.StpInterface;
-import com.fullstack.backend.common.cache.UserRoleCache;
+import com.fullstack.backend.common.cache.UserAuthCache;
+import com.fullstack.backend.modules.system.entity.SysPermission;
 import com.fullstack.backend.modules.system.entity.SysRole;
+import com.fullstack.backend.modules.system.entity.SysRolePermission;
 import com.fullstack.backend.modules.system.entity.SysUserRole;
+import com.fullstack.backend.modules.system.repository.SysPermissionRepository;
+import com.fullstack.backend.modules.system.repository.SysRolePermissionRepository;
 import com.fullstack.backend.modules.system.repository.SysRoleRepository;
 import com.fullstack.backend.modules.system.repository.SysUserRoleRepository;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +19,7 @@ import java.util.stream.Collectors;
 
 /**
  * Sa-Token 角色/权限数据源
- * 角色实时查库（优先读内存缓存），保证角色变更、账号删除后鉴权立即生效
+ * 优先读内存缓存，保证角色变更、账号删除后鉴权立即生效
  */
 @Component
 @RequiredArgsConstructor
@@ -23,20 +27,16 @@ public class StpInterfaceImpl implements StpInterface {
 
     private final SysUserRoleRepository sysUserRoleRepository;
     private final SysRoleRepository sysRoleRepository;
-    private final UserRoleCache userRoleCache;
+    private final SysRolePermissionRepository sysRolePermissionRepository;
+    private final SysPermissionRepository sysPermissionRepository;
+    private final UserAuthCache userAuthCache;
 
     @Override
     public List<String> getPermissionList(Object loginId, String loginType) {
-        // 暂未引入细粒度权限模型，预留扩展
-        return Collections.emptyList();
-    }
-
-    @Override
-    public List<String> getRoleList(Object loginId, String loginType) {
         Long userId = Long.parseLong(loginId.toString());
 
         // 1. 先读内存缓存
-        List<String> cached = userRoleCache.get(userId);
+        List<String> cached = userAuthCache.getPermissions(userId);
         if (!cached.isEmpty()) {
             return cached;
         }
@@ -50,13 +50,68 @@ public class StpInterfaceImpl implements StpInterface {
             return Collections.emptyList();
         }
 
-        List<String> roleCodes = sysRoleRepository.findAllById(roleIds)
+        // 禁用的角色不参与鉴权，其权限也不生效
+        List<Long> activeRoleIds = sysRoleRepository.findAllById(roleIds)
                 .stream()
+                .filter(r -> Integer.valueOf(1).equals(r.getStatus()))
+                .map(SysRole::getId)
+                .collect(Collectors.toList());
+        if (activeRoleIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Long> permissionIds = sysRolePermissionRepository.findAll().stream()
+                .filter(rp -> activeRoleIds.contains(rp.getRoleId()))
+                .map(SysRolePermission::getPermissionId)
+                .distinct()
+                .collect(Collectors.toList());
+        if (permissionIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // 禁用的权限不参与鉴权
+        List<String> permissionCodes = sysPermissionRepository.findAllById(permissionIds)
+                .stream()
+                .filter(p -> Integer.valueOf(1).equals(p.getStatus()))
+                .map(SysPermission::getCode)
+                .distinct()
+                .collect(Collectors.toList());
+
+        // 3. 写入缓存
+        userAuthCache.putPermissions(userId, permissionCodes);
+        return permissionCodes;
+    }
+
+    @Override
+    public List<String> getRoleList(Object loginId, String loginType) {
+        Long userId = Long.parseLong(loginId.toString());
+
+        // 1. 先读内存缓存
+        List<String> cached = userAuthCache.getRoles(userId);
+        if (!cached.isEmpty()) {
+            return cached;
+        }
+
+        // 2. 缓存未命中，查库
+        List<Long> roleIds = sysUserRoleRepository.findByUserId(userId)
+                .stream()
+                .map(SysUserRole::getRoleId)
+                .collect(Collectors.toList());
+        if (roleIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // 禁用的角色不参与鉴权，其权限也不生效
+        List<SysRole> activeRoles = sysRoleRepository.findAllById(roleIds)
+                .stream()
+                .filter(r -> Integer.valueOf(1).equals(r.getStatus()))
+                .collect(Collectors.toList());
+        List<String> roleCodes = activeRoles.stream()
                 .map(SysRole::getCode)
                 .collect(Collectors.toList());
 
         // 3. 写入缓存
-        userRoleCache.put(userId, roleCodes);
+        userAuthCache.putRoles(userId, roleCodes);
         return roleCodes;
     }
 }
