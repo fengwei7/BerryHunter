@@ -2,6 +2,7 @@ package com.berry.backend.modules.system.controller;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.berry.backend.common.constants.ApiConstants;
 import com.berry.backend.common.vo.Result;
 import com.berry.backend.modules.system.dto.AssignRoleDTO;
 import com.berry.backend.modules.system.dto.UserDTO;
@@ -18,7 +19,7 @@ import java.util.List;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/user")
+@RequestMapping(ApiConstants.API + "/user")
 @RequiredArgsConstructor
 public class SysUserController {
 

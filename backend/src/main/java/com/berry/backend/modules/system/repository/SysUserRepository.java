@@ -35,8 +35,39 @@ public class SysUserRepository {
         );
     }
 
+    /** 批量按 code 查用户（chat 成员/群解析用） */
+    public List<SysUser> findByCodes(List<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return mapper.selectList(
+                Wrappers.<SysUser>lambdaQuery()
+                        .in(SysUser::getCode, codes)
+        );
+    }
+
     public SysUser findById(Long id) {
         return mapper.selectById(id);
+    }
+
+    public List<SysUser> findByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return mapper.selectBatchIds(ids);
+    }
+
+    public List<SysUser> searchByKeyword(String keyword, Long excludeUserId, int limit) {
+        return mapper.selectList(
+                Wrappers.<SysUser>lambdaQuery()
+                        .ne(excludeUserId != null, SysUser::getId, excludeUserId)
+                        .and(keyword != null && !keyword.isEmpty(), w -> w
+                                .like(SysUser::getUsername, keyword)
+                                .or()
+                                .like(SysUser::getNickname, keyword))
+                        .orderByAsc(SysUser::getId)
+                        .last("LIMIT " + limit)
+        );
     }
 
     public Page<SysUser> findPage(int page, int size) {

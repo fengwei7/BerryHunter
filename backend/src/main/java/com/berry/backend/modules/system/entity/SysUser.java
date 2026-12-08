@@ -3,6 +3,7 @@ package com.berry.backend.modules.system.entity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.berry.backend.common.base.BaseEntity;
 import com.berry.backend.common.constants.CommonConstants;
+import com.berry.backend.modules.system.enums.SysStatus;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -13,7 +14,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("sys_user")
+@TableName("t_sys_user")
 public class SysUser extends BaseEntity {
 
     private static final long serialVersionUID = 1L;
@@ -36,26 +37,26 @@ public class SysUser extends BaseEntity {
 
     private String remark;
 
-    private Integer status = CommonConstants.STATUS_ENABLED;
+    private SysStatus status = SysStatus.ENABLED;
 
     /** 是否启用 */
     public boolean isEnabled() {
-        return CommonConstants.STATUS_ENABLED.equals(this.status);
+        return SysStatus.ENABLED == this.status;
     }
 
     /** 是否禁用 */
     public boolean isDisabled() {
-        return CommonConstants.STATUS_DISABLED.equals(this.status);
+        return SysStatus.DISABLED == this.status;
     }
 
     /** 启用账号 */
     public void enable() {
-        this.status = CommonConstants.STATUS_ENABLED;
+        this.status = SysStatus.ENABLED;
     }
 
     /** 禁用账号 */
     public void disable() {
-        this.status = CommonConstants.STATUS_DISABLED;
+        this.status = SysStatus.DISABLED;
     }
 
     /** 逻辑删除 */

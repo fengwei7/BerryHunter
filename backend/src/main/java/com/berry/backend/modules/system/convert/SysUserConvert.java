@@ -3,6 +3,7 @@ package com.berry.backend.modules.system.convert;
 import com.berry.backend.modules.system.dto.RegisterDTO;
 import com.berry.backend.modules.system.dto.UserDTO;
 import com.berry.backend.modules.system.entity.SysUser;
+import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.vo.UserVO;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
@@ -31,4 +32,9 @@ public interface SysUserConvert {
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "status", ignore = true)
     void updateEntity(UserDTO dto, @MappingTarget SysUser entity);
+
+    /** 对外仍以 int 输出状态（VO 契约不变） */
+    default Integer mapStatus(SysStatus status) {
+        return status != null ? status.getValue() : null;
+    }
 }

@@ -9,6 +9,7 @@ import com.berry.backend.modules.system.entity.SysPermission;
 import com.berry.backend.modules.system.entity.SysRole;
 import com.berry.backend.modules.system.entity.SysRolePermission;
 import com.berry.backend.modules.system.entity.SysUserRole;
+import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.repository.SysPermissionRepository;
 import com.berry.backend.modules.system.repository.SysRolePermissionRepository;
 import com.berry.backend.modules.system.repository.SysRoleRepository;
@@ -45,7 +46,7 @@ public class SysRoleServiceImpl implements SysRoleService {
             throw new BusinessException("角色编码已存在");
         }
         SysRole role = sysRoleConvert.toEntity(dto);
-        role.setStatus(role.getStatus() != null ? role.getStatus() : CommonConstants.STATUS_ENABLED);
+        role.setStatus(role.getStatus() != null ? role.getStatus() : SysStatus.ENABLED);
         role.setDeleted(CommonConstants.DELETED_NO);
         sysRoleRepository.save(role);
 
@@ -119,7 +120,7 @@ public class SysRoleServiceImpl implements SysRoleService {
 
     @Override
     public List<RoleVO> listAll() {
-        List<SysRole> list = sysRoleRepository.findByStatusAndDeleted(CommonConstants.STATUS_ENABLED, CommonConstants.DELETED_NO);
+        List<SysRole> list = sysRoleRepository.findByStatusAndDeleted(SysStatus.ENABLED, CommonConstants.DELETED_NO);
         return list.stream()
                 .map(role -> fillPermissions(sysRoleConvert.toVO(role)))
                 .collect(Collectors.toList());

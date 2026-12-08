@@ -1,6 +1,7 @@
 package com.berry.backend.modules.system.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.berry.backend.common.constants.ApiConstants;
 import com.berry.backend.common.vo.Result;
 import com.berry.backend.modules.system.dto.RoleDTO;
 import com.berry.backend.modules.system.service.SysRoleService;
@@ -14,7 +15,7 @@ import java.util.List;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/role")
+@RequestMapping(ApiConstants.API + "/role")
 @RequiredArgsConstructor
 public class RoleController {
 

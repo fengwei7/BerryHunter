@@ -3,6 +3,7 @@ package com.berry.backend;
 import com.berry.backend.modules.system.entity.SysPermission;
 import com.berry.backend.modules.system.entity.SysRole;
 import com.berry.backend.modules.system.entity.SysRolePermission;
+import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.repository.SysPermissionRepository;
 import com.berry.backend.modules.system.repository.SysRolePermissionRepository;
 import com.berry.backend.modules.system.repository.SysRoleRepository;
@@ -65,7 +66,7 @@ class RolePermissionInitTest {
                 permission.setCode(def.code);
                 permission.setName(def.name);
                 permission.setType(def.type);
-                permission.setStatus(1);
+                permission.setStatus(SysStatus.ENABLED);
                 permission.setDeleted(0);
                 sysPermissionRepository.save(permission);
                 log.info("Permission initialized: {}", def.code);
@@ -103,7 +104,7 @@ class RolePermissionInitTest {
         role.setCode(code);
         role.setName(name);
         role.setSort(sort);
-        role.setStatus(1);
+        role.setStatus(SysStatus.ENABLED);
         role.setDeleted(0);
         sysRoleRepository.save(role);
         log.info("Role initialized: {}", code);

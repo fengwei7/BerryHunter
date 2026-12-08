@@ -5,6 +5,7 @@ import com.berry.backend.common.util.PasswordUtils;
 import com.berry.backend.modules.system.entity.SysRole;
 import com.berry.backend.modules.system.entity.SysUser;
 import com.berry.backend.modules.system.entity.SysUserRole;
+import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.repository.SysRoleRepository;
 import com.berry.backend.modules.system.repository.SysUserRepository;
 import com.berry.backend.modules.system.repository.SysUserRoleRepository;
@@ -70,7 +71,7 @@ class TestDataInit {
         user.setNickname(nickname);
         user.setPassword(PasswordUtils.encode(rawPassword));
         user.setCode(codeGenerator.get());
-        user.setStatus(1);
+        user.setStatus(SysStatus.ENABLED);
         user.setDeleted(0);
         sysUserRepository.save(user);
 

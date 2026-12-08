@@ -1,6 +1,6 @@
 package com.berry.backend.modules.system.domain;
 
-import com.berry.backend.common.constants.CommonConstants;
+import com.berry.backend.modules.system.enums.SysStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,14 +21,14 @@ public class Permission {
     private String type;
     private Long parentId;
     private Integer sort;
-    private Integer status;
+    private SysStatus status;
     private String remark;
 
     public boolean isEnabled() {
-        return CommonConstants.STATUS_ENABLED.equals(status);
+        return SysStatus.ENABLED == status;
     }
 
     public boolean isDisabled() {
-        return CommonConstants.STATUS_DISABLED.equals(status);
+        return SysStatus.DISABLED == status;
     }
 }

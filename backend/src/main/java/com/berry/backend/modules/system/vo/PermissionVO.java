@@ -14,7 +14,7 @@ public class PermissionVO implements Serializable {
     private String code;
     private String name;
     private String type;
-    private Long parentId;
+    private String parentCode;
     private Integer sort;
     private Integer status;
     private String remark;

@@ -2,6 +2,7 @@ package com.berry.backend.modules.system.repository;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.berry.backend.modules.system.entity.SysRole;
+import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.mapper.SysRoleMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -24,7 +25,7 @@ public class SysRoleRepository {
         );
     }
 
-    public List<SysRole> findByStatusAndDeleted(Integer status, Integer deleted) {
+    public List<SysRole> findByStatusAndDeleted(SysStatus status, Integer deleted) {
         return mapper.selectList(
                 Wrappers.<SysRole>lambdaQuery()
                         .eq(SysRole::getStatus, status)

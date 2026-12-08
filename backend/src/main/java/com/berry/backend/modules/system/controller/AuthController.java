@@ -1,6 +1,8 @@
 package com.berry.backend.modules.system.controller;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.berry.backend.common.constants.ApiConstants;
+import com.berry.backend.common.event.UserSessionRevokedEvent;
 import com.berry.backend.common.vo.Result;
 import com.berry.backend.modules.system.dto.ChangePasswordDTO;
 import com.berry.backend.modules.system.dto.LoginDTO;
@@ -9,17 +11,19 @@ import com.berry.backend.modules.system.service.SysUserService;
 import com.berry.backend.modules.system.vo.UserVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.bind.annotation.*;
 
 import javax.validation.Valid;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping(ApiConstants.API + "/auth")
 @RequiredArgsConstructor
 public class AuthController {
 
     private final SysUserService sysUserService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @PostMapping("/register")
     public Result<UserVO> register(@Valid @RequestBody RegisterDTO dto) {
@@ -34,7 +38,9 @@ public class AuthController {
 
     @PostMapping("/logout")
     public Result<Void> logout() {
+        Long userId = StpUtil.getLoginIdAsLong();
         StpUtil.logout();
+        eventPublisher.publishEvent(new UserSessionRevokedEvent(userId, "已退出登录"));
         return Result.success();
     }
 

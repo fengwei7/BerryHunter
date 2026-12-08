@@ -2,6 +2,7 @@ package com.berry.backend.modules.system.repository;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.berry.backend.modules.system.entity.SysPermission;
+import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.mapper.SysPermissionMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -24,7 +25,7 @@ public class SysPermissionRepository {
         );
     }
 
-    public List<SysPermission> findByStatusAndDeleted(Integer status, Integer deleted) {
+    public List<SysPermission> findByStatusAndDeleted(SysStatus status, Integer deleted) {
         return mapper.selectList(
                 Wrappers.<SysPermission>lambdaQuery()
                         .eq(SysPermission::getStatus, status)

@@ -1,6 +1,6 @@
 package com.berry.backend.modules.system.domain;
 
-import com.berry.backend.common.constants.CommonConstants;
+import com.berry.backend.modules.system.enums.SysStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -24,7 +24,7 @@ public class Role {
     private String code;
     private String name;
     private Integer sort;
-    private Integer status;
+    private SysStatus status;
     private String remark;
 
     /** 角色持有的权限编码集合 */
@@ -32,11 +32,11 @@ public class Role {
     private Set<String> permissions = new HashSet<>();
 
     public boolean isEnabled() {
-        return CommonConstants.STATUS_ENABLED.equals(status);
+        return SysStatus.ENABLED == status;
     }
 
     public boolean isDisabled() {
-        return CommonConstants.STATUS_DISABLED.equals(status);
+        return SysStatus.DISABLED == status;
     }
 
     public boolean isBuiltIn() {

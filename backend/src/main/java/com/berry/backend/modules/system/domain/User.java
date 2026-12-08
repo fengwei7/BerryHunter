@@ -1,6 +1,7 @@
 package com.berry.backend.modules.system.domain;
 
 import com.berry.backend.common.constants.CommonConstants;
+import com.berry.backend.modules.system.enums.SysStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -31,7 +32,7 @@ public class User {
     private String avatar;
     private Integer gender;
     private String remark;
-    private Integer status;
+    private SysStatus status;
     private Integer deleted;
 
     /** 聚合内的角色集合 */
@@ -47,12 +48,12 @@ public class User {
 
     /** 是否启用 */
     public boolean isEnabled() {
-        return CommonConstants.STATUS_ENABLED.equals(status);
+        return SysStatus.ENABLED == status;
     }
 
     /** 是否禁用 */
     public boolean isDisabled() {
-        return CommonConstants.STATUS_DISABLED.equals(status);
+        return SysStatus.DISABLED == status;
     }
 
     /** 是否已逻辑删除 */
@@ -62,12 +63,12 @@ public class User {
 
     /** 启用账号 */
     public void enable() {
-        this.status = CommonConstants.STATUS_ENABLED;
+        this.status = SysStatus.ENABLED;
     }
 
     /** 禁用账号 */
     public void disable() {
-        this.status = CommonConstants.STATUS_DISABLED;
+        this.status = SysStatus.DISABLED;
     }
 
     /** 逻辑删除 */

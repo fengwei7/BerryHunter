@@ -7,7 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @Slf4j
 @SpringBootApplication
-@MapperScan("com.fullstack.backend.modules.**.mapper")
+@MapperScan("com.berry.backend.modules.**.mapper")
 public class BackendApplication {
 
     private static final String STARTUP_BANNER = "\n\n\n   _________                  .__               _________ __                 __             .___\n" +

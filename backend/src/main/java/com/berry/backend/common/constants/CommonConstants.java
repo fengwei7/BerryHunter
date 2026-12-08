@@ -5,12 +5,6 @@ public final class CommonConstants {
     private CommonConstants() {
     }
 
-    /** 启用状态 */
-    public static final Integer STATUS_ENABLED = 1;
-
-    /** 禁用状态 */
-    public static final Integer STATUS_DISABLED = 0;
-
     /** 逻辑删除：已删除 */
     public static final Integer DELETED_YES = 1;
 

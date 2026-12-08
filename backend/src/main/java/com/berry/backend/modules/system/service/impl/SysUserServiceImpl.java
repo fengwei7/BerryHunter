@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.berry.backend.common.cache.UserAuthCache;
 import com.berry.backend.common.constants.CommonConstants;
+import com.berry.backend.common.event.UserSessionRevokedEvent;
 import com.berry.backend.common.exception.BusinessException;
 import com.berry.backend.common.util.CodeGenerator;
 import com.berry.backend.common.util.PasswordUtils;
@@ -20,6 +21,7 @@ import com.berry.backend.modules.system.entity.SysRole;
 import com.berry.backend.modules.system.entity.SysRolePermission;
 import com.berry.backend.modules.system.entity.SysUser;
 import com.berry.backend.modules.system.entity.SysUserRole;
+import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.repository.SysPermissionRepository;
 import com.berry.backend.modules.system.repository.SysRolePermissionRepository;
 import com.berry.backend.modules.system.repository.SysRoleRepository;
@@ -30,6 +32,7 @@ import com.berry.backend.modules.system.vo.RoleVO;
 import com.berry.backend.modules.system.vo.UserVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -55,6 +58,7 @@ public class SysUserServiceImpl implements SysUserService {
     private final SysRolePermissionRepository sysRolePermissionRepository;
     private final SysPermissionRepository sysPermissionRepository;
     private final UserAuthCache userAuthCache;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -69,7 +73,7 @@ public class SysUserServiceImpl implements SysUserService {
         SysUser userDO = sysUserConvert.toEntity(dto);
         userDO.setPassword(PasswordUtils.encode(dto.getPassword()));
         userDO.setCode(codeGenerator.get());
-        userDO.setStatus(CommonConstants.STATUS_ENABLED);
+        userDO.setStatus(SysStatus.ENABLED);
         userDO.setDeleted(CommonConstants.DELETED_NO);
         sysUserRepository.save(userDO);
 
@@ -144,12 +148,14 @@ public class SysUserServiceImpl implements SysUserService {
         validateUniquenessForUpdate(userDO.getId(), dto);
 
         sysUserConvert.updateEntity(dto, userDO);
-        if (dto.getStatus() != null) {
+        SysStatus newStatus = SysStatus.of(dto.getStatus());
+        if (newStatus != null) {
             // 转为领域模型进行状态变更
             User user = UserDomainAssembler.toUser(userDO);
-            if (CommonConstants.STATUS_DISABLED.equals(dto.getStatus())) {
+            if (SysStatus.DISABLED == newStatus) {
                 user.disable();
                 StpUtil.kickout(user.getId());
+                eventPublisher.publishEvent(new UserSessionRevokedEvent(user.getId(), "账号已被禁用"));
             } else {
                 user.enable();
             }
@@ -190,6 +196,7 @@ public class SysUserServiceImpl implements SysUserService {
         userDO.setPassword(user.getPassword());
         sysUserRepository.save(userDO);
         StpUtil.logout(userId);
+        eventPublisher.publishEvent(new UserSessionRevokedEvent(userId, "密码已修改，请重新登录"));
         log.info("User password changed: {}", user.getUsername());
     }
 
@@ -212,6 +219,7 @@ public class SysUserServiceImpl implements SysUserService {
         userDO.setDeleted(user.getDeleted());
         sysUserRepository.save(userDO);
         StpUtil.logout(user.getId());
+        eventPublisher.publishEvent(new UserSessionRevokedEvent(user.getId(), "账号已被删除"));
         userAuthCache.evict(user.getId());
         log.info("User deleted: {}", user.getUsername());
     }
@@ -274,7 +282,7 @@ public class SysUserServiceImpl implements SysUserService {
                     RoleVO vo = new RoleVO();
                     vo.setCode(role.getCode());
                     vo.setName(role.getName());
-                    vo.setStatus(role.getStatus());
+                    vo.setStatus(role.getStatus() != null ? role.getStatus().getValue() : null);
                     vo.setRemark(role.getRemark());
                     return vo;
                 })
@@ -312,7 +320,7 @@ public class SysUserServiceImpl implements SysUserService {
         }
         return sysRoleRepository.findAllByIds(roleIds)
                 .stream()
-                .filter(role -> CommonConstants.STATUS_ENABLED.equals(role.getStatus()))
+                .filter(role -> SysStatus.ENABLED == role.getStatus())
                 .map(SysRole::getCode)
                 .collect(Collectors.toList());
     }
@@ -328,7 +336,7 @@ public class SysUserServiceImpl implements SysUserService {
         // 与鉴权链路口径一致：禁用角色的权限不生效
         List<Long> activeRoleIds = sysRoleRepository.findAllByIds(roleIds)
                 .stream()
-                .filter(role -> CommonConstants.STATUS_ENABLED.equals(role.getStatus()))
+                .filter(role -> SysStatus.ENABLED == role.getStatus())
                 .map(SysRole::getId)
                 .collect(Collectors.toList());
         List<Long> permissionIds = sysRolePermissionRepository.findAll().stream()
@@ -341,7 +349,7 @@ public class SysUserServiceImpl implements SysUserService {
         }
         return sysPermissionRepository.findAllByIds(permissionIds)
                 .stream()
-                .filter(permission -> CommonConstants.STATUS_ENABLED.equals(permission.getStatus()))
+                .filter(permission -> SysStatus.ENABLED == permission.getStatus())
                 .map(SysPermission::getCode)
                 .distinct()
                 .collect(Collectors.toList());

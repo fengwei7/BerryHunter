@@ -7,6 +7,7 @@ import com.berry.backend.modules.system.entity.SysPermission;
 import com.berry.backend.modules.system.entity.SysRole;
 import com.berry.backend.modules.system.entity.SysRolePermission;
 import com.berry.backend.modules.system.entity.SysUserRole;
+import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.repository.SysPermissionRepository;
 import com.berry.backend.modules.system.repository.SysRolePermissionRepository;
 import com.berry.backend.modules.system.repository.SysRoleRepository;
@@ -54,7 +55,7 @@ public class StpInterfaceImpl implements StpInterface {
         // 禁用的角色不参与鉴权，其权限也不生效
         List<Long> activeRoleIds = sysRoleRepository.findAllByIds(roleIds)
                 .stream()
-                .filter(r -> CommonConstants.STATUS_ENABLED.equals(r.getStatus()))
+                .filter(r -> SysStatus.ENABLED == r.getStatus())
                 .map(SysRole::getId)
                 .collect(Collectors.toList());
         if (activeRoleIds.isEmpty()) {
@@ -73,7 +74,7 @@ public class StpInterfaceImpl implements StpInterface {
         // 禁用的权限不参与鉴权
         List<String> permissionCodes = sysPermissionRepository.findAllByIds(permissionIds)
                 .stream()
-                .filter(p -> CommonConstants.STATUS_ENABLED.equals(p.getStatus()))
+                .filter(p -> SysStatus.ENABLED == p.getStatus())
                 .map(SysPermission::getCode)
                 .distinct()
                 .collect(Collectors.toList());
@@ -105,7 +106,7 @@ public class StpInterfaceImpl implements StpInterface {
         // 禁用的角色不参与鉴权，其权限也不生效
         List<SysRole> activeRoles = sysRoleRepository.findAllByIds(roleIds)
                 .stream()
-                .filter(r -> CommonConstants.STATUS_ENABLED.equals(r.getStatus()))
+                .filter(r -> SysStatus.ENABLED == r.getStatus())
                 .collect(Collectors.toList());
         List<String> roleCodes = activeRoles.stream()
                 .map(SysRole::getCode)

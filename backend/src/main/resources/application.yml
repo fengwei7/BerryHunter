@@ -4,11 +4,23 @@ spring:
     active: sqlite
   application:
     name: fullstack-backend
+# Chat 文件存储使用
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
 
 server:
   port: 8080
   servlet:
     context-path: /
+
+# 通用文件存储：type 切换实现（local / 将来 oss）
+file:
+  storage:
+    type: local
+    local:
+      base-dir: uploads
 
 
 # Sa-Token

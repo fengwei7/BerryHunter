@@ -20,7 +20,8 @@ public class PermissionDTO {
     @Size(max = 16, message = "权限类型长度不能超过16")
     private String type;
 
-    private Long parentId;
+    /** 父权限编码（对外以 code 关联，不暴露内部 id）；空串表示置空父级 */
+    private String parentCode;
 
     private Integer sort;
 
