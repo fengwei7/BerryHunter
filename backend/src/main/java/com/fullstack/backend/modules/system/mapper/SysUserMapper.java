@@ -1,7 +1,0 @@
-package com.fullstack.backend.modules.system.mapper;
-
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.fullstack.backend.modules.system.entity.SysUser;
-
-public interface SysUserMapper extends BaseMapper<SysUser> {
-}
