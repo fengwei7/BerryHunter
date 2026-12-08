@@ -1,6 +1,7 @@
 package com.fullstack.backend.modules.system.service.impl;
 
 import com.fullstack.backend.common.cache.UserAuthCache;
+import com.fullstack.backend.common.constants.CommonConstants;
 import com.fullstack.backend.common.exception.BusinessException;
 import com.fullstack.backend.modules.system.convert.SysRoleConvert;
 import com.fullstack.backend.modules.system.dto.RoleDTO;
@@ -44,10 +45,9 @@ public class SysRoleServiceImpl implements SysRoleService {
             throw new BusinessException("角色编码已存在");
         }
         SysRole role = sysRoleConvert.toEntity(dto);
-        role.setStatus(role.getStatus() != null ? role.getStatus() : 1);
-        role.setDeleted(0);
-        // save 走 merge，用返回的托管实例获取回填 ID
-        role = sysRoleRepository.save(role);
+        role.setStatus(role.getStatus() != null ? role.getStatus() : CommonConstants.STATUS_ENABLED);
+        role.setDeleted(CommonConstants.DELETED_NO);
+        sysRoleRepository.save(role);
 
         // 绑定权限
         bindPermissions(role, dto.getPermissionCodes());
@@ -59,8 +59,10 @@ public class SysRoleServiceImpl implements SysRoleService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public RoleVO update(String code, RoleDTO dto) {
-        SysRole role = sysRoleRepository.findByCode(code)
-                .orElseThrow(() -> new BusinessException("角色不存在"));
+        SysRole role = sysRoleRepository.findByCode(code);
+        if (role == null) {
+            throw new BusinessException("角色不存在");
+        }
         if (!role.getCode().equals(dto.getCode()) && sysRoleRepository.countByCode(dto.getCode()) > 0) {
             throw new BusinessException("角色编码已存在");
         }
@@ -90,8 +92,10 @@ public class SysRoleServiceImpl implements SysRoleService {
         if ("admin".equals(code) || "user".equals(code)) {
             throw new BusinessException("内置角色不允许删除");
         }
-        SysRole role = sysRoleRepository.findByCode(code)
-                .orElseThrow(() -> new BusinessException("角色不存在"));
+        SysRole role = sysRoleRepository.findByCode(code);
+        if (role == null) {
+            throw new BusinessException("角色不存在");
+        }
 
         // 清除拥有该角色的所有用户缓存
         clearUserCacheByRoleId(role.getId());
@@ -106,14 +110,16 @@ public class SysRoleServiceImpl implements SysRoleService {
 
     @Override
     public RoleVO findByCode(String code) {
-        SysRole role = sysRoleRepository.findByCode(code)
-                .orElseThrow(() -> new BusinessException("角色不存在"));
+        SysRole role = sysRoleRepository.findByCode(code);
+        if (role == null) {
+            throw new BusinessException("角色不存在");
+        }
         return fillPermissions(sysRoleConvert.toVO(role));
     }
 
     @Override
     public List<RoleVO> listAll() {
-        List<SysRole> list = sysRoleRepository.findByStatusAndDeleted(1, 0);
+        List<SysRole> list = sysRoleRepository.findByStatusAndDeleted(CommonConstants.STATUS_ENABLED, CommonConstants.DELETED_NO);
         return list.stream()
                 .map(role -> fillPermissions(sysRoleConvert.toVO(role)))
                 .collect(Collectors.toList());
@@ -130,8 +136,10 @@ public class SysRoleServiceImpl implements SysRoleService {
         }
         // 校验权限都存在，并填充冗余编码
         for (String permissionCode : permissionCodes) {
-            SysPermission permission = sysPermissionRepository.findByCode(permissionCode)
-                    .orElseThrow(() -> new BusinessException("权限不存在: " + permissionCode));
+            SysPermission permission = sysPermissionRepository.findByCode(permissionCode);
+            if (permission == null) {
+                throw new BusinessException("权限不存在: " + permissionCode);
+            }
             SysRolePermission relation = new SysRolePermission();
             relation.setRoleId(role.getId());
             relation.setPermissionId(permission.getId());
@@ -142,7 +150,7 @@ public class SysRoleServiceImpl implements SysRoleService {
     }
 
     private RoleVO fillPermissions(RoleVO vo) {
-        SysRole role = sysRoleRepository.findByCode(vo.getCode()).orElse(null);
+        SysRole role = sysRoleRepository.findByCode(vo.getCode());
         if (role == null) {
             vo.setPermissions(Collections.emptyList());
             return vo;
@@ -155,9 +163,9 @@ public class SysRoleServiceImpl implements SysRoleService {
             vo.setPermissions(Collections.emptyList());
             return vo;
         }
-        List<String> permissionCodes = sysPermissionRepository.findAllById(permissionIds)
+        List<String> permissionCodes = sysPermissionRepository.findAllByIds(permissionIds)
                 .stream()
-                .map(permission -> permission.getCode())
+                .map(SysPermission::getCode)
                 .collect(Collectors.toList());
         vo.setPermissions(permissionCodes);
         return vo;

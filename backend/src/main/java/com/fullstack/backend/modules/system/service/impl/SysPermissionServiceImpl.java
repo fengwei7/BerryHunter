@@ -1,6 +1,7 @@
 package com.fullstack.backend.modules.system.service.impl;
 
 import com.fullstack.backend.common.cache.UserAuthCache;
+import com.fullstack.backend.common.constants.CommonConstants;
 import com.fullstack.backend.common.exception.BusinessException;
 import com.fullstack.backend.modules.system.convert.SysPermissionConvert;
 import com.fullstack.backend.modules.system.dto.PermissionDTO;
@@ -34,10 +35,9 @@ public class SysPermissionServiceImpl implements SysPermissionService {
             throw new BusinessException("权限编码已存在");
         }
         SysPermission permission = sysPermissionConvert.toEntity(dto);
-        permission.setStatus(permission.getStatus() != null ? permission.getStatus() : 1);
-        permission.setDeleted(0);
-        // save 走 merge，用返回的托管实例获取回填 ID
-        permission = sysPermissionRepository.save(permission);
+        permission.setStatus(permission.getStatus() != null ? permission.getStatus() : CommonConstants.STATUS_ENABLED);
+        permission.setDeleted(CommonConstants.DELETED_NO);
+        sysPermissionRepository.save(permission);
         log.info("Permission created: {}", permission.getCode());
         return sysPermissionConvert.toVO(permission);
     }
@@ -45,8 +45,10 @@ public class SysPermissionServiceImpl implements SysPermissionService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public PermissionVO update(String code, PermissionDTO dto) {
-        SysPermission permission = sysPermissionRepository.findByCode(code)
-                .orElseThrow(() -> new BusinessException("权限不存在"));
+        SysPermission permission = sysPermissionRepository.findByCode(code);
+        if (permission == null) {
+            throw new BusinessException("权限不存在");
+        }
         if (!permission.getCode().equals(dto.getCode()) && sysPermissionRepository.countByCode(dto.getCode()) > 0) {
             throw new BusinessException("权限编码已存在");
         }
@@ -66,8 +68,10 @@ public class SysPermissionServiceImpl implements SysPermissionService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(String code) {
-        SysPermission permission = sysPermissionRepository.findByCode(code)
-                .orElseThrow(() -> new BusinessException("权限不存在"));
+        SysPermission permission = sysPermissionRepository.findByCode(code);
+        if (permission == null) {
+            throw new BusinessException("权限不存在");
+        }
         permission.setDeleted(1);
         sysPermissionRepository.save(permission);
         // 清理角色关联并失效鉴权缓存，避免已删除权限在缓存中永久有效
@@ -78,14 +82,16 @@ public class SysPermissionServiceImpl implements SysPermissionService {
 
     @Override
     public PermissionVO findByCode(String code) {
-        SysPermission permission = sysPermissionRepository.findByCode(code)
-                .orElseThrow(() -> new BusinessException("权限不存在"));
+        SysPermission permission = sysPermissionRepository.findByCode(code);
+        if (permission == null) {
+            throw new BusinessException("权限不存在");
+        }
         return sysPermissionConvert.toVO(permission);
     }
 
     @Override
     public List<PermissionVO> listAll() {
-        List<SysPermission> list = sysPermissionRepository.findByStatusAndDeleted(1, 0);
+        List<SysPermission> list = sysPermissionRepository.findByStatusAndDeleted(CommonConstants.STATUS_ENABLED, CommonConstants.DELETED_NO);
         return sysPermissionConvert.toVOList(list);
     }
 }

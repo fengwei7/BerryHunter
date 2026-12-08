@@ -2,6 +2,7 @@ package com.fullstack.backend.config;
 
 import cn.dev33.satoken.stp.StpInterface;
 import com.fullstack.backend.common.cache.UserAuthCache;
+import com.fullstack.backend.common.constants.CommonConstants;
 import com.fullstack.backend.modules.system.entity.SysPermission;
 import com.fullstack.backend.modules.system.entity.SysRole;
 import com.fullstack.backend.modules.system.entity.SysRolePermission;
@@ -51,9 +52,9 @@ public class StpInterfaceImpl implements StpInterface {
         }
 
         // 禁用的角色不参与鉴权，其权限也不生效
-        List<Long> activeRoleIds = sysRoleRepository.findAllById(roleIds)
+        List<Long> activeRoleIds = sysRoleRepository.findAllByIds(roleIds)
                 .stream()
-                .filter(r -> Integer.valueOf(1).equals(r.getStatus()))
+                .filter(r -> CommonConstants.STATUS_ENABLED.equals(r.getStatus()))
                 .map(SysRole::getId)
                 .collect(Collectors.toList());
         if (activeRoleIds.isEmpty()) {
@@ -70,9 +71,9 @@ public class StpInterfaceImpl implements StpInterface {
         }
 
         // 禁用的权限不参与鉴权
-        List<String> permissionCodes = sysPermissionRepository.findAllById(permissionIds)
+        List<String> permissionCodes = sysPermissionRepository.findAllByIds(permissionIds)
                 .stream()
-                .filter(p -> Integer.valueOf(1).equals(p.getStatus()))
+                .filter(p -> CommonConstants.STATUS_ENABLED.equals(p.getStatus()))
                 .map(SysPermission::getCode)
                 .distinct()
                 .collect(Collectors.toList());
@@ -102,9 +103,9 @@ public class StpInterfaceImpl implements StpInterface {
         }
 
         // 禁用的角色不参与鉴权，其权限也不生效
-        List<SysRole> activeRoles = sysRoleRepository.findAllById(roleIds)
+        List<SysRole> activeRoles = sysRoleRepository.findAllByIds(roleIds)
                 .stream()
-                .filter(r -> Integer.valueOf(1).equals(r.getStatus()))
+                .filter(r -> CommonConstants.STATUS_ENABLED.equals(r.getStatus()))
                 .collect(Collectors.toList());
         List<String> roleCodes = activeRoles.stream()
                 .map(SysRole::getCode)

@@ -1,40 +1,111 @@
 package com.fullstack.backend.modules.system.repository;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fullstack.backend.modules.system.entity.SysUser;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import com.fullstack.backend.modules.system.mapper.SysUserMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
-import java.util.Optional;
+import java.util.Collections;
+import java.util.List;
 
+/**
+ * 用户仓储
+ * <p>
+ * 用户聚合根的数据访问层，负责人员领域对象的持久化与查询
+ */
 @Repository
-public interface SysUserRepository extends JpaRepository<SysUser, Long> {
+@RequiredArgsConstructor
+public class SysUserRepository {
 
-    Optional<SysUser> findByUsername(String username);
+    private final SysUserMapper mapper;
 
-    Optional<SysUser> findByCode(String code);
+    public SysUser findByUsername(String username) {
+        return mapper.selectOne(
+                Wrappers.<SysUser>lambdaQuery()
+                        .eq(SysUser::getUsername, username)
+        );
+    }
 
-    Optional<SysUser> findOneById(Long id);
+    public SysUser findByCode(String code) {
+        return mapper.selectOne(
+                Wrappers.<SysUser>lambdaQuery()
+                        .eq(SysUser::getCode, code)
+        );
+    }
+
+    public SysUser findById(Long id) {
+        return mapper.selectById(id);
+    }
+
+    public Page<SysUser> findPage(int page, int size) {
+        Page<SysUser> mpPage = new Page<>(page, size);
+        mpPage.setOrders(Collections.singletonList(
+                com.baomidou.mybatisplus.core.metadata.OrderItem.desc("id")
+        ));
+        return mapper.selectPage(mpPage, null);
+    }
 
     // native COUNT 查询故意包含软删除记录：用户名/邮箱/手机号/编码一经占用永不复用
-    // 不用 SELECT EXISTS：SQLite 返回 Integer 无法映射为 boolean
 
-    @Query(value = "SELECT COUNT(1) FROM sys_user WHERE username = :username", nativeQuery = true)
-    long countByUsername(@Param("username") String username);
+    public long countByUsername(String username) {
+        return mapper.selectCount(
+                Wrappers.<SysUser>query().eq("username", username)
+        );
+    }
 
-    @Query(value = "SELECT COUNT(1) FROM sys_user WHERE email = :email", nativeQuery = true)
-    long countByEmail(@Param("email") String email);
+    public long countByEmail(String email) {
+        return mapper.selectCount(
+                Wrappers.<SysUser>query().eq("email", email)
+        );
+    }
 
-    @Query(value = "SELECT COUNT(1) FROM sys_user WHERE phone = :phone", nativeQuery = true)
-    long countByPhone(@Param("phone") String phone);
+    public long countByPhone(String phone) {
+        return mapper.selectCount(
+                Wrappers.<SysUser>query().eq("phone", phone)
+        );
+    }
 
-    @Query(value = "SELECT COUNT(1) FROM sys_user WHERE code = :code", nativeQuery = true)
-    long countByCode(@Param("code") String code);
+    public long countByCode(String code) {
+        return mapper.selectCount(
+                Wrappers.<SysUser>query().eq("code", code)
+        );
+    }
 
-    @Query(value = "SELECT COUNT(1) FROM sys_user WHERE email = :email AND id <> :id", nativeQuery = true)
-    long countByEmailAndIdNot(@Param("email") String email, @Param("id") Long id);
+    public long countByEmailAndIdNot(String email, Long id) {
+        return mapper.selectCount(
+                Wrappers.<SysUser>query()
+                        .eq("email", email)
+                        .ne("id", id)
+        );
+    }
 
-    @Query(value = "SELECT COUNT(1) FROM sys_user WHERE phone = :phone AND id <> :id", nativeQuery = true)
-    long countByPhoneAndIdNot(@Param("phone") String phone, @Param("id") Long id);
+    public long countByPhoneAndIdNot(String phone, Long id) {
+        return mapper.selectCount(
+                Wrappers.<SysUser>query()
+                        .eq("phone", phone)
+                        .ne("id", id)
+        );
+    }
+
+    public void save(SysUser entity) {
+        if (entity.getId() == null) {
+            mapper.insert(entity);
+        } else {
+            mapper.updateById(entity);
+        }
+    }
+
+    public void deleteById(Long id) {
+        mapper.deleteById(id);
+    }
+
+    public void deleteAll() {
+        mapper.delete(null);
+    }
+
+    public List<SysUser> findAll() {
+        return mapper.selectList(null);
+    }
 }

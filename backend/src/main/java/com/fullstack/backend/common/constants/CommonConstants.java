@@ -24,5 +24,8 @@ public final class CommonConstants {
 
     public static final String DUMMY_HASH = "dummy-password-for-timing";
 
+    /** 系统审计人标识 */
+    public static final String SYSTEM_AUDITOR = "-1";
+
 
 }

@@ -91,22 +91,23 @@ class RolePermissionInitTest {
     }
 
     private SysRole initRole(String code, String name, int sort) {
-        return sysRoleRepository.findByCode(code).orElseGet(() -> {
-            // 软删角色仍占用唯一编码，避免重复插入撞唯一索引导致启动失败
-            if (sysRoleRepository.countByCode(code) > 0) {
-                throw new IllegalStateException("内置角色编码已被软删除记录占用: " + code);
-            }
-            SysRole role = new SysRole();
-            role.setCode(code);
-            role.setName(name);
-            role.setSort(sort);
-            role.setStatus(1);
-            role.setDeleted(0);
-            // save 走 merge，返回托管实例才有回填 ID
-            SysRole saved = sysRoleRepository.save(role);
-            log.info("Role initialized: {}", code);
-            return saved;
-        });
+        SysRole existing = sysRoleRepository.findByCode(code);
+        if (existing != null) {
+            return existing;
+        }
+        // 软删角色仍占用唯一编码，避免重复插入撞唯一索引导致启动失败
+        if (sysRoleRepository.countByCode(code) > 0) {
+            throw new IllegalStateException("内置角色编码已被软删除记录占用: " + code);
+        }
+        SysRole role = new SysRole();
+        role.setCode(code);
+        role.setName(name);
+        role.setSort(sort);
+        role.setStatus(1);
+        role.setDeleted(0);
+        sysRoleRepository.save(role);
+        log.info("Role initialized: {}", code);
+        return role;
     }
 
     private void bindPermissions(SysRole role, List<String> permissionCodes, Map<String, Long> permissionIdMap) {

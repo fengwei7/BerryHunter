@@ -1,8 +1,10 @@
 package com.fullstack.backend.modules.system.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
-import javax.persistence.*;
 import java.io.Serializable;
 
 /**
@@ -12,33 +14,24 @@ import java.io.Serializable;
  * 角色编码变更时由服务层同步刷新，鉴权仍以 ID 关联为准
  */
 @Data
-@Entity
-@Table(name = "sys_user_role", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_user_role", columnNames = {"user_id", "role_id"})
-})
+@TableName("sys_user_role")
 public class SysUserRole implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @TableId(type = IdType.AUTO)
     private Long id;
 
-    @Column(nullable = false, name = "user_id")
     private Long userId;
 
-    @Column(nullable = false, name = "role_id")
     private Long roleId;
 
     /** 冗余：用户唯一编码（UUID，36位） */
-    @Column(nullable = false, name = "user_code", length = 36)
     private String userCode;
 
     /** 冗余：用户名 */
-    @Column(nullable = false, length = 64)
     private String username;
 
     /** 冗余：角色编码 */
-    @Column(nullable = false, name = "role_code", length = 64)
     private String roleCode;
 }

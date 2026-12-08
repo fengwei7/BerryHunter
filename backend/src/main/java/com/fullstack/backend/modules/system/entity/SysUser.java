@@ -1,48 +1,70 @@
 package com.fullstack.backend.modules.system.entity;
 
+import com.baomidou.mybatisplus.annotation.TableName;
 import com.fullstack.backend.common.base.BaseEntity;
+import com.fullstack.backend.common.constants.CommonConstants;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
-import org.hibernate.annotations.Where;
 
-import javax.persistence.Column;
-import javax.persistence.Entity;
-
+/**
+ * 用户实体 —— 人员聚合根
+ * <p>
+ * 封装用户领域行为，维护用户状态与业务规则一致性
+ */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@Entity
-@Where(clause = "deleted = 0")
+@TableName("sys_user")
 public class SysUser extends BaseEntity {
 
     private static final long serialVersionUID = 1L;
 
-    @Column(nullable = false, unique = true, length = 36)
     private String code;
 
-    @Column(nullable = false, unique = true, length = 64)
     private String username;
 
-    @Column(nullable = false, length = 128)
     private String password;
 
-    @Column(length = 64)
     private String nickname;
 
-    @Column(unique = true, length = 128)
     private String email;
 
-    @Column(unique = true, length = 20)
     private String phone;
 
-    @Column(length = 255)
     private String avatar;
 
-    @Column
     private Integer gender;
 
-    @Column(length = 500)
     private String remark;
 
-    @Column(nullable = false)
-    private Integer status = 1;
+    private Integer status = CommonConstants.STATUS_ENABLED;
+
+    /** 是否启用 */
+    public boolean isEnabled() {
+        return CommonConstants.STATUS_ENABLED.equals(this.status);
+    }
+
+    /** 是否禁用 */
+    public boolean isDisabled() {
+        return CommonConstants.STATUS_DISABLED.equals(this.status);
+    }
+
+    /** 启用账号 */
+    public void enable() {
+        this.status = CommonConstants.STATUS_ENABLED;
+    }
+
+    /** 禁用账号 */
+    public void disable() {
+        this.status = CommonConstants.STATUS_DISABLED;
+    }
+
+    /** 逻辑删除 */
+    public void remove() {
+        this.deleted = CommonConstants.DELETED_YES;
+    }
+
+    /** 是否已删除 */
+    public boolean isRemoved() {
+        return CommonConstants.DELETED_YES.equals(this.deleted);
+    }
 }

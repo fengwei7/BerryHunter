@@ -1,12 +1,12 @@
 package com.fullstack.backend.modules.system.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fullstack.backend.modules.system.dto.ChangePasswordDTO;
 import com.fullstack.backend.modules.system.dto.LoginDTO;
 import com.fullstack.backend.modules.system.dto.RegisterDTO;
 import com.fullstack.backend.modules.system.dto.UserDTO;
 import com.fullstack.backend.modules.system.vo.RoleVO;
 import com.fullstack.backend.modules.system.vo.UserVO;
-import org.springframework.data.domain.Page;
 
 import java.util.List;
 

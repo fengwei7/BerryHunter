@@ -72,7 +72,7 @@ class TestDataInit {
         user.setCode(codeGenerator.get());
         user.setStatus(1);
         user.setDeleted(0);
-        user = sysUserRepository.save(user);
+        sysUserRepository.save(user);
 
         for (String roleCode : roleCodes) {
             SysRole role = roleMap.get(roleCode);

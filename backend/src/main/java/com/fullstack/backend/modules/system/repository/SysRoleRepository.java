@@ -1,22 +1,70 @@
 package com.fullstack.backend.modules.system.repository;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fullstack.backend.modules.system.entity.SysRole;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import com.fullstack.backend.modules.system.mapper.SysRoleMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Optional;
 
+/**
+ * 角色仓储
+ */
 @Repository
-public interface SysRoleRepository extends JpaRepository<SysRole, Long> {
+@RequiredArgsConstructor
+public class SysRoleRepository {
 
-    Optional<SysRole> findByCode(String code);
+    private final SysRoleMapper mapper;
 
-    List<SysRole> findByStatusAndDeleted(Integer status, Integer deleted);
+    public SysRole findByCode(String code) {
+        return mapper.selectOne(
+                Wrappers.<SysRole>lambdaQuery()
+                        .eq(SysRole::getCode, code)
+        );
+    }
 
-    /** 含软删记录：编码一经占用永不复用，与唯一索引口径一致 */
-    @Query(value = "SELECT COUNT(1) FROM sys_role WHERE code = :code", nativeQuery = true)
-    long countByCode(@Param("code") String code);
+    public List<SysRole> findByStatusAndDeleted(Integer status, Integer deleted) {
+        return mapper.selectList(
+                Wrappers.<SysRole>lambdaQuery()
+                        .eq(SysRole::getStatus, status)
+                        .eq(SysRole::getDeleted, deleted)
+        );
+    }
+
+    /** 含软删记录：编码一经占用永不复用 */
+    public long countByCode(String code) {
+        return mapper.selectCount(
+                Wrappers.<SysRole>query()
+                        .eq("code", code)
+        );
+    }
+
+    public SysRole findById(Long id) {
+        return mapper.selectById(id);
+    }
+
+    public List<SysRole> findAllByIds(List<Long> ids) {
+        return mapper.selectBatchIds(ids);
+    }
+
+    public List<SysRole> findAll() {
+        return mapper.selectList(null);
+    }
+
+    public void save(SysRole entity) {
+        if (entity.getId() == null) {
+            mapper.insert(entity);
+        } else {
+            mapper.updateById(entity);
+        }
+    }
+
+    public void deleteById(Long id) {
+        mapper.deleteById(id);
+    }
+
+    public void deleteAll() {
+        mapper.delete(null);
+    }
 }

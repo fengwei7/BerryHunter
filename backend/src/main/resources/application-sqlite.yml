@@ -9,16 +9,6 @@ spring:
       maximum-pool-size: 1
       connection-timeout: 30000
 
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
-    database-platform: com.fullstack.backend.common.config.SQLiteDialect
-    properties:
-      hibernate:
-        dialect: com.fullstack.backend.common.config.SQLiteDialect
-        format_sql: true
-
 # MyBatis-Plus
 mybatis-plus:
   configuration:

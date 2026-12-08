@@ -8,7 +8,6 @@ import com.fullstack.backend.common.vo.Result;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -40,12 +39,6 @@ public class GlobalExceptionHandler {
     public Result<Void> handleDataIntegrityViolationException(DataIntegrityViolationException e) {
         log.warn("DataIntegrityViolationException: {}", e.getMessage());
         return Result.error(409, "数据冲突：用户名、邮箱、手机号或编码已被占用");
-    }
-
-    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    public Result<Void> handleOptimisticLockingFailure(ObjectOptimisticLockingFailureException e) {
-        log.warn("OptimisticLockingFailure: {}", e.getMessage());
-        return Result.error(409, "数据已被他人修改，请刷新后重试");
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

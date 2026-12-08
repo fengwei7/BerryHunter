@@ -10,7 +10,7 @@ import com.fullstack.backend.modules.system.vo.RoleVO;
 import com.fullstack.backend.modules.system.vo.UserVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.springframework.web.bind.annotation.*;
 
 import javax.validation.Valid;

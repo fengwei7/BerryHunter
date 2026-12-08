@@ -1,16 +1,21 @@
 package com.fullstack.backend.modules.system.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fullstack.backend.common.cache.UserAuthCache;
 import com.fullstack.backend.common.constants.CommonConstants;
 import com.fullstack.backend.common.exception.BusinessException;
 import com.fullstack.backend.common.util.CodeGenerator;
 import com.fullstack.backend.common.util.PasswordUtils;
 import com.fullstack.backend.modules.system.convert.SysUserConvert;
+import com.fullstack.backend.modules.system.domain.Role;
+import com.fullstack.backend.modules.system.domain.User;
+import com.fullstack.backend.modules.system.domain.assembler.UserDomainAssembler;
 import com.fullstack.backend.modules.system.dto.ChangePasswordDTO;
 import com.fullstack.backend.modules.system.dto.LoginDTO;
 import com.fullstack.backend.modules.system.dto.RegisterDTO;
 import com.fullstack.backend.modules.system.dto.UserDTO;
+import com.fullstack.backend.modules.system.entity.SysPermission;
 import com.fullstack.backend.modules.system.entity.SysRole;
 import com.fullstack.backend.modules.system.entity.SysRolePermission;
 import com.fullstack.backend.modules.system.entity.SysUser;
@@ -25,9 +30,6 @@ import com.fullstack.backend.modules.system.vo.RoleVO;
 import com.fullstack.backend.modules.system.vo.UserVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -64,33 +66,35 @@ public class SysUserServiceImpl implements SysUserService {
         }
         validateRegistration(dto);
 
-        SysUser user = sysUserConvert.toEntity(dto);
-        user.setPassword(PasswordUtils.encode(dto.getPassword()));
-        user.setCode(codeGenerator.get());
-        user.setStatus(CommonConstants.STATUS_ENABLED);
-        user.setDeleted(CommonConstants.DELETED_NO);
-        // version 默认非空使 save 走 merge，必须用返回的托管实例才能拿到回填的 ID
-        user = sysUserRepository.save(user);
+        SysUser userDO = sysUserConvert.toEntity(dto);
+        userDO.setPassword(PasswordUtils.encode(dto.getPassword()));
+        userDO.setCode(codeGenerator.get());
+        userDO.setStatus(CommonConstants.STATUS_ENABLED);
+        userDO.setDeleted(CommonConstants.DELETED_NO);
+        sysUserRepository.save(userDO);
 
         // 分配默认 user 角色
-        assignDefaultRole(user);
+        assignDefaultRole(userDO);
 
-        log.info("User registered: {}, code: {}", user.getUsername(), user.getCode());
-        return toUserVO(user);
+        log.info("User registered: {}, code: {}", userDO.getUsername(), userDO.getCode());
+        return toUserVO(userDO);
     }
 
     @Override
     public String login(LoginDTO dto) {
         String username = dto.getUsername();
-        SysUser user = sysUserRepository.findByUsername(username).orElse(null);
+        SysUser userDO = sysUserRepository.findByUsername(username);
+
         // 用户不存在时也执行一次 BCrypt，保证两条路径耗时一致
         boolean matched = PasswordUtils.matches(dto.getPassword(),
-                user != null ? user.getPassword() : DUMMY_HASH);
+                userDO != null ? userDO.getPassword() : DUMMY_HASH);
+
+        // 转为领域模型进行业务规则校验
+        User user = UserDomainAssembler.toUser(userDO);
         if (user == null || !matched) {
             throw new BusinessException(401, "用户名或密码错误");
         }
-
-        if (CommonConstants.STATUS_DISABLED.equals(user.getStatus())) {
+        if (!user.canLogin()) {
             throw new BusinessException(403, "账号已被禁用");
         }
 
@@ -108,63 +112,83 @@ public class SysUserServiceImpl implements SysUserService {
 
     @Override
     public UserVO findByCode(String code) {
-        SysUser user = sysUserRepository.findByCode(code)
-                .orElseThrow(() -> new BusinessException("用户不存在"));
-        return toUserVO(user);
+        SysUser userDO = sysUserRepository.findByCode(code);
+        if (userDO == null) {
+            throw new BusinessException("用户不存在");
+        }
+        return toUserVO(userDO);
     }
 
     @Override
     public Page<UserVO> list(int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 100);
-        PageRequest pageRequest = PageRequest.of(safePage - 1, safeSize, Sort.by(Sort.Direction.DESC, "id"));
-        return sysUserRepository.findAll(pageRequest).map(sysUserConvert::toVO);
+        Page<SysUser> result = sysUserRepository.findPage(safePage, safeSize);
+        List<UserVO> voList = result.getRecords().stream()
+                .map(sysUserConvert::toVO)
+                .collect(Collectors.toList());
+        Page<UserVO> voPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
+        voPage.setRecords(voList);
+        return voPage;
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public UserVO update(String code, UserDTO dto) {
-        SysUser user = sysUserRepository.findByCode(code)
-                .orElseThrow(() -> new BusinessException("用户不存在"));
+        SysUser userDO = sysUserRepository.findByCode(code);
+        if (userDO == null) {
+            throw new BusinessException("用户不存在");
+        }
         dto.setEmail(emptyToNull(dto.getEmail()));
         dto.setPhone(emptyToNull(dto.getPhone()));
-        validateUniquenessForUpdate(user.getId(), dto);
+        validateUniquenessForUpdate(userDO.getId(), dto);
 
-        sysUserConvert.updateEntity(dto, user);
+        sysUserConvert.updateEntity(dto, userDO);
         if (dto.getStatus() != null) {
-            user.setStatus(dto.getStatus());
+            // 转为领域模型进行状态变更
+            User user = UserDomainAssembler.toUser(userDO);
             if (CommonConstants.STATUS_DISABLED.equals(dto.getStatus())) {
+                user.disable();
                 StpUtil.kickout(user.getId());
+            } else {
+                user.enable();
             }
+            userDO.setStatus(user.getStatus());
         }
-        sysUserRepository.save(user);
-        return toUserVO(user);
+        sysUserRepository.save(userDO);
+        return toUserVO(userDO);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public UserVO updateProfile(UserDTO dto) {
         long userId = StpUtil.getLoginIdAsLong();
-        SysUser user = getUser(userId);
+        SysUser userDO = getUser(userId);
         dto.setEmail(emptyToNull(dto.getEmail()));
         dto.setPhone(emptyToNull(dto.getPhone()));
         validateUniquenessForUpdate(userId, dto);
 
-        sysUserConvert.updateEntity(dto, user);
-        sysUserRepository.save(user);
-        return toUserVO(user);
+        sysUserConvert.updateEntity(dto, userDO);
+        sysUserRepository.save(userDO);
+        return toUserVO(userDO);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void changePassword(ChangePasswordDTO dto) {
         long userId = StpUtil.getLoginIdAsLong();
-        SysUser user = getUser(userId);
+        SysUser userDO = getUser(userId);
+
+        // 使用领域模型封装密码修改业务规则
+        User user = UserDomainAssembler.toUser(userDO);
         if (!PasswordUtils.matches(dto.getOldPassword(), user.getPassword())) {
             throw new BusinessException("原密码错误");
         }
-        user.setPassword(PasswordUtils.encode(dto.getNewPassword()));
-        sysUserRepository.save(user);
+        user.changePassword(PasswordUtils.encode(dto.getNewPassword()));
+
+        // 同步回 DO 持久化
+        userDO.setPassword(user.getPassword());
+        sysUserRepository.save(userDO);
         StpUtil.logout(userId);
         log.info("User password changed: {}", user.getUsername());
     }
@@ -172,13 +196,21 @@ public class SysUserServiceImpl implements SysUserService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(String code) {
-        SysUser user = sysUserRepository.findByCode(code)
-                .orElseThrow(() -> new BusinessException("用户不存在"));
+        SysUser userDO = sysUserRepository.findByCode(code);
+        if (userDO == null) {
+            throw new BusinessException("用户不存在");
+        }
+
+        // 使用领域模型进行删除校验与操作
+        User user = UserDomainAssembler.toUser(userDO);
         if (StpUtil.getLoginIdAsLong() == user.getId()) {
             throw new BusinessException("不能删除当前登录账号");
         }
-        user.setDeleted(CommonConstants.DELETED_YES);
-        sysUserRepository.save(user);
+        user.remove();
+
+        // 同步回 DO 持久化
+        userDO.setDeleted(user.getDeleted());
+        sysUserRepository.save(userDO);
         StpUtil.logout(user.getId());
         userAuthCache.evict(user.getId());
         log.info("User deleted: {}", user.getUsername());
@@ -187,20 +219,30 @@ public class SysUserServiceImpl implements SysUserService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void assignRoles(String userCode, List<String> roleCodes) {
-        SysUser user = sysUserRepository.findByCode(userCode)
-                .orElseThrow(() -> new BusinessException("用户不存在"));
+        SysUser userDO = sysUserRepository.findByCode(userCode);
+        if (userDO == null) {
+            throw new BusinessException("用户不存在");
+        }
         if (roleCodes == null || roleCodes.isEmpty()) {
             throw new BusinessException("角色编码列表不能为空");
         }
-        // 校验角色都存在
-        List<SysRole> roles = roleCodes.stream()
-                .map(code -> sysRoleRepository.findByCode(code)
-                        .orElseThrow(() -> new BusinessException("角色不存在: " + code)))
-                .collect(Collectors.toList());
+
+        // 转为领域模型，利用充血方法管理角色分配
+        User user = UserDomainAssembler.toUser(userDO);
+
+        // 校验角色都存在并组装领域角色
+        for (String code : roleCodes) {
+            SysRole roleDO = sysRoleRepository.findByCode(code);
+            if (roleDO == null) {
+                throw new BusinessException("角色不存在: " + code);
+            }
+            Role role = UserDomainAssembler.toRole(roleDO);
+            user.assignRole(role);
+        }
 
         // 先删除旧关联，再添加新关联
         sysUserRoleRepository.deleteByUserId(user.getId());
-        for (SysRole role : roles) {
+        for (Role role : user.getRoles()) {
             SysUserRole relation = new SysUserRole();
             relation.setUserId(user.getId());
             relation.setRoleId(role.getId());
@@ -215,16 +257,18 @@ public class SysUserServiceImpl implements SysUserService {
 
     @Override
     public List<RoleVO> getUserRoles(String userCode) {
-        SysUser user = sysUserRepository.findByCode(userCode)
-                .orElseThrow(() -> new BusinessException("用户不存在"));
-        List<Long> roleIds = sysUserRoleRepository.findByUserId(user.getId())
+        SysUser userDO = sysUserRepository.findByCode(userCode);
+        if (userDO == null) {
+            throw new BusinessException("用户不存在");
+        }
+        List<Long> roleIds = sysUserRoleRepository.findByUserId(userDO.getId())
                 .stream()
                 .map(SysUserRole::getRoleId)
                 .collect(Collectors.toList());
         if (roleIds.isEmpty()) {
             return Collections.emptyList();
         }
-        List<SysRole> roles = sysRoleRepository.findAllById(roleIds);
+        List<SysRole> roles = sysRoleRepository.findAllByIds(roleIds);
         return roles.stream()
                 .map(role -> {
                     RoleVO vo = new RoleVO();
@@ -237,23 +281,24 @@ public class SysUserServiceImpl implements SysUserService {
                 .collect(Collectors.toList());
     }
 
-    private void assignDefaultRole(SysUser user) {
-        sysRoleRepository.findByCode("user").ifPresent(role -> {
+    private void assignDefaultRole(SysUser userDO) {
+        SysRole roleDO = sysRoleRepository.findByCode("user");
+        if (roleDO != null) {
             SysUserRole relation = new SysUserRole();
-            relation.setUserId(user.getId());
-            relation.setRoleId(role.getId());
-            relation.setUserCode(user.getCode());
-            relation.setUsername(user.getUsername());
-            relation.setRoleCode(role.getCode());
+            relation.setUserId(userDO.getId());
+            relation.setRoleId(roleDO.getId());
+            relation.setUserCode(userDO.getCode());
+            relation.setUsername(userDO.getUsername());
+            relation.setRoleCode(roleDO.getCode());
             sysUserRoleRepository.save(relation);
-            log.info("Default role 'user' assigned to: {}", user.getUsername());
-        });
+            log.info("Default role 'user' assigned to: {}", userDO.getUsername());
+        }
     }
 
-    private UserVO toUserVO(SysUser user) {
-        UserVO vo = sysUserConvert.toVO(user);
-        vo.setRoles(getUserRoleCodes(user.getId()));
-        vo.setPermissions(getUserPermissionCodes(user.getId()));
+    private UserVO toUserVO(SysUser userDO) {
+        UserVO vo = sysUserConvert.toVO(userDO);
+        vo.setRoles(getUserRoleCodes(userDO.getId()));
+        vo.setPermissions(getUserPermissionCodes(userDO.getId()));
         return vo;
     }
 
@@ -265,7 +310,7 @@ public class SysUserServiceImpl implements SysUserService {
         if (roleIds.isEmpty()) {
             return Collections.emptyList();
         }
-        return sysRoleRepository.findAllById(roleIds)
+        return sysRoleRepository.findAllByIds(roleIds)
                 .stream()
                 .filter(role -> CommonConstants.STATUS_ENABLED.equals(role.getStatus()))
                 .map(SysRole::getCode)
@@ -281,7 +326,7 @@ public class SysUserServiceImpl implements SysUserService {
             return Collections.emptyList();
         }
         // 与鉴权链路口径一致：禁用角色的权限不生效
-        List<Long> activeRoleIds = sysRoleRepository.findAllById(roleIds)
+        List<Long> activeRoleIds = sysRoleRepository.findAllByIds(roleIds)
                 .stream()
                 .filter(role -> CommonConstants.STATUS_ENABLED.equals(role.getStatus()))
                 .map(SysRole::getId)
@@ -294,17 +339,20 @@ public class SysUserServiceImpl implements SysUserService {
         if (permissionIds.isEmpty()) {
             return Collections.emptyList();
         }
-        return sysPermissionRepository.findAllById(permissionIds)
+        return sysPermissionRepository.findAllByIds(permissionIds)
                 .stream()
                 .filter(permission -> CommonConstants.STATUS_ENABLED.equals(permission.getStatus()))
-                .map(permission -> permission.getCode())
+                .map(SysPermission::getCode)
                 .distinct()
                 .collect(Collectors.toList());
     }
 
     private SysUser getUser(Long id) {
-        return sysUserRepository.findOneById(id)
-                .orElseThrow(() -> new BusinessException("用户不存在"));
+        SysUser user = sysUserRepository.findById(id);
+        if (user == null) {
+            throw new BusinessException("用户不存在");
+        }
+        return user;
     }
 
     private void validateRegistration(RegisterDTO dto) {

@@ -1,40 +1,90 @@
 package com.fullstack.backend.modules.system.repository;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fullstack.backend.modules.system.entity.SysRolePermission;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import com.fullstack.backend.modules.system.mapper.SysRolePermissionMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
+/**
+ * 角色权限关联仓储
+ */
 @Repository
-public interface SysRolePermissionRepository extends JpaRepository<SysRolePermission, Long> {
+@RequiredArgsConstructor
+public class SysRolePermissionRepository {
 
-    List<SysRolePermission> findByRoleId(Long roleId);
+    private final SysRolePermissionMapper mapper;
 
-    /** 批量删除立即执行 SQL，避免派生删除延迟 flush 与后续 IDENTITY 插入撞唯一约束 */
-    @Modifying
-    @Query("delete from SysRolePermission rp where rp.roleId = :roleId")
-    int deleteByRoleId(@Param("roleId") Long roleId);
+    public List<SysRolePermission> findByRoleId(Long roleId) {
+        return mapper.selectList(
+                Wrappers.<SysRolePermission>lambdaQuery()
+                        .eq(SysRolePermission::getRoleId, roleId)
+        );
+    }
 
-    void deleteByRoleIdAndPermissionId(Long roleId, Long permissionId);
+    public void deleteByRoleId(Long roleId) {
+        mapper.delete(
+                Wrappers.<SysRolePermission>lambdaQuery()
+                        .eq(SysRolePermission::getRoleId, roleId)
+        );
+    }
 
-    /** 权限删除时清理全部角色关联 */
-    @Modifying
-    @Query("delete from SysRolePermission rp where rp.permissionId = :permissionId")
-    int deleteByPermissionId(@Param("permissionId") Long permissionId);
+    public void deleteByRoleIdAndPermissionId(Long roleId, Long permissionId) {
+        mapper.delete(
+                Wrappers.<SysRolePermission>lambdaQuery()
+                        .eq(SysRolePermission::getRoleId, roleId)
+                        .eq(SysRolePermission::getPermissionId, permissionId)
+        );
+    }
 
-    boolean existsByRoleIdAndPermissionId(Long roleId, Long permissionId);
+    public void deleteByPermissionId(Long permissionId) {
+        mapper.delete(
+                Wrappers.<SysRolePermission>lambdaQuery()
+                        .eq(SysRolePermission::getPermissionId, permissionId)
+        );
+    }
 
-    /** 角色编码变更时同步冗余字段 */
-    @Modifying
-    @Query("update SysRolePermission rp set rp.roleCode = :roleCode where rp.roleId = :roleId")
-    int updateRoleCodeByRoleId(@Param("roleId") Long roleId, @Param("roleCode") String roleCode);
+    public boolean existsByRoleIdAndPermissionId(Long roleId, Long permissionId) {
+        return mapper.selectCount(
+                Wrappers.<SysRolePermission>lambdaQuery()
+                        .eq(SysRolePermission::getRoleId, roleId)
+                        .eq(SysRolePermission::getPermissionId, permissionId)
+        ) > 0;
+    }
 
-    /** 权限编码变更时同步冗余字段 */
-    @Modifying
-    @Query("update SysRolePermission rp set rp.permissionCode = :permissionCode where rp.permissionId = :permissionId")
-    int updatePermissionCodeByPermissionId(@Param("permissionId") Long permissionId, @Param("permissionCode") String permissionCode);
+    public void updateRoleCodeByRoleId(Long roleId, String roleCode) {
+        SysRolePermission entity = new SysRolePermission();
+        entity.setRoleCode(roleCode);
+        mapper.update(entity,
+                Wrappers.<SysRolePermission>lambdaQuery()
+                        .eq(SysRolePermission::getRoleId, roleId)
+        );
+    }
+
+    public void updatePermissionCodeByPermissionId(Long permissionId, String permissionCode) {
+        SysRolePermission entity = new SysRolePermission();
+        entity.setPermissionCode(permissionCode);
+        mapper.update(entity,
+                Wrappers.<SysRolePermission>lambdaQuery()
+                        .eq(SysRolePermission::getPermissionId, permissionId)
+        );
+    }
+
+    public void save(SysRolePermission entity) {
+        if (entity.getId() == null) {
+            mapper.insert(entity);
+        } else {
+            mapper.updateById(entity);
+        }
+    }
+
+    public List<SysRolePermission> findAll() {
+        return mapper.selectList(null);
+    }
+
+    public void deleteAll() {
+        mapper.delete(null);
+    }
 }

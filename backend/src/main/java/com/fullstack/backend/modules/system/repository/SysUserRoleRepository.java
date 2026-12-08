@@ -1,32 +1,81 @@
 package com.fullstack.backend.modules.system.repository;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fullstack.backend.modules.system.entity.SysUserRole;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import com.fullstack.backend.modules.system.mapper.SysUserRoleMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
+/**
+ * 用户角色关联仓储
+ */
 @Repository
-public interface SysUserRoleRepository extends JpaRepository<SysUserRole, Long> {
+@RequiredArgsConstructor
+public class SysUserRoleRepository {
 
-    List<SysUserRole> findByUserId(Long userId);
+    private final SysUserRoleMapper mapper;
 
-    List<SysUserRole> findByRoleId(Long roleId);
+    public List<SysUserRole> findByUserId(Long userId) {
+        return mapper.selectList(
+                Wrappers.<SysUserRole>lambdaQuery()
+                        .eq(SysUserRole::getUserId, userId)
+        );
+    }
 
-    void deleteByUserIdAndRoleId(Long userId, Long roleId);
+    public List<SysUserRole> findByRoleId(Long roleId) {
+        return mapper.selectList(
+                Wrappers.<SysUserRole>lambdaQuery()
+                        .eq(SysUserRole::getRoleId, roleId)
+        );
+    }
 
-    /** 批量删除立即执行 SQL，避免派生删除延迟 flush 与后续 IDENTITY 插入撞唯一约束 */
-    @Modifying
-    @Query("delete from SysUserRole ur where ur.userId = :userId")
-    int deleteByUserId(@Param("userId") Long userId);
+    public void deleteByUserIdAndRoleId(Long userId, Long roleId) {
+        mapper.delete(
+                Wrappers.<SysUserRole>lambdaQuery()
+                        .eq(SysUserRole::getUserId, userId)
+                        .eq(SysUserRole::getRoleId, roleId)
+        );
+    }
 
-    boolean existsByUserIdAndRoleId(Long userId, Long roleId);
+    public void deleteByUserId(Long userId) {
+        mapper.delete(
+                Wrappers.<SysUserRole>lambdaQuery()
+                        .eq(SysUserRole::getUserId, userId)
+        );
+    }
 
-    /** 角色编码变更时同步冗余字段 */
-    @Modifying
-    @Query("update SysUserRole ur set ur.roleCode = :roleCode where ur.roleId = :roleId")
-    int updateRoleCodeByRoleId(@Param("roleId") Long roleId, @Param("roleCode") String roleCode);
+    public boolean existsByUserIdAndRoleId(Long userId, Long roleId) {
+        return mapper.selectCount(
+                Wrappers.<SysUserRole>lambdaQuery()
+                        .eq(SysUserRole::getUserId, userId)
+                        .eq(SysUserRole::getRoleId, roleId)
+        ) > 0;
+    }
+
+    public void updateRoleCodeByRoleId(Long roleId, String roleCode) {
+        SysUserRole entity = new SysUserRole();
+        entity.setRoleCode(roleCode);
+        mapper.update(entity,
+                Wrappers.<SysUserRole>lambdaQuery()
+                        .eq(SysUserRole::getRoleId, roleId)
+        );
+    }
+
+    public void save(SysUserRole entity) {
+        if (entity.getId() == null) {
+            mapper.insert(entity);
+        } else {
+            mapper.updateById(entity);
+        }
+    }
+
+    public List<SysUserRole> findAll() {
+        return mapper.selectList(null);
+    }
+
+    public void deleteAll() {
+        mapper.delete(null);
+    }
 }
