@@ -2,7 +2,6 @@ package com.berry.backend.config;
 
 import cn.dev33.satoken.stp.StpInterface;
 import com.berry.backend.common.cache.UserAuthCache;
-import com.berry.backend.common.constants.CommonConstants;
 import com.berry.backend.modules.system.entity.SysPermission;
 import com.berry.backend.modules.system.entity.SysRole;
 import com.berry.backend.modules.system.entity.SysRolePermission;

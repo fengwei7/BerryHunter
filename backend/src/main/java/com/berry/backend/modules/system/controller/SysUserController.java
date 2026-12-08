@@ -2,6 +2,7 @@ package com.berry.backend.modules.system.controller;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.berry.backend.common.constants.ApiConstants;
 import com.berry.backend.common.vo.Result;
 import com.berry.backend.modules.system.dto.AssignRoleDTO;
@@ -11,7 +12,6 @@ import com.berry.backend.modules.system.vo.RoleVO;
 import com.berry.backend.modules.system.vo.UserVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.springframework.web.bind.annotation.*;
 
 import javax.validation.Valid;

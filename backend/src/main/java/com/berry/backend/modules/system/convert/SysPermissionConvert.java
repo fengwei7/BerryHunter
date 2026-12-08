@@ -4,11 +4,7 @@ import com.berry.backend.modules.system.dto.PermissionDTO;
 import com.berry.backend.modules.system.entity.SysPermission;
 import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.vo.PermissionVO;
-import org.mapstruct.BeanMapping;
-import org.mapstruct.Mapper;
-import org.mapstruct.MappingTarget;
-import org.mapstruct.NullValuePropertyMappingStrategy;
-import org.mapstruct.ReportingPolicy;
+import org.mapstruct.*;
 
 import java.util.List;
 

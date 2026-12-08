@@ -4,11 +4,7 @@ import com.berry.backend.modules.system.dto.RoleDTO;
 import com.berry.backend.modules.system.entity.SysRole;
 import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.vo.RoleVO;
-import org.mapstruct.BeanMapping;
-import org.mapstruct.Mapper;
-import org.mapstruct.MappingTarget;
-import org.mapstruct.NullValuePropertyMappingStrategy;
-import org.mapstruct.ReportingPolicy;
+import org.mapstruct.*;
 
 import java.util.List;
 

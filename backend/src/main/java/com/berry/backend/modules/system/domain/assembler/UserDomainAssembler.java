@@ -3,13 +3,11 @@ package com.berry.backend.modules.system.domain.assembler;
 import com.berry.backend.modules.system.domain.Permission;
 import com.berry.backend.modules.system.domain.Role;
 import com.berry.backend.modules.system.domain.User;
-import com.berry.backend.modules.system.entity.SysPermission;
-import com.berry.backend.modules.system.entity.SysRole;
-import com.berry.backend.modules.system.entity.SysRolePermission;
-import com.berry.backend.modules.system.entity.SysUser;
-import com.berry.backend.modules.system.entity.SysUserRole;
+import com.berry.backend.modules.system.entity.*;
 
-import java.util.*;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
