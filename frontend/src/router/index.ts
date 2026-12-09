@@ -1,4 +1,13 @@
+import type { Component } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
+import {
+  ChatbubbleOutline,
+  CloudUploadOutline,
+  KeyOutline,
+  PeopleOutline,
+  PersonCircleOutline,
+  ShieldCheckmarkOutline,
+} from '@vicons/ionicons5'
 import { useAuthStore } from '@/stores/auth'
 
 declare module 'vue-router' {
@@ -8,6 +17,10 @@ declare module 'vue-router' {
     public?: boolean
     /** 访问所需权限编码 */
     permission?: string
+    /** 菜单图标（布局内菜单据此自动生成） */
+    icon?: Component
+    /** 是否在侧边菜单展示，默认展示（仅当为布局子路由且有 title 时生效） */
+    menu?: boolean
   }
 }
 
@@ -30,48 +43,49 @@ const router = createRouter({
       path: '/',
       component: () => import('@/layouts/AdminLayout.vue'),
       redirect: '/profile',
+      // 侧边菜单由本数组自动生成：有 title、meta.menu !== false 且满足 permission 的子路由即出现
       children: [
         {
           path: 'user',
           name: 'user',
           component: () => import('@/views/user/UserListView.vue'),
-          meta: { title: '用户管理', permission: 'user:view' },
+          meta: { title: '用户管理', permission: 'user:view', icon: PeopleOutline },
         },
         {
           path: 'role',
           name: 'role',
           component: () => import('@/views/role/RoleListView.vue'),
-          meta: { title: '角色管理', permission: 'role:view' },
+          meta: { title: '角色管理', permission: 'role:view', icon: ShieldCheckmarkOutline },
         },
         {
           path: 'permission',
           name: 'permission',
           component: () => import('@/views/permission/PermissionListView.vue'),
-          meta: { title: '权限管理', permission: 'permission:view' },
+          meta: { title: '权限管理', permission: 'permission:view', icon: KeyOutline },
         },
         {
           path: 'chat',
           name: 'chat',
           component: () => import('@/views/chat/ChatView.vue'),
-          meta: { title: '聊天' },
+          meta: { title: '聊天', icon: ChatbubbleOutline },
         },
         {
           path: 'file',
           name: 'file',
           component: () => import('@/views/file/FileView.vue'),
-          meta: { title: '文件上传' },
+          meta: { title: '文件上传', icon: CloudUploadOutline },
         },
         {
           path: 'profile',
           name: 'profile',
           component: () => import('@/views/profile/ProfileView.vue'),
-          meta: { title: '个人中心' },
+          meta: { title: '个人中心', icon: PersonCircleOutline },
         },
         {
           path: '403',
           name: 'forbidden',
           component: () => import('@/views/error/ForbiddenView.vue'),
-          meta: { title: '无权限' },
+          meta: { title: '无权限', menu: false },
         },
       ],
     },

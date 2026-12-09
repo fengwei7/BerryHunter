@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, h } from 'vue'
 import type { Component } from 'vue'
+import { computed, h } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
+import type { MenuOption } from 'naive-ui'
 import {
   NAvatar,
   NButton,
@@ -16,17 +17,11 @@ import {
   useDialog,
   useMessage,
 } from 'naive-ui'
-import type { MenuOption } from 'naive-ui'
 import {
-  ChatbubbleOutline,
-  CloudUploadOutline,
-  KeyOutline,
   LogOutOutline,
   MenuOutline,
   MoonOutline,
-  PeopleOutline,
   PersonCircleOutline,
-  ShieldCheckmarkOutline,
   SunnyOutline,
 } from '@vicons/ionicons5'
 import { useAuthStore } from '@/stores/auth'
@@ -43,21 +38,21 @@ function renderIcon(icon: Component) {
   return () => h(NIcon, null, { default: () => h(icon) })
 }
 
+/**
+ * 侧边菜单由路由自动生成：
+ * 取布局路由（'/'）的子路由，有 title、meta.menu !== false、且满足 meta.permission 即展示；
+ * 数组声明顺序即菜单顺序，新增页面只需在 router/index.ts 的 meta 中配置 title/icon/permission。
+ */
 const menuOptions = computed<MenuOption[]>(() => {
-  const options: MenuOption[] = []
-  if (auth.hasPermission('user:view')) {
-    options.push({ label: '用户管理', key: '/user', icon: renderIcon(PeopleOutline) })
-  }
-  if (auth.hasPermission('role:view')) {
-    options.push({ label: '角色管理', key: '/role', icon: renderIcon(ShieldCheckmarkOutline) })
-  }
-  if (auth.hasPermission('permission:view')) {
-    options.push({ label: '权限管理', key: '/permission', icon: renderIcon(KeyOutline) })
-  }
-  options.push({ label: '聊天', key: '/chat', icon: renderIcon(ChatbubbleOutline) })
-  options.push({ label: '文件上传', key: '/file', icon: renderIcon(CloudUploadOutline) })
-  options.push({ label: '个人中心', key: '/profile', icon: renderIcon(PersonCircleOutline) })
-  return options
+  const layoutRoute = router.options.routes.find((r) => r.path === '/')
+  return (layoutRoute?.children ?? [])
+    .filter((r) => r.meta?.menu !== false && r.meta?.title)
+    .filter((r) => !r.meta?.permission || auth.hasPermission(r.meta.permission))
+    .map((r) => ({
+      label: r.meta!.title!,
+      key: r.path.startsWith('/') ? r.path : `/${r.path}`,
+      icon: r.meta?.icon ? renderIcon(r.meta.icon) : undefined,
+    }))
 })
 
 const activeKey = computed(() => route.path)
@@ -140,7 +135,9 @@ const displayName = computed(() => auth.user?.nickname || auth.user?.username ||
                 {{ displayName.slice(0, 1) }}
               </n-avatar>
               <span class="user-name">{{ displayName }}</span>
-              <n-tag v-if="auth.isAdmin" size="small" type="success" :bordered="false">管理员</n-tag>
+              <n-tag v-if="auth.isAdmin" size="small" type="success" :bordered="false"
+                >管理员</n-tag
+              >
             </div>
           </n-dropdown>
         </div>
