@@ -18,6 +18,8 @@ import {
 } from 'naive-ui'
 import type { MenuOption } from 'naive-ui'
 import {
+  ChatbubbleOutline,
+  CloudUploadOutline,
   KeyOutline,
   LogOutOutline,
   MenuOutline,
@@ -52,6 +54,8 @@ const menuOptions = computed<MenuOption[]>(() => {
   if (auth.hasPermission('permission:view')) {
     options.push({ label: '权限管理', key: '/permission', icon: renderIcon(KeyOutline) })
   }
+  options.push({ label: '聊天', key: '/chat', icon: renderIcon(ChatbubbleOutline) })
+  options.push({ label: '文件上传', key: '/file', icon: renderIcon(CloudUploadOutline) })
   options.push({ label: '个人中心', key: '/profile', icon: renderIcon(PersonCircleOutline) })
   return options
 })

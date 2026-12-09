@@ -50,6 +50,18 @@ const router = createRouter({
           meta: { title: '权限管理', permission: 'permission:view' },
         },
         {
+          path: 'chat',
+          name: 'chat',
+          component: () => import('@/views/chat/ChatView.vue'),
+          meta: { title: '聊天' },
+        },
+        {
+          path: 'file',
+          name: 'file',
+          component: () => import('@/views/file/FileView.vue'),
+          meta: { title: '文件上传' },
+        },
+        {
           path: 'profile',
           name: 'profile',
           component: () => import('@/views/profile/ProfileView.vue'),

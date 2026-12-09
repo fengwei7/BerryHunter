@@ -49,8 +49,8 @@ async function loadData() {
   loading.value = true
   try {
     const result = await userApi.listUsers(page.value, pageSize.value, currentController.signal)
-    rows.value = result.content
-    itemCount.value = result.totalElements
+    rows.value = result.records
+    itemCount.value = result.total
   } catch {
     // 拦截器已提示；取消错误静默处理
   } finally {
