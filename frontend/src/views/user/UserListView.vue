@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, h, onMounted, reactive, ref } from 'vue'
 import type { VNode } from 'vue'
+import { computed, h, onMounted, reactive, ref } from 'vue'
+import type { DataTableColumns, FormInst, FormRules } from 'naive-ui'
 import {
   NButton,
   NCard,
@@ -19,9 +20,8 @@ import {
   NSwitch,
   NTag,
   NTooltip,
-  useMessage,
+  useMessage
 } from 'naive-ui'
-import type { DataTableColumns, FormInst, FormRules } from 'naive-ui'
 import { RefreshOutline } from '@vicons/ionicons5'
 import * as userApi from '@/api/user'
 import * as roleApi from '@/api/role'
@@ -85,15 +85,17 @@ const columns = computed<DataTableColumns<UserVO>>(() => [
     title: '角色',
     key: 'roles',
     minWidth: 140,
-    render: (row) =>
-      row.roles.length
+    render: (row) => {
+      const roles = row.roles ?? []
+      return roles.length
         ? h(NSpace, { size: 4 }, {
             default: () =>
-              row.roles.map((code) =>
+              roles.map((code) =>
                 h(NTag, { size: 'small', type: code === 'admin' ? 'success' : 'default', bordered: false }, { default: () => code }),
               ),
           })
-        : h('span', { style: 'color:#999' }, '无'),
+        : h('span', { style: 'color:#999' }, '无')
+    },
   },
   {
     title: '状态',
@@ -222,7 +224,7 @@ const checkedRoles = ref<string[]>([])
 
 async function openAssign(row: UserVO) {
   assignTarget.value = row
-  checkedRoles.value = [...row.roles]
+  checkedRoles.value = [...(row.roles ?? [])]
   try {
     allRoles.value = await roleApi.listRoles()
     assignVisible.value = true

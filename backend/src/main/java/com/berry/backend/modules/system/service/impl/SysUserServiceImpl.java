@@ -31,6 +31,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -123,6 +124,7 @@ public class SysUserServiceImpl implements SysUserService {
         List<UserVO> voList = result.getRecords().stream()
                 .map(sysUserConvert::toVO)
                 .collect(Collectors.toList());
+        fillRoles(voList, result.getRecords());
         Page<UserVO> voPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
         voPage.setRecords(voList);
         return voPage;
@@ -315,6 +317,22 @@ public class SysUserServiceImpl implements SysUserService {
                 .filter(role -> SysStatus.ENABLED == role.getStatus())
                 .map(SysRole::getCode)
                 .collect(Collectors.toList());
+    }
+
+    /** 列表页批量填充角色编码（单查询，避免 N+1）；权限明细仅个人中心接口下发 */
+    private void fillRoles(List<UserVO> vos, List<SysUser> users) {
+        if (vos.isEmpty()) {
+            return;
+        }
+        List<Long> userIds = users.stream().map(SysUser::getId).collect(Collectors.toList());
+        Map<Long, List<String>> roleCodesByUser = sysUserRoleRepository.findByUserIds(userIds).stream()
+                .collect(Collectors.groupingBy(SysUserRole::getUserId,
+                        Collectors.mapping(SysUserRole::getRoleCode, Collectors.toList())));
+        for (int i = 0; i < users.size(); i++) {
+            UserVO vo = vos.get(i);
+            vo.setRoles(roleCodesByUser.getOrDefault(users.get(i).getId(), Collections.emptyList()));
+            vo.setPermissions(Collections.emptyList());
+        }
     }
 
     private List<String> getUserPermissionCodes(Long userId) {

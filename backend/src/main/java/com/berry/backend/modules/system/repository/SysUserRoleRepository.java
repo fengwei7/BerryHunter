@@ -6,6 +6,7 @@ import com.berry.backend.modules.system.mapper.SysUserRoleMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -21,6 +22,17 @@ public class SysUserRoleRepository {
         return mapper.selectList(
                 Wrappers.<SysUserRole>lambdaQuery()
                         .eq(SysUserRole::getUserId, userId)
+        );
+    }
+
+    /** 批量查用户角色关联（列表页填充 roles 用，避免 N+1） */
+    public List<SysUserRole> findByUserIds(List<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return mapper.selectList(
+                Wrappers.<SysUserRole>lambdaQuery()
+                        .in(SysUserRole::getUserId, userIds)
         );
     }
 

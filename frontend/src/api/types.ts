@@ -25,8 +25,9 @@ export interface UserVO {
   gender: number | null
   remark: string | null
   status: number
-  roles: string[]
-  permissions: string[]
+  /** 列表接口为批量填充；部分场景可能为 null，使用前需空值防御 */
+  roles: string[] | null
+  permissions: string[] | null
   createTime: string | null
   updateTime: string | null
 }
