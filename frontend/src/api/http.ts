@@ -36,7 +36,7 @@ http.interceptors.request.use((config) => {
   const token = getToken()
   if (token) {
     // 与后端 sa-token.token-name 配置一致
-    config.headers['token'] = token
+    config.headers['Token'] = token
   }
   return config
 })
