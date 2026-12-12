@@ -10,6 +10,7 @@ import com.berry.backend.modules.chat.entity.ChatConversationMember;
 import com.berry.backend.modules.chat.enums.ConversationType;
 import com.berry.backend.modules.chat.enums.JoinSource;
 import com.berry.backend.modules.chat.enums.MemberRole;
+import com.berry.backend.modules.chat.exception.ChatErrorCode;
 import com.berry.backend.modules.chat.repository.ChatConversationMemberRepository;
 import com.berry.backend.modules.chat.repository.ChatConversationRepository;
 import com.berry.backend.modules.chat.service.ChatMemberService;
@@ -60,7 +61,7 @@ public class ChatMemberServiceImpl implements ChatMemberService {
         ChatConversation conv = requireConversationByCode(conversationCode);
         requireRole(conv, operatorId, MemberRole.ADMIN);
         if (ConversationType.SINGLE == conv.getType()) {
-            throw new BusinessException(400, "单聊不支持邀请成员");
+            throw new BusinessException(ChatErrorCode.SINGLE_CHAT_CANNOT_INVITE);
         }
         SysUser operator = sysUserRepository.findById(operatorId);
         List<SysUser> users = validateUsers(userCodes, operator != null ? operator.getCode() : null);
@@ -68,7 +69,7 @@ public class ChatMemberServiceImpl implements ChatMemberService {
         if (ConversationType.GROUP == conv.getType()) {
             long current = memberRepository.countByConversation(conv.getId());
             if (current + users.size() > ChatConstants.GROUP_MAX_MEMBERS) {
-                throw new BusinessException(400, "群成员不能超过 " + ChatConstants.GROUP_MAX_MEMBERS + " 人");
+                throw new BusinessException(ChatErrorCode.GROUP_MEMBER_LIMIT, ChatConstants.GROUP_MAX_MEMBERS);
             }
         }
         for (SysUser user : users) {
@@ -89,21 +90,21 @@ public class ChatMemberServiceImpl implements ChatMemberService {
         ChatConversationMember operator = requireRole(conv, operatorId, MemberRole.ADMIN);
         SysUser targetUser = sysUserRepository.findByCode(targetUserCode);
         if (targetUser == null) {
-            throw new BusinessException(404, "目标用户不存在");
+            throw new BusinessException(ChatErrorCode.TARGET_USER_NOT_FOUND);
         }
         Long targetUserId = targetUser.getId();
         if (targetUserId.equals(operatorId)) {
-            throw new BusinessException(400, "踢出自己请使用退出");
+            throw new BusinessException(ChatErrorCode.CANNOT_KICK_SELF);
         }
         ChatConversationMember target = memberRepository.find(conv.getId(), targetUserId);
         if (target == null) {
-            throw new BusinessException(404, "目标不是会话成员");
+            throw new BusinessException(ChatErrorCode.MEMBER_NOT_FOUND);
         }
         if (target.getRole() == MemberRole.OWNER) {
-            throw new BusinessException(403, "不能移除拥有者");
+            throw new BusinessException(ChatErrorCode.CANNOT_REMOVE_OWNER);
         }
         if (target.getRole().isAtLeast(MemberRole.ADMIN) && !operator.getRole().isAtLeast(MemberRole.OWNER)) {
-            throw new BusinessException(403, "只有拥有者可以移除管理员");
+            throw new BusinessException(ChatErrorCode.ONLY_OWNER_CAN_REMOVE_ADMIN);
         }
 
         memberRepository.remove(conv.getId(), targetUserId);
@@ -123,14 +124,14 @@ public class ChatMemberServiceImpl implements ChatMemberService {
         requireRole(conv, operatorId, MemberRole.OWNER);
         SysUser targetUser = sysUserRepository.findByCode(dto.getUserCode());
         if (targetUser == null) {
-            throw new BusinessException(404, "目标用户不存在");
+            throw new BusinessException(ChatErrorCode.TARGET_USER_NOT_FOUND);
         }
         ChatConversationMember target = memberRepository.find(conv.getId(), targetUser.getId());
         if (target == null) {
-            throw new BusinessException(404, "目标不是会话成员");
+            throw new BusinessException(ChatErrorCode.MEMBER_NOT_FOUND);
         }
         if (target.getRole() == MemberRole.OWNER) {
-            throw new BusinessException(400, "不能变更拥有者角色");
+            throw new BusinessException(ChatErrorCode.CANNOT_CHANGE_OWNER_ROLE);
         }
         target.setRole(Boolean.TRUE.equals(dto.getGrant()) ? MemberRole.ADMIN : MemberRole.MEMBER);
         memberRepository.save(target);
@@ -139,7 +140,7 @@ public class ChatMemberServiceImpl implements ChatMemberService {
     /** 校验用户存在且启用，去重并排除操作者（按 code） */
     private List<SysUser> validateUsers(List<String> userCodes, String excludeUserCode) {
         if (userCodes == null || userCodes.isEmpty()) {
-            throw new BusinessException(400, "成员列表不能为空");
+            throw new BusinessException(ChatErrorCode.MEMBER_LIST_EMPTY);
         }
         Set<String> distinct = new LinkedHashSet<>(userCodes);
         distinct.remove(excludeUserCode);
@@ -152,7 +153,7 @@ public class ChatMemberServiceImpl implements ChatMemberService {
         for (String code : distinct) {
             SysUser user = users.get(code);
             if (user == null || !user.isEnabled()) {
-                throw new BusinessException(400, "用户不存在或已禁用: " + code);
+                throw new BusinessException(ChatErrorCode.TARGET_USER_DISABLED, code);
             }
             result.add(user);
         }
@@ -162,7 +163,7 @@ public class ChatMemberServiceImpl implements ChatMemberService {
     private ChatConversation requireConversationByCode(String code) {
         ChatConversation conv = conversationRepository.findByCode(code);
         if (conv == null) {
-            throw new BusinessException(404, "会话不存在");
+            throw new BusinessException(ChatErrorCode.CONVERSATION_NOT_FOUND);
         }
         return conv;
     }
@@ -170,7 +171,7 @@ public class ChatMemberServiceImpl implements ChatMemberService {
     private ChatConversationMember requireMember(Long conversationId, Long userId) {
         ChatConversationMember member = memberRepository.find(conversationId, userId);
         if (member == null) {
-            throw new BusinessException(403, "不是会话成员");
+            throw new BusinessException(ChatErrorCode.NOT_CONVERSATION_MEMBER);
         }
         return member;
     }
@@ -179,7 +180,7 @@ public class ChatMemberServiceImpl implements ChatMemberService {
     private ChatConversationMember requireRole(ChatConversation conv, Long userId, MemberRole minRole) {
         ChatConversationMember member = requireMember(conv.getId(), userId);
         if (ConversationType.SINGLE == conv.getType() || !member.getRole().isAtLeast(minRole)) {
-            throw new BusinessException(403, "无权执行该操作");
+            throw new BusinessException(ChatErrorCode.OPERATION_DENIED);
         }
         return member;
     }

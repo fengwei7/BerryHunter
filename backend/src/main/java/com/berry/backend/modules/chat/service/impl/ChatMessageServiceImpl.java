@@ -1,6 +1,7 @@
 package com.berry.backend.modules.chat.service.impl;
 
 import com.berry.backend.common.exception.BusinessException;
+import com.berry.backend.modules.chat.exception.ChatErrorCode;
 import com.berry.backend.common.util.CodeGenerator;
 import com.berry.backend.modules.chat.constant.ChatConstants;
 import com.berry.backend.modules.chat.convert.ChatMessageConvert;
@@ -69,7 +70,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         MessageContentType contentType = MessageContentType.of(dto.getContentType());
         if (contentType == null || MessageContentType.TIP == contentType) {
-            throw new BusinessException(400, "不支持的消息类型");
+            throw new BusinessException(ChatErrorCode.MESSAGE_TYPE_NOT_SUPPORTED);
         }
         String content = normalizeContent(dto, contentType, senderId);
 
@@ -110,7 +111,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatConversation conv = requireConversationByCode(conversationCode);
         requireMember(conv.getId(), userId);
         if (beforeSeq != null && afterSeq != null) {
-            throw new BusinessException(400, "beforeSeq 与 afterSeq 不能同时传");
+            throw new BusinessException(ChatErrorCode.SEQ_PARAM_CONFLICT);
         }
         int safeLimit = limit == null ? 20 : Math.min(Math.max(limit, 1), 100);
         List<ChatMessage> messages = afterSeq != null
@@ -127,13 +128,13 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         ChatMessage message = messageRepository.findByCode(messageCode);
         if (message == null || !message.getConversationId().equals(conv.getId())) {
-            throw new BusinessException(404, "消息不存在");
+            throw new BusinessException(ChatErrorCode.MESSAGE_NOT_FOUND);
         }
         if (MessageStatus.RECALLED == message.getStatus()) {
-            throw new BusinessException(400, "消息已撤回");
+            throw new BusinessException(ChatErrorCode.MESSAGE_ALREADY_RECALL);
         }
         if (MessageContentType.TIP == message.getContentType()) {
-            throw new BusinessException(400, "系统提示不可撤回");
+            throw new BusinessException(ChatErrorCode.SYSTEM_MESSAGE_CANNOT_RECALL);
         }
 
         boolean isSelf = message.getSenderId().equals(operatorId);
@@ -148,7 +149,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             privileged = false;
         }
         if (!(isSelf && withinLimit) && !privileged) {
-            throw new BusinessException(403, "只能撤回本人 2 分钟内的消息");
+            throw new BusinessException(ChatErrorCode.RECALL_TIME_LIMIT, ChatConstants.RECALL_LIMIT_MINUTES);
         }
 
         message.setStatus(MessageStatus.RECALLED);
@@ -175,7 +176,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatConversation conv = requireConversationByCode(conversationCode);
         requireMember(conv.getId(), userId);
         if (readSeq == null || readSeq < 0) {
-            throw new BusinessException(400, "readSeq 非法");
+            throw new BusinessException(ChatErrorCode.READ_SEQ_INVALID);
         }
         long clamped = Math.min(readSeq, conv.getLastSeq() != null ? conv.getLastSeq() : 0L);
         boolean raised = memberRepository.raiseReadSeq(conv.getId(), userId, clamped);
@@ -214,7 +215,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     /** 发言权限单点收口（禁言等将来在此追加判断） */
     private void checkSendPermission(ChatConversation conv, ChatConversationMember member) {
         if (ConversationType.CHANNEL == conv.getType() && !member.getRole().isAtLeast(MemberRole.ADMIN)) {
-            throw new BusinessException(403, "频道仅管理员可发布");
+            throw new BusinessException(ChatErrorCode.CHANNEL_PUBLISH_DENIED);
         }
     }
 
@@ -223,10 +224,10 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         if (MessageContentType.TEXT == contentType) {
             String text = dto.getContent().trim();
             if (text.isEmpty()) {
-                throw new BusinessException(400, "消息内容不能为空");
+                throw new BusinessException(ChatErrorCode.MESSAGE_CONTENT_EMPTY);
             }
             if (text.length() > ChatConstants.TEXT_MAX_LENGTH) {
-                throw new BusinessException(400, "文本消息不能超过 " + ChatConstants.TEXT_MAX_LENGTH + " 字符");
+                throw new BusinessException(ChatErrorCode.MESSAGE_TOO_LONG, ChatConstants.TEXT_MAX_LENGTH);
             }
             return text;
         }
@@ -235,10 +236,10 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             try {
                 node = objectMapper.readTree(dto.getContent());
             } catch (Exception e) {
-                throw new BusinessException(400, "图片消息格式非法");
+                throw new BusinessException(ChatErrorCode.IMAGE_FORMAT_INVALID, e);
             }
             if (!node.hasNonNull("fileCode")) {
-                throw new BusinessException(400, "图片消息缺少 fileCode");
+                throw new BusinessException(ChatErrorCode.IMAGE_MISSING_FILE_CODE);
             }
             SysFile file = sysFileService.requireOwnFile(node.get("fileCode").asText(), senderId);
             ImageMessageContent normalized = new ImageMessageContent(file.getCode(), null,
@@ -246,16 +247,16 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             try {
                 return objectMapper.writeValueAsString(normalized);
             } catch (Exception e) {
-                throw new BusinessException(400, "图片消息格式非法");
+                throw new BusinessException(ChatErrorCode.IMAGE_FORMAT_INVALID, e);
             }
         }
-        throw new BusinessException(400, "不支持的消息类型");
+        throw new BusinessException(ChatErrorCode.MESSAGE_TYPE_NOT_SUPPORTED);
     }
 
     private ChatConversation requireConversationByCode(String code) {
         ChatConversation conv = conversationRepository.findByCode(code);
         if (conv == null) {
-            throw new BusinessException(404, "会话不存在");
+            throw new BusinessException(ChatErrorCode.CONVERSATION_NOT_FOUND);
         }
         return conv;
     }
@@ -263,7 +264,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private ChatConversationMember requireMember(Long conversationId, Long userId) {
         ChatConversationMember member = memberRepository.find(conversationId, userId);
         if (member == null) {
-            throw new BusinessException(403, "不是会话成员");
+            throw new BusinessException(ChatErrorCode.NOT_CONVERSATION_MEMBER);
         }
         return member;
     }

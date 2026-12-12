@@ -1,6 +1,7 @@
 package com.berry.backend.modules.system.service.impl;
 
 import com.berry.backend.common.exception.BusinessException;
+import com.berry.backend.modules.system.exception.SystemErrorCode;
 import com.berry.backend.common.util.CodeGenerator;
 import com.berry.backend.modules.system.entity.SysFile;
 import com.berry.backend.modules.system.repository.SysFileRepository;
@@ -44,21 +45,21 @@ public class SysFileServiceImpl implements SysFileService {
     @Override
     public FileVO upload(MultipartFile file, Long uploaderId) {
         if (file == null || file.isEmpty()) {
-            throw new BusinessException(400, "文件为空");
+            throw new BusinessException(SystemErrorCode.FILE_EMPTY);
         }
         if (file.getSize() > IMAGE_MAX_SIZE) {
-            throw new BusinessException(400, "图片不能超过 5MB");
+            throw new BusinessException(SystemErrorCode.FILE_TOO_LARGE, "5MB");
         }
         String ext = ALLOWED_TYPES.get(file.getContentType());
         if (ext == null) {
-            throw new BusinessException(400, "仅支持 jpg/png/gif/webp 图片");
+            throw new BusinessException(SystemErrorCode.FILE_TYPE_NOT_SUPPORTED, "jpg/png/gif/webp");
         }
 
         byte[] bytes;
         try {
             bytes = file.getBytes();
         } catch (IOException e) {
-            throw new BusinessException("文件读取失败", e);
+            throw new BusinessException(SystemErrorCode.FILE_READ_FAILED, e);
         }
 
         // 宽高读取（webp 无 ImageIO 解码器时返回 0，前端以 naturalWidth 兜底）
@@ -99,10 +100,10 @@ public class SysFileServiceImpl implements SysFileService {
     public SysFile requireOwnFile(String fileCode, Long userId) {
         SysFile file = sysFileRepository.findByCode(fileCode);
         if (file == null) {
-            throw new BusinessException(400, "文件不存在");
+            throw new BusinessException(SystemErrorCode.FILE_NOT_FOUND);
         }
         if (!file.getUploaderId().equals(userId)) {
-            throw new BusinessException(403, "不能引用他人上传的文件");
+            throw new BusinessException(SystemErrorCode.FILE_ACCESS_DENIED);
         }
         return file;
     }

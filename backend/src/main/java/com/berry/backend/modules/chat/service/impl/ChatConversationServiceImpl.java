@@ -15,6 +15,7 @@ import com.berry.backend.modules.chat.enums.ConversationType;
 import com.berry.backend.modules.chat.enums.ConversationVisibility;
 import com.berry.backend.modules.chat.enums.JoinSource;
 import com.berry.backend.modules.chat.enums.MemberRole;
+import com.berry.backend.modules.chat.exception.ChatErrorCode;
 import com.berry.backend.modules.chat.repository.ChatConversationMemberRepository;
 import com.berry.backend.modules.chat.repository.ChatConversationRepository;
 import com.berry.backend.modules.chat.repository.ChatMessageRepository;
@@ -62,10 +63,10 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     public ConversationVO createSingle(String targetUserCode, Long me) {
         SysUser target = sysUserRepository.findByCode(targetUserCode);
         if (target == null || !target.isEnabled()) {
-            throw new BusinessException(400, "用户不存在或已禁用");
+            throw new BusinessException(ChatErrorCode.TARGET_USER_NOT_ENABLED);
         }
         if (target.getId().equals(me)) {
-            throw new BusinessException(400, "不能和自己发起单聊");
+            throw new BusinessException(ChatErrorCode.SINGLE_CHAT_WITH_SELF);
         }
 
         String singleKey = Math.min(me, target.getId()) + ":" + Math.max(me, target.getId());
@@ -98,7 +99,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         SysUser creator = requireEnabledUser(me);
         List<SysUser> members = validateMemberCodes(dto.getMemberCodes(), creator.getCode());
         if (members.size() + 1 > ChatConstants.GROUP_MAX_MEMBERS) {
-            throw new BusinessException(400, "群成员不能超过 " + ChatConstants.GROUP_MAX_MEMBERS + " 人");
+            throw new BusinessException(ChatErrorCode.GROUP_MEMBER_LIMIT, ChatConstants.GROUP_MAX_MEMBERS);
         }
 
         ChatConversation conv = new ChatConversation();
@@ -206,7 +207,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         ChatConversation conv = requireConversationByCode(conversationCode);
         requireManageRole(conv, me, MemberRole.ADMIN);
         if (ConversationType.SINGLE == conv.getType()) {
-            throw new BusinessException(400, "单聊不支持修改资料");
+            throw new BusinessException(ChatErrorCode.CONVERSATION_TYPE_NOT_SUPPORTED);
         }
         boolean renamed = false;
         if (StringUtils.hasText(dto.getName()) && !dto.getName().trim().equals(conv.getName())) {
@@ -247,10 +248,10 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         ChatConversation conv = requireConversationByCode(conversationCode);
         ChatConversationMember member = memberRepository.find(conv.getId(), me);
         if (member == null) {
-            throw new BusinessException(403, "不是会话成员");
+            throw new BusinessException(ChatErrorCode.NOT_CONVERSATION_MEMBER);
         }
         if (member.getRole() == MemberRole.OWNER) {
-            throw new BusinessException(400, "拥有者不能退出，请解散会话");
+            throw new BusinessException(ChatErrorCode.OWNER_CANNOT_QUIT);
         }
         memberRepository.remove(conv.getId(), me);
         if (ConversationType.GROUP == conv.getType()) {
@@ -266,11 +267,11 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     public ConversationVO subscribe(String conversationCode, String inviteCode, Long me) {
         ChatConversation conv = requireConversationByCode(conversationCode);
         if (ConversationType.CHANNEL != conv.getType()) {
-            throw new BusinessException(400, "仅频道支持订阅");
+            throw new BusinessException(ChatErrorCode.ONLY_CHANNEL_CAN_SUBSCRIBE);
         }
         if (ConversationVisibility.PUBLIC != conv.getVisibility()) {
             // 预留：将来私密频道凭 inviteCode 走 chat_invite 校验
-            throw new BusinessException(403, "私密频道暂不支持订阅");
+            throw new BusinessException(ChatErrorCode.CHANNEL_SUBSCRIBE_DENIED);
         }
         requireEnabledUser(me);
         chatMemberService.join(me, conv, MemberRole.MEMBER, JoinSource.SUBSCRIBE);
@@ -322,7 +323,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         for (String code : distinct) {
             SysUser user = users.get(code);
             if (user == null || !user.isEnabled()) {
-                throw new BusinessException(400, "用户不存在或已禁用: " + code);
+                throw new BusinessException(ChatErrorCode.TARGET_USER_DISABLED, code);
             }
             result.add(user);
         }
@@ -332,7 +333,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     private SysUser requireEnabledUser(Long userId) {
         SysUser user = sysUserRepository.findById(userId);
         if (user == null || !user.isEnabled()) {
-            throw new BusinessException(400, "用户不存在或已禁用");
+            throw new BusinessException(ChatErrorCode.TARGET_USER_NOT_ENABLED);
         }
         return user;
     }
@@ -340,7 +341,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     private ChatConversation requireConversationByCode(String code) {
         ChatConversation conv = conversationRepository.findByCode(code);
         if (conv == null) {
-            throw new BusinessException(404, "会话不存在");
+            throw new BusinessException(ChatErrorCode.CONVERSATION_NOT_FOUND);
         }
         return conv;
     }
@@ -348,10 +349,10 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     private void requireManageRole(ChatConversation conv, Long userId, MemberRole minRole) {
         ChatConversationMember member = memberRepository.find(conv.getId(), userId);
         if (member == null) {
-            throw new BusinessException(403, "不是会话成员");
+            throw new BusinessException(ChatErrorCode.NOT_CONVERSATION_MEMBER);
         }
         if (ConversationType.SINGLE == conv.getType() || !member.getRole().isAtLeast(minRole)) {
-            throw new BusinessException(403, "无权执行该操作");
+            throw new BusinessException(ChatErrorCode.OPERATION_DENIED);
         }
     }
 

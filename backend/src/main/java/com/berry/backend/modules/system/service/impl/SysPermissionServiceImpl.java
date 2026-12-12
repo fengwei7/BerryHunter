@@ -7,6 +7,7 @@ import com.berry.backend.modules.system.convert.SysPermissionConvert;
 import com.berry.backend.modules.system.dto.PermissionDTO;
 import com.berry.backend.modules.system.entity.SysPermission;
 import com.berry.backend.modules.system.enums.SysStatus;
+import com.berry.backend.modules.system.exception.SystemErrorCode;
 import com.berry.backend.modules.system.repository.SysPermissionRepository;
 import com.berry.backend.modules.system.repository.SysRolePermissionRepository;
 import com.berry.backend.modules.system.service.SysPermissionService;
@@ -35,7 +36,7 @@ public class SysPermissionServiceImpl implements SysPermissionService {
     @Transactional(rollbackFor = Exception.class)
     public PermissionVO create(PermissionDTO dto) {
         if (sysPermissionRepository.countByCode(dto.getCode()) > 0) {
-            throw new BusinessException("权限编码已存在");
+            throw new BusinessException(SystemErrorCode.PERMISSION_CODE_EXISTS);
         }
         SysPermission permission = sysPermissionConvert.toEntity(dto);
         permission.setParentId(resolveParentId(dto.getParentCode(), permission.getCode()));
@@ -51,10 +52,10 @@ public class SysPermissionServiceImpl implements SysPermissionService {
     public PermissionVO update(String code, PermissionDTO dto) {
         SysPermission permission = sysPermissionRepository.findByCode(code);
         if (permission == null) {
-            throw new BusinessException("权限不存在");
+            throw new BusinessException(SystemErrorCode.PERMISSION_NOT_FOUND);
         }
         if (!permission.getCode().equals(dto.getCode()) && sysPermissionRepository.countByCode(dto.getCode()) > 0) {
-            throw new BusinessException("权限编码已存在");
+            throw new BusinessException(SystemErrorCode.PERMISSION_CODE_EXISTS);
         }
         String oldCode = permission.getCode();
         sysPermissionConvert.updateEntity(dto, permission);
@@ -78,7 +79,7 @@ public class SysPermissionServiceImpl implements SysPermissionService {
     public void delete(String code) {
         SysPermission permission = sysPermissionRepository.findByCode(code);
         if (permission == null) {
-            throw new BusinessException("权限不存在");
+            throw new BusinessException(SystemErrorCode.PERMISSION_NOT_FOUND);
         }
         permission.setDeleted(1);
         sysPermissionRepository.save(permission);
@@ -92,7 +93,7 @@ public class SysPermissionServiceImpl implements SysPermissionService {
     public PermissionVO findByCode(String code) {
         SysPermission permission = sysPermissionRepository.findByCode(code);
         if (permission == null) {
-            throw new BusinessException("权限不存在");
+            throw new BusinessException(SystemErrorCode.PERMISSION_NOT_FOUND);
         }
         return toVOWithParentCode(permission);
     }
@@ -132,11 +133,11 @@ public class SysPermissionServiceImpl implements SysPermissionService {
             return null;
         }
         if (parentCode.equals(selfCode)) {
-            throw new BusinessException("父权限不能是自身");
+            throw new BusinessException(SystemErrorCode.PERMISSION_PARENT_SELF);
         }
         SysPermission parent = sysPermissionRepository.findByCode(parentCode);
         if (parent == null) {
-            throw new BusinessException("父权限不存在: " + parentCode);
+            throw new BusinessException(SystemErrorCode.PERMISSION_PARENT_NOT_FOUND, parentCode);
         }
         return parent.getId();
     }

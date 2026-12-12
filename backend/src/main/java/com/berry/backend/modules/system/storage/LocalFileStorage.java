@@ -2,6 +2,7 @@ package com.berry.backend.modules.system.storage;
 
 import com.berry.backend.common.exception.BusinessException;
 import com.berry.backend.modules.system.entity.SysFile;
+import com.berry.backend.modules.system.exception.SystemErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -38,7 +39,7 @@ public class LocalFileStorage implements FileStorage {
             Files.write(target, data);
         } catch (IOException e) {
             log.error("文件写入失败: {}", target, e);
-            throw new BusinessException("文件存储失败");
+            throw new BusinessException(SystemErrorCode.FILE_STORAGE_FAILED);
         }
         return new StoredFile("local", key, "/files/" + key);
     }

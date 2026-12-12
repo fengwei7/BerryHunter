@@ -18,6 +18,7 @@ import com.berry.backend.modules.system.dto.RegisterDTO;
 import com.berry.backend.modules.system.dto.UserDTO;
 import com.berry.backend.modules.system.entity.*;
 import com.berry.backend.modules.system.enums.SysStatus;
+import com.berry.backend.modules.system.exception.SystemErrorCode;
 import com.berry.backend.modules.system.repository.*;
 import com.berry.backend.modules.system.service.SysUserService;
 import com.berry.backend.modules.system.vo.RoleVO;
@@ -89,10 +90,10 @@ public class SysUserServiceImpl implements SysUserService {
         // 转为领域模型进行业务规则校验
         User user = UserDomainAssembler.toUser(userDO);
         if (user == null || !matched) {
-            throw new BusinessException(401, "用户名或密码错误");
+            throw new BusinessException(SystemErrorCode.LOGIN_FAILED);
         }
         if (!user.canLogin()) {
-            throw new BusinessException(403, "账号已被禁用");
+            throw new BusinessException(SystemErrorCode.USER_DISABLED);
         }
 
         StpUtil.login(user.getId());
@@ -111,7 +112,7 @@ public class SysUserServiceImpl implements SysUserService {
     public UserVO findByCode(String code) {
         SysUser userDO = sysUserRepository.findByCode(code);
         if (userDO == null) {
-            throw new BusinessException("用户不存在");
+            throw new BusinessException(SystemErrorCode.USER_NOT_FOUND);
         }
         return toUserVO(userDO);
     }
@@ -135,7 +136,7 @@ public class SysUserServiceImpl implements SysUserService {
     public UserVO update(String code, UserDTO dto) {
         SysUser userDO = sysUserRepository.findByCode(code);
         if (userDO == null) {
-            throw new BusinessException("用户不存在");
+            throw new BusinessException(SystemErrorCode.USER_NOT_FOUND);
         }
         dto.setEmail(emptyToNull(dto.getEmail()));
         dto.setPhone(emptyToNull(dto.getPhone()));
@@ -182,7 +183,7 @@ public class SysUserServiceImpl implements SysUserService {
         // 使用领域模型封装密码修改业务规则
         User user = UserDomainAssembler.toUser(userDO);
         if (!PasswordUtils.matches(dto.getOldPassword(), user.getPassword())) {
-            throw new BusinessException("原密码错误");
+            throw new BusinessException(SystemErrorCode.OLD_PASSWORD_ERROR);
         }
         user.changePassword(PasswordUtils.encode(dto.getNewPassword()));
 
@@ -199,13 +200,13 @@ public class SysUserServiceImpl implements SysUserService {
     public void delete(String code) {
         SysUser userDO = sysUserRepository.findByCode(code);
         if (userDO == null) {
-            throw new BusinessException("用户不存在");
+            throw new BusinessException(SystemErrorCode.USER_NOT_FOUND);
         }
 
         // 使用领域模型进行删除校验与操作
         User user = UserDomainAssembler.toUser(userDO);
         if (StpUtil.getLoginIdAsLong() == user.getId()) {
-            throw new BusinessException("不能删除当前登录账号");
+            throw new BusinessException(SystemErrorCode.CANNOT_DELETE_SELF);
         }
         user.remove();
 
@@ -223,10 +224,10 @@ public class SysUserServiceImpl implements SysUserService {
     public void assignRoles(String userCode, List<String> roleCodes) {
         SysUser userDO = sysUserRepository.findByCode(userCode);
         if (userDO == null) {
-            throw new BusinessException("用户不存在");
+            throw new BusinessException(SystemErrorCode.USER_NOT_FOUND);
         }
         if (roleCodes == null || roleCodes.isEmpty()) {
-            throw new BusinessException("角色编码列表不能为空");
+            throw new BusinessException(SystemErrorCode.ROLE_LIST_EMPTY);
         }
 
         // 转为领域模型，利用充血方法管理角色分配
@@ -236,7 +237,7 @@ public class SysUserServiceImpl implements SysUserService {
         for (String code : roleCodes) {
             SysRole roleDO = sysRoleRepository.findByCode(code);
             if (roleDO == null) {
-                throw new BusinessException("角色不存在: " + code);
+                throw new BusinessException(SystemErrorCode.ROLE_NOT_FOUND);
             }
             Role role = UserDomainAssembler.toRole(roleDO);
             user.assignRole(role);
@@ -261,7 +262,7 @@ public class SysUserServiceImpl implements SysUserService {
     public List<RoleVO> getUserRoles(String userCode) {
         SysUser userDO = sysUserRepository.findByCode(userCode);
         if (userDO == null) {
-            throw new BusinessException("用户不存在");
+            throw new BusinessException(SystemErrorCode.USER_NOT_FOUND);
         }
         List<Long> roleIds = sysUserRoleRepository.findByUserId(userDO.getId())
                 .stream()
@@ -368,29 +369,29 @@ public class SysUserServiceImpl implements SysUserService {
     private SysUser getUser(Long id) {
         SysUser user = sysUserRepository.findById(id);
         if (user == null) {
-            throw new BusinessException("用户不存在");
+            throw new BusinessException(SystemErrorCode.USER_NOT_FOUND);
         }
         return user;
     }
 
     private void validateRegistration(RegisterDTO dto) {
         if (sysUserRepository.countByUsername(dto.getUsername()) > 0) {
-            throw new BusinessException("用户名已存在");
+            throw new BusinessException(SystemErrorCode.USERNAME_EXISTS);
         }
         if (StringUtils.hasText(dto.getEmail()) && sysUserRepository.countByEmail(dto.getEmail()) > 0) {
-            throw new BusinessException("邮箱已存在");
+            throw new BusinessException(SystemErrorCode.EMAIL_EXISTS);
         }
         if (StringUtils.hasText(dto.getPhone()) && sysUserRepository.countByPhone(dto.getPhone()) > 0) {
-            throw new BusinessException("手机号已存在");
+            throw new BusinessException(SystemErrorCode.PHONE_EXISTS);
         }
     }
 
     private void validateUniquenessForUpdate(Long id, UserDTO dto) {
         if (StringUtils.hasText(dto.getEmail()) && sysUserRepository.countByEmailAndIdNot(dto.getEmail(), id) > 0) {
-            throw new BusinessException("邮箱已被占用");
+            throw new BusinessException(SystemErrorCode.EMAIL_EXISTS);
         }
         if (StringUtils.hasText(dto.getPhone()) && sysUserRepository.countByPhoneAndIdNot(dto.getPhone(), id) > 0) {
-            throw new BusinessException("手机号已被占用");
+            throw new BusinessException(SystemErrorCode.PHONE_EXISTS);
         }
     }
 

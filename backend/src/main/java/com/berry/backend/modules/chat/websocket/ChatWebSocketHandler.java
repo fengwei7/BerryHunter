@@ -2,6 +2,7 @@ package com.berry.backend.modules.chat.websocket;
 
 import com.berry.backend.common.exception.BusinessException;
 import com.berry.backend.modules.chat.dto.SendMessageDTO;
+import com.berry.backend.modules.chat.exception.ChatErrorCode;
 import com.berry.backend.modules.chat.service.ChatMessageService;
 import com.berry.backend.modules.chat.vo.MessageVO;
 import com.berry.backend.modules.chat.websocket.payload.ErrorPayload;
@@ -85,7 +86,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         SendMessageDTO dto = objectMapper.treeToValue(data, SendMessageDTO.class);
         if (dto.getConversationCode() == null || dto.getClientMsgId() == null
                 || dto.getContentType() == null || dto.getContent() == null) {
-            throw new BusinessException(400, "msg.send 参数不完整");
+            throw new BusinessException(ChatErrorCode.WS_PARAM_INCOMPLETE);
         }
         MessageVO vo = chatMessageService.send(dto, userId);
         // ACK 只回发送端；msg.new 广播（含本端）由 Service 事务提交后投递，前端按 code 去重
@@ -96,14 +97,14 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     private Long requireLong(JsonNode data, String field) {
         if (!data.hasNonNull(field)) {
-            throw new BusinessException(400, "缺少参数: " + field);
+            throw new BusinessException(ChatErrorCode.WS_PARAM_MISSING, field);
         }
         return data.get(field).asLong();
     }
 
     private String requireText(JsonNode data, String field) {
         if (!data.hasNonNull(field)) {
-            throw new BusinessException(400, "缺少参数: " + field);
+            throw new BusinessException(ChatErrorCode.WS_PARAM_MISSING, field);
         }
         return data.get(field).asText();
     }

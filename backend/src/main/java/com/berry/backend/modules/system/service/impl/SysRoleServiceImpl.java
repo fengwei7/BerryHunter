@@ -10,6 +10,7 @@ import com.berry.backend.modules.system.entity.SysRole;
 import com.berry.backend.modules.system.entity.SysRolePermission;
 import com.berry.backend.modules.system.entity.SysUserRole;
 import com.berry.backend.modules.system.enums.SysStatus;
+import com.berry.backend.modules.system.exception.SystemErrorCode;
 import com.berry.backend.modules.system.repository.SysPermissionRepository;
 import com.berry.backend.modules.system.repository.SysRolePermissionRepository;
 import com.berry.backend.modules.system.repository.SysRoleRepository;
@@ -43,7 +44,7 @@ public class SysRoleServiceImpl implements SysRoleService {
     @Transactional(rollbackFor = Exception.class)
     public RoleVO create(RoleDTO dto) {
         if (sysRoleRepository.countByCode(dto.getCode()) > 0) {
-            throw new BusinessException("角色编码已存在");
+            throw new BusinessException(SystemErrorCode.ROLE_CODE_EXISTS);
         }
         SysRole role = sysRoleConvert.toEntity(dto);
         role.setStatus(role.getStatus() != null ? role.getStatus() : SysStatus.ENABLED);
@@ -62,10 +63,10 @@ public class SysRoleServiceImpl implements SysRoleService {
     public RoleVO update(String code, RoleDTO dto) {
         SysRole role = sysRoleRepository.findByCode(code);
         if (role == null) {
-            throw new BusinessException("角色不存在");
+            throw new BusinessException(SystemErrorCode.ROLE_NOT_FOUND);
         }
         if (!role.getCode().equals(dto.getCode()) && sysRoleRepository.countByCode(dto.getCode()) > 0) {
-            throw new BusinessException("角色编码已存在");
+            throw new BusinessException(SystemErrorCode.ROLE_CODE_EXISTS);
         }
         String oldCode = role.getCode();
         sysRoleConvert.updateEntity(dto, role);
@@ -91,11 +92,11 @@ public class SysRoleServiceImpl implements SysRoleService {
     public void delete(String code) {
         // 内置角色不可删除，否则重启时 DataInitializer 重建会撞唯一编码
         if ("admin".equals(code) || "user".equals(code)) {
-            throw new BusinessException("内置角色不允许删除");
+            throw new BusinessException(SystemErrorCode.BUILTIN_ROLE_PROTECTED);
         }
         SysRole role = sysRoleRepository.findByCode(code);
         if (role == null) {
-            throw new BusinessException("角色不存在");
+            throw new BusinessException(SystemErrorCode.ROLE_NOT_FOUND);
         }
 
         // 清除拥有该角色的所有用户缓存
@@ -113,7 +114,7 @@ public class SysRoleServiceImpl implements SysRoleService {
     public RoleVO findByCode(String code) {
         SysRole role = sysRoleRepository.findByCode(code);
         if (role == null) {
-            throw new BusinessException("角色不存在");
+            throw new BusinessException(SystemErrorCode.ROLE_NOT_FOUND);
         }
         return fillPermissions(sysRoleConvert.toVO(role));
     }
@@ -139,7 +140,7 @@ public class SysRoleServiceImpl implements SysRoleService {
         for (String permissionCode : permissionCodes) {
             SysPermission permission = sysPermissionRepository.findByCode(permissionCode);
             if (permission == null) {
-                throw new BusinessException("权限不存在: " + permissionCode);
+                throw new BusinessException(SystemErrorCode.PERMISSION_CODE_NOT_FOUND, permissionCode);
             }
             SysRolePermission relation = new SysRolePermission();
             relation.setRoleId(role.getId());
