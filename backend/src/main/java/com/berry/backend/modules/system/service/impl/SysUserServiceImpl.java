@@ -8,6 +8,7 @@ import com.berry.backend.common.event.UserSessionRevokedEvent;
 import com.berry.backend.common.exception.BusinessException;
 import com.berry.backend.common.util.CodeGenerator;
 import com.berry.backend.common.util.PasswordUtils;
+import com.berry.backend.modules.system.constant.SystemConstants;
 import com.berry.backend.modules.system.convert.SysUserConvert;
 import com.berry.backend.modules.system.domain.Role;
 import com.berry.backend.modules.system.domain.User;
@@ -42,7 +43,7 @@ import java.util.stream.Collectors;
 public class SysUserServiceImpl implements SysUserService {
 
     /** 用户不存在时用于对齐 BCrypt 耗时的占位哈希，防止时序侧信道枚举用户名 */
-    private static final String DUMMY_HASH = PasswordUtils.encode(CommonConstants.DUMMY_HASH);
+    private static final String DUMMY_HASH = PasswordUtils.encode(SystemConstants.DUMMY_HASH);
 
     private final SysUserRepository sysUserRepository;
     private final SysUserConvert sysUserConvert;

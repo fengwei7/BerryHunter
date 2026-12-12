@@ -14,12 +14,7 @@ public final class CommonConstants {
     /** 默认版本号 */
     public static final Integer VERSION_ONE = 1;
 
-
-
-    public static final String DUMMY_HASH = "dummy-password-for-timing";
-
     /** 系统审计人标识 */
     public static final String SYSTEM_AUDITOR = "-1";
-
 
 }
