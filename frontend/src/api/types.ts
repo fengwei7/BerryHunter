@@ -116,6 +116,19 @@ export interface FileVO {
   size?: number
 }
 
+/** 管理后台文件列表项 */
+export interface AdminFileVO {
+  fileCode: string
+  url: string
+  width?: number
+  height?: number
+  size?: number
+  originalName: string | null
+  mimeType: string | null
+  uploaderId: number | null
+  createTime: string | null
+}
+
 // ==================== Chat ====================
 
 export interface ChatUserVO {
@@ -163,6 +176,14 @@ export interface MemberVO {
   avatar: string | null
   role: number
   lastReadSeq: number | null
+  /** 是否在线 */
+  online?: boolean
+}
+
+export interface OnlineMemberListVO {
+  members: MemberVO[]
+  total: number
+  onlineCount: number
 }
 
 export interface ChannelSearchVO {

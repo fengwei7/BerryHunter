@@ -3,6 +3,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 import {
   ChatbubbleOutline,
   CloudUploadOutline,
+  DocumentTextOutline,
+  DownloadOutline,
+  FolderOutline,
   KeyOutline,
   PeopleOutline,
   PersonCircleOutline,
@@ -74,6 +77,18 @@ const router = createRouter({
           name: 'file',
           component: () => import('@/views/file/FileView.vue'),
           meta: { title: '文件上传', icon: CloudUploadOutline },
+        },
+        {
+          path: 'file-admin',
+          name: 'file-admin',
+          component: () => import('@/views/file/AdminFileListView.vue'),
+          meta: { title: '文件管理', permission: 'file:view', icon: FolderOutline },
+        },
+        {
+          path: 'export',
+          name: 'export',
+          component: () => import('@/views/export/ExportView.vue'),
+          meta: { title: '数据导出', permission: 'export:execute', icon: DownloadOutline },
         },
         {
           path: 'profile',

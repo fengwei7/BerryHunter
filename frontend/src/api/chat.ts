@@ -10,6 +10,7 @@ import type {
   MemberAddDTO,
   MemberVO,
   MessageVO,
+  OnlineMemberListVO,
   ReadReportDTO,
   RecallDTO,
   SendMessageDTO,
@@ -101,4 +102,20 @@ export function searchUsers(keyword?: string): Promise<ChatUserVO[]> {
 
 export function searchChannels(keyword?: string): Promise<ChannelSearchVO[]> {
   return unwrap<ChannelSearchVO[]>(http.get('/chat/channel/search', { params: { keyword } }))
+}
+
+/** 搜索历史消息 */
+export function searchMessages(
+  conversationCode: string,
+  keyword: string,
+  limit?: number,
+): Promise<MessageVO[]> {
+  return unwrap<MessageVO[]>(
+    http.get(`/chat/conversation/${conversationCode}/messages/search`, { params: { keyword, limit } }),
+  )
+}
+
+/** 查询会话在线成员（含统计） */
+export function listOnlineMembers(conversationCode: string): Promise<OnlineMemberListVO> {
+  return unwrap<OnlineMemberListVO>(http.get(`/chat/conversation/${conversationCode}/online`))
 }

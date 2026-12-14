@@ -22,10 +22,10 @@ import {
   NTooltip,
   useMessage
 } from 'naive-ui'
-import { RefreshOutline } from '@vicons/ionicons5'
+import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
 import * as userApi from '@/api/user'
 import * as roleApi from '@/api/role'
-import type { RoleVO, UserVO } from '@/api/types'
+import type { RegisterDTO, RoleVO, UserVO } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -37,6 +37,7 @@ const page = ref(1)
 const pageSize = ref(10)
 const itemCount = ref(0)
 
+const canCreate = computed(() => auth.hasPermission('user:create'))
 const canUpdate = computed(() => auth.hasPermission('user:update'))
 const canAssign = computed(() => auth.hasPermission('user:assign'))
 const canDelete = computed(() => auth.hasPermission('user:delete'))
@@ -263,16 +264,83 @@ async function handleDelete(row: UserVO) {
   }
 }
 
+// ---------- 创建用户 ----------
+const createVisible = ref(false)
+const createLoading = ref(false)
+const createFormRef = ref<FormInst | null>(null)
+const createModel = reactive({
+  username: '',
+  password: '',
+  nickname: '',
+  email: '',
+  phone: '',
+})
+
+const createRules: FormRules = {
+  username: [
+    { required: true, message: '请输入用户名', trigger: ['input', 'blur'] },
+    { pattern: /^[a-zA-Z0-9_]{4,20}$/, message: '4-20位字母、数字或下划线', trigger: ['input', 'blur'] },
+  ],
+  password: [
+    { required: true, message: '请输入密码', trigger: ['input', 'blur'] },
+    { min: 6, max: 20, message: '密码长度6-20位', trigger: ['input', 'blur'] },
+  ],
+  nickname: [{ max: 64, message: '昵称长度不能超过64位', trigger: ['input', 'blur'] }],
+  email: [{ type: 'email', message: '邮箱格式不正确', trigger: ['input', 'blur'] }],
+  phone: [{ pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: ['input', 'blur'] }],
+}
+
+function openCreate() {
+  createModel.username = ''
+  createModel.password = ''
+  createModel.nickname = ''
+  createModel.email = ''
+  createModel.phone = ''
+  createVisible.value = true
+}
+
+async function submitCreate() {
+  try {
+    await createFormRef.value?.validate()
+  } catch {
+    return
+  }
+  createLoading.value = true
+  const dto: RegisterDTO = {
+    username: createModel.username,
+    password: createModel.password,
+    nickname: createModel.nickname || undefined,
+    email: createModel.email || undefined,
+    phone: createModel.phone || undefined,
+  }
+  try {
+    await userApi.createUser(dto)
+    message.success('用户已创建')
+    createVisible.value = false
+    loadData()
+  } catch {
+    // 拦截器已提示
+  } finally {
+    createLoading.value = false
+  }
+}
+
 onMounted(loadData)
 </script>
 
 <template>
   <n-card :bordered="false" title="用户管理">
     <template #header-extra>
-      <n-button size="small" quaternary @click="loadData">
-        <template #icon><n-icon><RefreshOutline /></n-icon></template>
-        刷新
-      </n-button>
+      <n-space>
+        <n-button size="small" quaternary @click="loadData">
+          <template #icon><n-icon><RefreshOutline /></n-icon></template>
+          刷新
+        </n-button>
+        <n-button v-if="canCreate" size="small" type="primary" @click="openCreate">
+          <template #icon><n-icon><AddOutline /></n-icon></template>
+          新建用户
+        </n-button>
+      </n-space>
     </template>
     <n-data-table
       remote
@@ -361,6 +429,39 @@ onMounted(loadData)
       <n-space justify="end">
         <n-button @click="assignVisible = false">取消</n-button>
         <n-button type="primary" :loading="assignLoading" @click="submitAssign">确定</n-button>
+      </n-space>
+    </template>
+  </n-modal>
+
+  <!-- 创建用户 -->
+  <n-modal
+    v-model:show="createVisible"
+    preset="card"
+    title="新建用户"
+    style="width: 520px; max-width: calc(100vw - 32px)"
+    :mask-closable="false"
+  >
+    <n-form ref="createFormRef" :model="createModel" :rules="createRules" label-placement="left" label-width="80">
+      <n-form-item label="用户名" path="username">
+        <n-input v-model:value="createModel.username" placeholder="4-20位字母、数字或下划线" clearable />
+      </n-form-item>
+      <n-form-item label="密码" path="password">
+        <n-input v-model:value="createModel.password" type="password" placeholder="6-20位密码" clearable />
+      </n-form-item>
+      <n-form-item label="昵称" path="nickname">
+        <n-input v-model:value="createModel.nickname" placeholder="昵称（可选）" clearable />
+      </n-form-item>
+      <n-form-item label="邮箱" path="email">
+        <n-input v-model:value="createModel.email" placeholder="邮箱（可选）" clearable />
+      </n-form-item>
+      <n-form-item label="手机号" path="phone">
+        <n-input v-model:value="createModel.phone" placeholder="手机号（可选）" clearable />
+      </n-form-item>
+    </n-form>
+    <template #footer>
+      <n-space justify="end">
+        <n-button @click="createVisible = false">取消</n-button>
+        <n-button type="primary" :loading="createLoading" @click="submitCreate">创建</n-button>
       </n-space>
     </template>
   </n-modal>

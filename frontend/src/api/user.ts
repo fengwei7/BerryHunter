@@ -1,8 +1,12 @@
 import http, { unwrap } from './http'
-import type { AssignRoleDTO, PageResult, RoleVO, UserDTO, UserVO } from './types'
+import type { AssignRoleDTO, PageResult, RegisterDTO, RoleVO, UserDTO, UserVO } from './types'
 
 export function listUsers(page: number, size: number, signal?: AbortSignal): Promise<PageResult<UserVO>> {
   return unwrap<PageResult<UserVO>>(http.get('/user/list', { params: { page, size }, signal }))
+}
+
+export function createUser(dto: RegisterDTO): Promise<UserVO> {
+  return unwrap<UserVO>(http.post('/user', dto))
 }
 
 export function getUser(code: string): Promise<UserVO> {

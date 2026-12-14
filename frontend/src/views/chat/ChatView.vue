@@ -38,6 +38,7 @@ import {
   SearchOutline,
   SendOutline,
   TrashOutline,
+  CloseOutline,
 } from '@vicons/ionicons5'
 import * as chatApi from '@/api/chat'
 import type {
@@ -47,6 +48,7 @@ import type {
   ImageMessageContent,
   MemberVO,
   MessageVO,
+  OnlineMemberListVO,
 } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
@@ -153,13 +155,16 @@ function previewText(conv: ConversationVO): string {
 const memberDrawerVisible = ref(false)
 const members = ref<MemberVO[]>([])
 const memberLoading = ref(false)
+const onlineStat = ref<{ total: number; onlineCount: number }>({ total: 0, onlineCount: 0 })
 
 async function openMembers() {
   if (!chat.current) return
   memberDrawerVisible.value = true
   memberLoading.value = true
   try {
-    members.value = await chatApi.listMembers(chat.current.code)
+    const result: OnlineMemberListVO = await chatApi.listOnlineMembers(chat.current.code)
+    members.value = result.members
+    onlineStat.value = { total: result.total, onlineCount: result.onlineCount }
   } catch {
     // 拦截器已提示
   } finally {
@@ -306,6 +311,43 @@ function resetCreateForm() {
   selectedGroupMembers.value = []
 }
 
+// ==================== 消息搜索 ====================
+
+const msgSearchVisible = ref(false)
+const msgSearchKeyword = ref('')
+const msgSearchLoading = ref(false)
+const msgSearchResults = ref<MessageVO[]>([])
+
+async function handleSearchMessages() {
+  if (!chat.current || !msgSearchKeyword.value.trim()) return
+  msgSearchLoading.value = true
+  try {
+    msgSearchResults.value = await chatApi.searchMessages(
+      chat.current.code,
+      msgSearchKeyword.value.trim(),
+      50,
+    )
+  } catch {
+    // 拦截器已提示
+  } finally {
+    msgSearchLoading.value = false
+  }
+}
+
+function jumpToMessage(msg: MessageVO) {
+  msgSearchVisible.value = false
+  // 如果消息在当前内存列表中，不需要额外操作；
+  // 否则可以扩展为增量拉取该消息附近的上下文
+  const idx = chat.messages.findIndex((m) => m.code === msg.code)
+  if (idx >= 0) {
+    // 简单滚动到该消息位置（通过 DOM 查询）
+    nextTick(() => {
+      const el = document.querySelector(`[data-msg-code="${msg.code}"]`)
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }
+}
+
 // ==================== 频道发现 ====================
 
 const channelSearchVisible = ref(false)
@@ -416,6 +458,12 @@ onUnmounted(() => chat.dispose())
           <n-tag v-if="!chat.connected" size="small" type="error" :bordered="false">断开</n-tag>
         </n-space>
         <n-space :size="8">
+          <n-button quaternary size="small" @click="msgSearchVisible = true">
+            <template #icon
+              ><n-icon><SearchOutline /></n-icon
+            ></template>
+            搜索
+          </n-button>
           <n-button v-if="chat.current.type !== 1" quaternary size="small" @click="openMembers">
             <template #icon
               ><n-icon><PeopleOutline /></n-icon
@@ -457,7 +505,7 @@ onUnmounted(() => chat.dispose())
         <template v-for="msg in chat.messages" :key="msg.code">
           <!-- 系统提示：居中文本，不渲染头像/气泡 -->
           <div v-if="msg.contentType === 3" class="tip-message">{{ msg.content }}</div>
-          <div v-else class="message-item" :class="{ self: chat.isSelf(msg) }">
+          <div v-else class="message-item" :class="{ self: chat.isSelf(msg) }" :data-msg-code="msg.code">
             <n-avatar
               v-if="!chat.isSelf(msg)"
               round
@@ -551,7 +599,7 @@ onUnmounted(() => chat.dispose())
 
   <!-- 成员管理 Drawer -->
   <n-drawer v-model:show="memberDrawerVisible" :width="380" placement="right">
-    <n-drawer-content :title="`成员 (${members.length})`" closable>
+    <n-drawer-content :title="`成员 (${onlineStat.onlineCount}/${onlineStat.total} 在线)`" closable>
       <n-spin :show="memberLoading">
         <n-list>
           <n-list-item v-for="m in members" :key="m.userCode">
@@ -567,6 +615,7 @@ onUnmounted(() => chat.dispose())
                 <n-tag v-else-if="m.role === 1" size="tiny" type="warning" :bordered="false"
                   >管理员</n-tag
                 >
+                <n-tag v-if="m.online" size="tiny" type="success" :bordered="false">在线</n-tag>
               </template>
               <template #description>{{ m.userCode }}</template>
               <template #action v-if="isOwner && m.userCode !== auth.user?.code">
@@ -744,6 +793,27 @@ onUnmounted(() => chat.dispose())
       <n-button @click="createModalVisible = false">取消</n-button>
       <n-button type="primary" :loading="createLoading" @click="submitCreate">创建</n-button>
     </n-space>
+  </n-modal>
+
+  <!-- 消息搜索 Modal -->
+  <n-modal v-model:show="msgSearchVisible" title="搜索历史消息" preset="card" style="width: 560px; max-width: calc(100vw - 32px)">
+    <n-input v-model:value="msgSearchKeyword" placeholder="输入关键词" clearable @keyup.enter="handleSearchMessages">
+      <template #suffix>
+        <n-button text type="primary" :loading="msgSearchLoading" @click="handleSearchMessages">搜索</n-button>
+      </template>
+    </n-input>
+    <n-list style="margin-top: 12px; max-height: 400px; overflow-y: auto">
+      <n-empty v-if="!msgSearchLoading && msgSearchResults.length === 0 && msgSearchKeyword" description="无结果" />
+      <n-list-item v-for="msg in msgSearchResults" :key="msg.code" style="cursor: pointer" @click="jumpToMessage(msg)">
+        <n-space vertical :size="2">
+          <n-space align="center" :size="8">
+            <strong>{{ msg.senderName || msg.senderCode }}</strong>
+            <n-text depth="3" style="font-size: 12px">{{ formatTime(msg.createTime) }}</n-text>
+          </n-space>
+          <n-text depth="2">{{ msg.content }}</n-text>
+        </n-space>
+      </n-list-item>
+    </n-list>
   </n-modal>
 
   <!-- 频道搜索 Modal -->
