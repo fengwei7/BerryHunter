@@ -1,3 +1,8 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
 # 切换数据库配置：mysql | sqlite
 spring:
   profiles:
@@ -9,11 +14,6 @@ spring:
     multipart:
       max-file-size: 5MB
       max-request-size: 6MB
-
-server:
-  port: 8080
-  servlet:
-    context-path: /
 
 # 通用文件存储：type 切换实现（local / 将来 oss）
 file:
