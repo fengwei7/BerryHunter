@@ -8,7 +8,7 @@ spring:
   profiles:
     active: sqlite
   application:
-    name: fullstack-backend
+    name: berry-backend
 # Chat 文件存储使用
   servlet:
     multipart:

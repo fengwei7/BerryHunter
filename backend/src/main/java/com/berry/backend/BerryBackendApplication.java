@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
 @EnableAsync
 @SpringBootApplication
 @MapperScan("com.berry.backend.modules.**.mapper")
-public class BackendApplication {
+public class BerryBackendApplication {
 
     private static final String STARTUP_BANNER = "\n\n\n   _________                  .__               _________ __                 __             .___\n" +
             " /   _____/ ______________  _|__| ____  ____  /   _____//  |______ ________/  |_  ____   __| _/\n" +
@@ -20,7 +20,7 @@ public class BackendApplication {
             "        \\/     \\/                    \\/    \\/        \\/           \\/                 \\/     \\/ \n\n\n";
 
     public static void main(String[] args) {
-        SpringApplication.run(BackendApplication.class, args);
+        SpringApplication.run(BerryBackendApplication.class, args);
         log.info("{}",STARTUP_BANNER);
 
     }
