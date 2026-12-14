@@ -2,6 +2,7 @@ package com.berry.backend.modules.chat.service;
 
 import com.berry.backend.common.exception.BusinessException;
 import com.berry.backend.common.util.CodeGenerator;
+import com.berry.backend.common.util.TransactionUtils;
 import com.berry.backend.modules.chat.constant.ChatConstants;
 import com.berry.backend.modules.chat.convert.ChatConversationConvert;
 import com.berry.backend.modules.chat.convert.ChatMessageConvert;
@@ -72,7 +73,7 @@ class ChatConversationServiceImplTest {
     void setUp() {
         service = new ChatConversationServiceImpl(conversationRepository, memberRepository, messageRepository,
                 sysUserRepository, conversationConvert, messageConvert, chatMemberService, chatMessageService,
-                messageDispatcher, new CodeGenerator());
+                messageDispatcher, new CodeGenerator(), new TransactionUtils());
     }
 
     private SysUser user(long id, String code, boolean enabled) {

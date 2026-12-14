@@ -2,6 +2,8 @@ package com.berry.backend.modules.chat.service;
 
 import com.berry.backend.common.exception.BusinessException;
 import com.berry.backend.common.util.CodeGenerator;
+import com.berry.backend.common.util.TransactionUtils;
+import com.berry.backend.modules.chat.util.ConversationKeyUtils;
 import com.berry.backend.modules.chat.constant.ChatConstants;
 import com.berry.backend.modules.chat.convert.ChatMessageConvert;
 import com.berry.backend.modules.chat.dispatch.MessageDispatcher;
@@ -70,7 +72,7 @@ class ChatMessageServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new ChatMessageServiceImpl(conversationRepository, messageRepository, memberRepository,
-                sysFileService, sysUserRepository, messageConvert, messageDispatcher, new CodeGenerator(), new ObjectMapper());
+                sysFileService, sysUserRepository, messageConvert, messageDispatcher, new CodeGenerator(), new ObjectMapper(), new TransactionUtils());
         when(messageConvert.toVO(any(ChatMessage.class))).thenAnswer(inv -> {
             ChatMessage m = inv.getArgument(0);
             MessageVO vo = new MessageVO();
@@ -273,8 +275,8 @@ class ChatMessageServiceImplTest {
 
     @Test
     void parsePeerId_returnsTheOtherSide() {
-        assertEquals(2L, ChatMessageServiceImpl.parsePeerId("1:2", 1L));
-        assertEquals(1L, ChatMessageServiceImpl.parsePeerId("1:2", 2L));
-        assertNull(ChatMessageServiceImpl.parsePeerId(null, 1L));
+        assertEquals(2L, ConversationKeyUtils.parsePeerId("1:2", 1L));
+        assertEquals(1L, ConversationKeyUtils.parsePeerId("1:2", 2L));
+        assertNull(ConversationKeyUtils.parsePeerId(null, 1L));
     }
 }
