@@ -16,6 +16,9 @@ import javax.validation.Valid;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * 消息接口：发送、翻页、撤回、已读回执、搜索。
+ */
 @RestController
 @RequestMapping(ApiConstants.API + "/chat")
 @RequiredArgsConstructor
@@ -23,13 +26,24 @@ public class ChatMessageController {
 
     private final ChatMessageService chatMessageService;
 
-    /** HTTP 兜底发送（与 WS 共用 Service） */
+    /**
+     * 发送消息（HTTP 兜底，与 WebSocket 共用 Service）。
+     *
+     * @param dto 消息内容、会话 code
+     */
     @PostMapping("/message")
     public Result<MessageVO> send(@Valid @RequestBody SendMessageDTO dto) {
         return Result.success(chatMessageService.send(dto, StpUtil.getLoginIdAsLong()));
     }
 
-    /** beforeSeq 向上翻页 / afterSeq 增量补拉，二选一；均为空取最新 */
+    /**
+     * 消息翻页：beforeSeq 向上翻页、afterSeq 增量补拉，二选一；均为空取最新。
+     *
+     * @param code      会话 code
+     * @param beforeSeq 向上翻页起始 seq
+     * @param afterSeq  增量补拉起始 seq
+     * @param limit     条数
+     */
     @GetMapping("/conversation/{code}/messages")
     public Result<List<MessageVO>> page(@PathVariable String code,
                                         @RequestParam(required = false) Long beforeSeq,
@@ -38,13 +52,24 @@ public class ChatMessageController {
         return Result.success(chatMessageService.page(code, beforeSeq, afterSeq, limit, StpUtil.getLoginIdAsLong()));
     }
 
+    /**
+     * 撤回消息。
+     *
+     * @param code 会话 code
+     * @param dto  消息 code
+     */
     @PostMapping("/conversation/{code}/recall")
     public Result<Void> recall(@PathVariable String code, @Valid @RequestBody RecallDTO dto) {
         chatMessageService.recall(code, dto.getMessageCode(), StpUtil.getLoginIdAsLong());
         return Result.success();
     }
 
-    /** 撤回增量补偿（重连后拉取 since 之后被撤回的消息 code） */
+    /**
+     * 撤回增量补偿：重连后拉取 since 之后被撤回的消息 code 列表。
+     *
+     * @param code 会话 code
+     * @param since 起始时间
+     */
     @GetMapping("/conversation/{code}/recalled")
     public Result<List<String>> recalled(@PathVariable String code,
                                          @RequestParam(required = false)
@@ -52,13 +77,25 @@ public class ChatMessageController {
         return Result.success(chatMessageService.recalledSince(code, since, StpUtil.getLoginIdAsLong()));
     }
 
+    /**
+     * 上报已读 seq（用于未读数同步）。
+     *
+     * @param code 会话 code
+     * @param dto  已读 seq
+     */
     @PostMapping("/conversation/{code}/read")
     public Result<Void> reportRead(@PathVariable String code, @Valid @RequestBody ReadReportDTO dto) {
         chatMessageService.reportRead(code, dto.getReadSeq(), StpUtil.getLoginIdAsLong());
         return Result.success();
     }
 
-    /** 关键词搜索历史消息 */
+    /**
+     * 关键词搜索历史消息。
+     *
+     * @param code    会话 code
+     * @param keyword 关键词
+     * @param limit   条数
+     */
     @GetMapping("/conversation/{code}/messages/search")
     public Result<List<MessageVO>> search(@PathVariable String code,
                                           @RequestParam String keyword,
