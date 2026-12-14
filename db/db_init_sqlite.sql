@@ -1,178 +1,190 @@
--- System 模块表结构（SQLite 版），表名统一 t_ 前缀
--- 对外以 code 标识（user/role/permission/file），自增 id 仅内部关联使用
+-- ============================================================
+-- Fullstack App 全量建表脚本（SQLite 版）
+-- 表名统一 t_ 前缀；对外以 code 标识，自增 id 仅内部关联使用
 -- UNIQUE 约束全部 CREATE TABLE 内联（SQLite 不支持后补约束）
+-- ============================================================
 
 -- ----------------------------
 -- 权限
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS t_sys_permission (
-    id integer primary key,
-    create_by text,
-    create_time text,
-    deleted integer not null default 0,
-    update_by text,
-    update_time text,
-    version integer not null default 1,
-    code text not null unique,
-    name text not null,
-    type text not null,
-    parent_id integer,
-    sort integer,
-    status integer not null,
-    remark text
+    id          INTEGER PRIMARY KEY,                       -- 自增主键
+    code        TEXT NOT NULL UNIQUE,                      -- 权限编码（对外标识）
+    name        TEXT NOT NULL,                             -- 权限名称
+    type        TEXT NOT NULL,                             -- 类型：API / MENU / BUTTON
+    parent_id   INTEGER,                                   -- 父权限 id（树形结构预留）
+    sort        INTEGER,                                   -- 排序号
+    status      INTEGER NOT NULL,                          -- 状态：0禁用 / 1启用
+    remark      TEXT,                                      -- 备注
+    create_by   TEXT,                                      -- 创建人
+    create_time TEXT,                                      -- 创建时间
+    update_by   TEXT,                                      -- 更新人
+    update_time TEXT,                                      -- 更新时间
+    deleted     INTEGER NOT NULL DEFAULT 0,                -- 逻辑删除：0正常 / 1已删
+    version     INTEGER NOT NULL DEFAULT 1                 -- 乐观锁版本号
 );
 
 -- ----------------------------
 -- 角色
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS t_sys_role (
-    id integer primary key,
-    create_by text,
-    create_time text,
-    deleted integer not null default 0,
-    update_by text,
-    update_time text,
-    version integer not null default 1,
-    code text not null unique,
-    name text not null,
-    remark text,
-    sort integer,
-    status integer not null
+    id          INTEGER PRIMARY KEY,                       -- 自增主键
+    code        TEXT NOT NULL UNIQUE,                      -- 角色编码（对外标识）
+    name        TEXT NOT NULL,                             -- 角色名称
+    remark      TEXT,                                      -- 备注
+    sort        INTEGER,                                   -- 排序号
+    status      INTEGER NOT NULL,                          -- 状态：0禁用 / 1启用
+    create_by   TEXT,                                      -- 创建人
+    create_time TEXT,                                      -- 创建时间
+    update_by   TEXT,                                      -- 更新人
+    update_time TEXT,                                      -- 更新时间
+    deleted     INTEGER NOT NULL DEFAULT 0,                -- 逻辑删除
+    version     INTEGER NOT NULL DEFAULT 1                 -- 乐观锁版本号
 );
 
 -- ----------------------------
 -- 角色-权限关联
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS t_sys_role_permission (
-    id integer primary key,
-    role_id integer not null,
-    permission_id integer not null,
-    role_code text not null,
-    permission_code text not null,
-    constraint uk_sys_role_permission unique (role_id, permission_id)
+    id              INTEGER PRIMARY KEY,                   -- 自增主键
+    role_id         INTEGER NOT NULL,                      -- 角色 id
+    permission_id   INTEGER NOT NULL,                      -- 权限 id
+    role_code       TEXT NOT NULL,                         -- 角色编码（冗余，便于查询）
+    permission_code TEXT NOT NULL,                         -- 权限编码（冗余，便于查询）
+    CONSTRAINT uk_sys_role_permission UNIQUE (role_id, permission_id)
 );
 
 -- ----------------------------
 -- 用户
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS t_sys_user (
-    id integer primary key,
-    create_by text,
-    create_time text,
-    deleted integer not null default 0,
-    update_by text,
-    update_time text,
-    version integer not null default 1,
-    avatar text,
-    code text not null unique,
-    email text unique,
-    gender integer,
-    nickname text,
-    password text not null,
-    phone text unique,
-    remark text,
-    status integer not null,
-    username text not null unique
+    id          INTEGER PRIMARY KEY,                       -- 自增主键
+    username    TEXT NOT NULL UNIQUE,                      -- 用户名（登录用）
+    password    TEXT NOT NULL,                             -- BCrypt 加密密码
+    code        TEXT NOT NULL UNIQUE,                      -- 用户编码（对外标识）
+    nickname    TEXT,                                      -- 昵称
+    avatar      TEXT,                                      -- 头像 URL
+    email       TEXT UNIQUE,                               -- 邮箱
+    phone       TEXT UNIQUE,                               -- 手机号
+    gender      INTEGER,                                   -- 性别：0未知 / 1男 / 2女
+    remark      TEXT,                                      -- 备注
+    status      INTEGER NOT NULL,                          -- 状态：0禁用 / 1启用
+    create_by   TEXT,                                      -- 创建人
+    create_time TEXT,                                      -- 创建时间
+    update_by   TEXT,                                      -- 更新人
+    update_time TEXT,                                      -- 更新时间
+    deleted     INTEGER NOT NULL DEFAULT 0,                -- 逻辑删除
+    version     INTEGER NOT NULL DEFAULT 1                 -- 乐观锁版本号
 );
 
 -- ----------------------------
 -- 用户-角色关联
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS t_sys_user_role (
-    id integer primary key,
-    user_id integer not null,
-    role_id integer not null,
-    user_code text not null,
-    username text not null,
-    role_code text not null,
-    constraint uk_sys_user_role unique (user_id, role_id)
+    id          INTEGER PRIMARY KEY,                       -- 自增主键
+    user_id     INTEGER NOT NULL,                          -- 用户 id
+    role_id     INTEGER NOT NULL,                          -- 角色 id
+    user_code   TEXT NOT NULL,                             -- 用户编码（冗余）
+    username    TEXT NOT NULL,                             -- 用户名（冗余）
+    role_code   TEXT NOT NULL,                             -- 角色编码（冗余）
+    CONSTRAINT uk_sys_user_role UNIQUE (user_id, role_id)
 );
 
 -- ----------------------------
 -- 通用文件（chat 图片消息等业务共用）
--- storage_type/storage_key 为 OSS 迁移预留：url 是可重算的派生值
+-- storage_type / storage_key 为 OSS 迁移预留：url 是可重算的派生值
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS t_sys_file (
-    id integer primary key,
-    create_by text,
-    create_time text,
-    deleted integer not null default 0,
-    update_by text,
-    update_time text,
-    version integer not null default 1,
-    code text not null unique,
-    uploader_id integer not null,
-    original_name text,
-    storage_type text not null default 'local',
-    storage_key text not null,
-    url text not null,
-    size integer not null,
-    mime_type text
+    id            INTEGER PRIMARY KEY,                     -- 自增主键
+    code          TEXT NOT NULL UNIQUE,                    -- 文件编码（对外标识）
+    uploader_id   INTEGER NOT NULL,                        -- 上传者用户 id
+    original_name TEXT,                                    -- 原始文件名
+    storage_type  TEXT NOT NULL DEFAULT 'local',           -- 存储类型：local / oss
+    storage_key   TEXT NOT NULL,                           -- 存储路径/Key
+    url           TEXT NOT NULL,                           -- 访问 URL
+    size          INTEGER NOT NULL,                        -- 文件大小（字节）
+    mime_type     TEXT,                                    -- MIME 类型
+    create_by     TEXT,                                    -- 创建人
+    create_time   TEXT,                                    -- 创建时间
+    update_by     TEXT,                                    -- 更新人
+    update_time   TEXT,                                    -- 更新时间
+    deleted       INTEGER NOT NULL DEFAULT 0,              -- 逻辑删除
+    version       INTEGER NOT NULL DEFAULT 1               -- 乐观锁版本号
 );
 
--- Chat IM 模块表结构（SQLite 版），表名统一 t_ 前缀
--- 注意：UNIQUE 约束全部 CREATE TABLE 内联（SQLite 不支持后补约束）
+-- ============================================================
+-- Chat IM 模块
 -- 对外以 code（UUID）标识，自增 id 仅内部关联使用
--- 预留列（visibility/announcement/muted_until/mentioned_user_ids）本期不写不读，
--- 但必须同步出现在 db_init_mysql.sql 中
+-- 预留列（visibility / announcement / muted_until / mentioned_user_ids）
+-- 本期不写不读，但必须同步出现在 db_init_mysql.sql 中
+-- ============================================================
 
+-- ----------------------------
+-- 会话（单聊 / 群聊 / 频道）
+-- ----------------------------
 CREATE TABLE IF NOT EXISTS t_chat_conversation (
-    id integer primary key,
-    create_by text,
-    create_time text,
-    deleted integer not null default 0,
-    update_by text,
-    update_time text,
-    version integer not null default 1,
-    code text not null unique,
-    type integer not null,
-    single_key text unique,
-    name text,
-    description text,
-    owner_id integer,
-    last_seq integer not null default 0,
-    last_message_id integer,
-    visibility integer not null default 0,
-    announcement text
+    id              INTEGER PRIMARY KEY,                   -- 自增主键
+    code            TEXT NOT NULL UNIQUE,                  -- 会话编码（对外标识）
+    type            INTEGER NOT NULL,                      -- 类型：1单聊 / 2群聊 / 3频道
+    single_key      TEXT UNIQUE,                           -- 单聊唯一键（userA_userB 排序拼接）
+    name            TEXT,                                  -- 会话名称
+    description     TEXT,                                  -- 会话描述
+    owner_id        INTEGER,                               -- 群主/频道主用户 id
+    last_seq        INTEGER NOT NULL DEFAULT 0,            -- 当前最大消息序号
+    last_message_id INTEGER,                               -- 最后一条消息 id
+    visibility      INTEGER NOT NULL DEFAULT 0,            -- 可见性：0公开 / 1私有（预留）
+    announcement    TEXT,                                  -- 群公告（预留）
+    create_by       TEXT,                                  -- 创建人
+    create_time     TEXT,                                  -- 创建时间
+    update_by       TEXT,                                  -- 更新人
+    update_time     TEXT,                                  -- 更新时间
+    deleted         INTEGER NOT NULL DEFAULT 0,            -- 逻辑删除
+    version         INTEGER NOT NULL DEFAULT 1             -- 乐观锁版本号
 );
 
+-- ----------------------------
+-- 消息
+-- ----------------------------
 CREATE TABLE IF NOT EXISTS t_chat_message (
-    id integer primary key,
-    create_by text,
-    create_time text,
-    deleted integer not null default 0,
-    update_by text,
-    update_time text,
-    version integer not null default 1,
-    code text not null unique,
-    conversation_id integer not null,
-    seq integer not null,
-    sender_id integer not null,
-    client_msg_id text not null,
-    content_type integer not null,
-    content text,
-    status integer not null default 0,
-    recall_time text,
-    mentioned_user_ids text,
-    constraint uk_chat_msg_conv_seq unique (conversation_id, seq),
-    constraint uk_chat_msg_client unique (conversation_id, sender_id, client_msg_id)
+    id                  INTEGER PRIMARY KEY,               -- 自增主键
+    code                TEXT NOT NULL UNIQUE,              -- 消息编码（对外标识）
+    conversation_id     INTEGER NOT NULL,                  -- 所属会话 id
+    seq                 INTEGER NOT NULL,                  -- 会话内序号（连续递增）
+    sender_id           INTEGER NOT NULL,                  -- 发送者用户 id
+    client_msg_id       TEXT NOT NULL,                     -- 客户端消息 id（幂等去重）
+    content_type        INTEGER NOT NULL,                  -- 内容类型：1文本 / 2图片 / 3系统提示
+    content             TEXT,                              -- 消息内容（图片时为 JSON）
+    status              INTEGER NOT NULL DEFAULT 0,        -- 状态：0正常 / 1已撤回
+    recall_time         TEXT,                              -- 撤回时间
+    mentioned_user_ids  TEXT,                              -- @用户 id 列表（预留）
+    create_by           TEXT,                              -- 创建人
+    create_time         TEXT,                              -- 创建时间
+    update_by           TEXT,                              -- 更新人
+    update_time         TEXT,                              -- 更新时间
+    deleted             INTEGER NOT NULL DEFAULT 0,        -- 逻辑删除
+    version             INTEGER NOT NULL DEFAULT 1,        -- 乐观锁版本号
+    CONSTRAINT uk_chat_msg_conv_seq UNIQUE (conversation_id, seq),
+    CONSTRAINT uk_chat_msg_client UNIQUE (conversation_id, sender_id, client_msg_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_msg_conv_seq ON t_chat_message (conversation_id, seq);
 CREATE INDEX IF NOT EXISTS idx_chat_msg_recall ON t_chat_message (conversation_id, status, recall_time);
 
+-- ----------------------------
+-- 会话成员
+-- ----------------------------
 CREATE TABLE IF NOT EXISTS t_chat_conversation_member (
-    id integer primary key,
-    create_by text,
-    create_time text,
-    deleted integer not null default 0,
-    update_by text,
-    update_time text,
-    version integer not null default 1,
-    conversation_id integer not null,
-    user_id integer not null,
-    role integer not null default 0,
-    last_read_seq integer not null default 0,
-    muted_until text,
-    constraint uk_chat_member_conv_user unique (conversation_id, user_id)
+    id              INTEGER PRIMARY KEY,                   -- 自增主键
+    conversation_id INTEGER NOT NULL,                      -- 会话 id
+    user_id         INTEGER NOT NULL,                      -- 用户 id
+    role            INTEGER NOT NULL DEFAULT 0,            -- 角色：0成员 / 1管理员 / 2群主
+    last_read_seq   INTEGER NOT NULL DEFAULT 0,            -- 已读消息序号
+    muted_until     TEXT,                                  -- 禁言截止时间（预留）
+    create_by       TEXT,                                  -- 创建人
+    create_time     TEXT,                                  -- 创建时间
+    update_by       TEXT,                                  -- 更新人
+    update_time     TEXT,                                  -- 更新时间
+    deleted         INTEGER NOT NULL DEFAULT 0,            -- 逻辑删除
+    version         INTEGER NOT NULL DEFAULT 1,            -- 乐观锁版本号
+    CONSTRAINT uk_chat_member_conv_user UNIQUE (conversation_id, user_id)
 );
