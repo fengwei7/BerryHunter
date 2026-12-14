@@ -35,3 +35,11 @@ sa-token:
 
 # Logging (Log4j2 managed by spring-boot-starter-log4j2)
 # Custom log4j2.xml in resources
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always

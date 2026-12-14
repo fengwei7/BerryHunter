@@ -3,6 +3,8 @@ package com.berry.backend.modules.system.controller;
 import cn.dev33.satoken.stp.StpUtil;
 import com.berry.backend.common.constants.ApiConstants;
 import com.berry.backend.common.event.UserSessionRevokedEvent;
+import com.berry.backend.common.infra.debounce.Debounce;
+import com.berry.backend.common.infra.ratelimit.RateLimit;
 import com.berry.backend.common.vo.Result;
 import com.berry.backend.modules.system.dto.ChangePasswordDTO;
 import com.berry.backend.modules.system.dto.LoginDTO;
@@ -25,12 +27,16 @@ public class AuthController {
     private final SysUserService sysUserService;
     private final ApplicationEventPublisher eventPublisher;
 
+    @Debounce
     @PostMapping("/register")
+    @RateLimit(key = "ip", maxRequests = 10, windowSeconds = 3600, message = "注册过于频繁，请稍后再试")
     public Result<UserVO> register(@Valid @RequestBody RegisterDTO dto) {
         return Result.success(sysUserService.register(dto));
     }
 
+    @Debounce
     @PostMapping("/login")
+    @RateLimit(key = "ip", maxRequests = 5, windowSeconds = 300, message = "登录尝试过于频繁，请稍后再试")
     public Result<String> login(@Valid @RequestBody LoginDTO dto) {
         String token = sysUserService.login(dto);
         return Result.success(token);
