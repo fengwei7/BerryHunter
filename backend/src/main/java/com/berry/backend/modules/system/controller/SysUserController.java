@@ -4,6 +4,7 @@ import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.berry.backend.common.constants.ApiConstants;
+import com.berry.backend.common.infra.audit.AuditLog;
 import com.berry.backend.common.vo.Result;
 import com.berry.backend.modules.system.dto.AssignRoleDTO;
 import com.berry.backend.modules.system.dto.UserDTO;
@@ -40,6 +41,7 @@ public class SysUserController {
 
     @PutMapping("/{code}")
     @SaCheckPermission("user:update")
+    @AuditLog(module = "用户管理", operation = "修改用户", bizKey = "#code")
     public Result<UserVO> update(@PathVariable String code, @Valid @RequestBody UserDTO dto) {
         return Result.success(sysUserService.update(code, dto));
     }
@@ -54,6 +56,7 @@ public class SysUserController {
     /** 给用户分配角色（独立权限，仅管理员，防止普通用户自我提权） */
     @PostMapping("/{code}/roles")
     @SaCheckPermission("user:assign")
+    @AuditLog(module = "用户管理", operation = "分配角色", bizKey = "#code")
     public Result<Void> assignRoles(@PathVariable String code, @Valid @RequestBody AssignRoleDTO dto) {
         sysUserService.assignRoles(code, dto.getRoleCodes());
         return Result.success();
@@ -68,6 +71,7 @@ public class SysUserController {
 
     @DeleteMapping("/{code}")
     @SaCheckPermission("user:delete")
+    @AuditLog(module = "用户管理", operation = "删除用户", bizKey = "#code")
     public Result<Void> delete(@PathVariable String code) {
         sysUserService.delete(code);
         return Result.success();

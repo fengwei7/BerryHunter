@@ -48,4 +48,20 @@ public class LocalFileStorage implements FileStorage {
     public String resolveUrl(SysFile file) {
         return "/files/" + file.getStorageKey();
     }
+
+    @Override
+    public void delete(SysFile file) {
+        if (file == null || file.getStorageKey() == null) {
+            return;
+        }
+        Path target = Paths.get(properties.getLocal().getBaseDir()).resolve(file.getStorageKey());
+        try {
+            boolean deleted = Files.deleteIfExists(target);
+            if (deleted) {
+                log.info("本地文件已删除: {}", target);
+            }
+        } catch (IOException e) {
+            log.warn("本地文件删除失败: {}, err={}", target, e.getMessage());
+        }
+    }
 }

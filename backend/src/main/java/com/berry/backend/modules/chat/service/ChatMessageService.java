@@ -25,4 +25,7 @@ public interface ChatMessageService {
 
     /** 已读上报：水位只增不减；单聊推送 read.update 给对方 */
     void reportRead(String conversationCode, Long readSeq, Long userId);
+
+    /** 关键词搜索历史消息 */
+    List<MessageVO> search(String conversationCode, String keyword, Integer limit, Long userId);
 }

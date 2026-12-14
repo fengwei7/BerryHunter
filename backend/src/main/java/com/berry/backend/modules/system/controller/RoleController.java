@@ -2,6 +2,7 @@ package com.berry.backend.modules.system.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.berry.backend.common.constants.ApiConstants;
+import com.berry.backend.common.infra.audit.AuditLog;
 import com.berry.backend.common.vo.Result;
 import com.berry.backend.modules.system.dto.RoleDTO;
 import com.berry.backend.modules.system.service.SysRoleService;
@@ -23,18 +24,21 @@ public class RoleController {
 
     @PostMapping
     @SaCheckPermission("role:create")
+    @AuditLog(module = "角色管理", operation = "创建角色", bizKey = "#dto.code")
     public Result<RoleVO> create(@Valid @RequestBody RoleDTO dto) {
         return Result.success(sysRoleService.create(dto));
     }
 
     @PutMapping("/{code}")
     @SaCheckPermission("role:update")
+    @AuditLog(module = "角色管理", operation = "修改角色", bizKey = "#code")
     public Result<RoleVO> update(@PathVariable String code, @Valid @RequestBody RoleDTO dto) {
         return Result.success(sysRoleService.update(code, dto));
     }
 
     @DeleteMapping("/{code}")
     @SaCheckPermission("role:delete")
+    @AuditLog(module = "角色管理", operation = "删除角色", bizKey = "#code")
     public Result<Void> delete(@PathVariable String code) {
         sysRoleService.delete(code);
         return Result.success();

@@ -25,6 +25,8 @@ import org.springframework.util.CollectionUtils;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -122,9 +124,29 @@ public class SysRoleServiceImpl implements SysRoleService {
     @Override
     public List<RoleVO> listAll() {
         List<SysRole> list = sysRoleRepository.findByStatusAndDeleted(SysStatus.ENABLED, CommonConstants.DELETED_NO);
-        return list.stream()
-                .map(role -> fillPermissions(sysRoleConvert.toVO(role)))
-                .collect(Collectors.toList());
+        if (list.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<RoleVO> voList = sysRoleConvert.toVOList(list);
+        // 批量填充权限：先查所有关联，再按 roleId 分组，避免 N+1
+        List<Long> roleIds = list.stream().map(SysRole::getId).collect(Collectors.toList());
+        Map<Long, List<Long>> permissionIdsByRole = sysRolePermissionRepository.findByRoleIds(roleIds).stream()
+                .collect(Collectors.groupingBy(SysRolePermission::getRoleId,
+                        Collectors.mapping(SysRolePermission::getPermissionId, Collectors.toList())));
+        List<Long> allPermissionIds = permissionIdsByRole.values().stream()
+                .flatMap(List::stream).distinct().collect(Collectors.toList());
+        Map<Long, String> permissionCodeById = sysPermissionRepository.findAllByIds(allPermissionIds).stream()
+                .collect(Collectors.toMap(SysPermission::getId, SysPermission::getCode));
+        for (int i = 0; i < list.size(); i++) {
+            Long roleId = list.get(i).getId();
+            List<Long> pIds = permissionIdsByRole.getOrDefault(roleId, Collections.emptyList());
+            List<String> codes = pIds.stream()
+                    .map(permissionCodeById::get)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toList());
+            voList.get(i).setPermissions(codes);
+        }
+        return voList;
     }
 
     private void bindPermissions(SysRole role, List<String> permissionCodes) {

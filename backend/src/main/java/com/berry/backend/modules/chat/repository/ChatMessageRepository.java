@@ -88,4 +88,18 @@ public class ChatMessageRepository {
                         .gt(since != null, ChatMessage::getRecallTime, since)
         );
     }
+
+    /**
+     * 关键词搜索历史消息（SQLite LIKE / MySQL 扩展可替换为全文检索）
+     */
+    public List<ChatMessage> search(Long conversationId, String keyword, int limit) {
+        return mapper.selectList(
+                Wrappers.<ChatMessage>lambdaQuery()
+                        .eq(ChatMessage::getConversationId, conversationId)
+                        .eq(ChatMessage::getStatus, MessageStatus.NORMAL)
+                        .like(ChatMessage::getContent, keyword)
+                        .orderByDesc(ChatMessage::getSeq)
+                        .last("LIMIT " + limit)
+        );
+    }
 }

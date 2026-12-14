@@ -57,4 +57,12 @@ public class ChatMessageController {
         chatMessageService.reportRead(code, dto.getReadSeq(), StpUtil.getLoginIdAsLong());
         return Result.success();
     }
+
+    /** 关键词搜索历史消息 */
+    @GetMapping("/conversation/{code}/messages/search")
+    public Result<List<MessageVO>> search(@PathVariable String code,
+                                          @RequestParam String keyword,
+                                          @RequestParam(required = false) Integer limit) {
+        return Result.success(chatMessageService.search(code, keyword, limit, StpUtil.getLoginIdAsLong()));
+    }
 }

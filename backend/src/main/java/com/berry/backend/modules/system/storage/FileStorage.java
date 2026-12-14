@@ -22,6 +22,9 @@ public interface FileStorage {
     /** 按存储记录解析当前访问 URL（存储迁移后 url 可重算） */
     String resolveUrl(SysFile file);
 
+    /** 物理删除文件（本地磁盘或对象存储） */
+    void delete(SysFile file);
+
     @Data
     @AllArgsConstructor
     class StoredFile {

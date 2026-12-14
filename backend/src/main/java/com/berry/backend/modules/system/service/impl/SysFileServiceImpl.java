@@ -1,10 +1,13 @@
 package com.berry.backend.modules.system.service.impl;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.berry.backend.common.exception.BusinessException;
 import com.berry.backend.modules.system.exception.SystemErrorCode;
 import com.berry.backend.common.util.CodeGenerator;
 import com.berry.backend.modules.system.entity.SysFile;
+import com.berry.backend.modules.system.entity.SysUser;
 import com.berry.backend.modules.system.repository.SysFileRepository;
+import com.berry.backend.modules.system.repository.SysUserRepository;
 import com.berry.backend.modules.system.service.SysFileService;
 import com.berry.backend.modules.system.storage.FileStorage;
 import com.berry.backend.modules.system.vo.FileVO;
@@ -17,6 +20,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -39,6 +43,7 @@ public class SysFileServiceImpl implements SysFileService {
     }
 
     private final SysFileRepository sysFileRepository;
+    private final SysUserRepository sysUserRepository;
     private final FileStorage fileStorage;
     private final CodeGenerator codeGenerator;
 
@@ -106,5 +111,45 @@ public class SysFileServiceImpl implements SysFileService {
             throw new BusinessException(SystemErrorCode.FILE_ACCESS_DENIED);
         }
         return file;
+    }
+
+    @Override
+    public Page<FileVO> list(String uploaderCode, LocalDate startDate, LocalDate endDate,
+                             String fileName, int page, int size) {
+        Long uploaderId = null;
+        if (uploaderCode != null && !uploaderCode.isEmpty()) {
+            SysUser user = sysUserRepository.findByCode(uploaderCode);
+            uploaderId = user != null ? user.getId() : -1L; // -1 表示无匹配，查不出数据
+        }
+        Page<SysFile> entityPage = sysFileRepository.page(uploaderId, startDate, endDate, fileName,
+                new Page<>(page, size));
+        Page<FileVO> voPage = new Page<>(entityPage.getCurrent(), entityPage.getSize(), entityPage.getTotal());
+        voPage.setRecords(entityPage.getRecords().stream().map(this::toFileVO).collect(java.util.stream.Collectors.toList()));
+        return voPage;
+    }
+
+    @Override
+    public void delete(String fileCode) {
+        SysFile file = sysFileRepository.findByCode(fileCode);
+        if (file == null) {
+            throw new BusinessException(SystemErrorCode.FILE_NOT_FOUND);
+        }
+        // 先删物理文件（失败只打日志，不影响 DB 事务）
+        fileStorage.delete(file);
+        // 再删数据库记录
+        sysFileRepository.deleteById(file.getId());
+        log.info("文件已删除: code={}, storageKey={}", fileCode, file.getStorageKey());
+    }
+
+    private FileVO toFileVO(SysFile entity) {
+        FileVO vo = new FileVO();
+        vo.setFileCode(entity.getCode());
+        vo.setUrl(fileStorage.resolveUrl(entity));
+        vo.setSize(entity.getSize());
+        vo.setOriginalName(entity.getOriginalName());
+        vo.setMimeType(entity.getMimeType());
+        vo.setUploaderId(entity.getUploaderId());
+        vo.setCreateTime(entity.getCreateTime());
+        return vo;
     }
 }

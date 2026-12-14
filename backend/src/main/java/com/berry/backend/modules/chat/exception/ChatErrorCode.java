@@ -48,6 +48,7 @@ public enum ChatErrorCode implements ErrorCode {
     IMAGE_MISSING_FILE_CODE(400, "图片消息缺少 fileCode"),
     READ_SEQ_INVALID(400, "readSeq 非法"),
     SEQ_PARAM_CONFLICT(400, "beforeSeq 与 afterSeq 不能同时传"),
+    SEARCH_KEYWORD_EMPTY(400, "搜索关键词不能为空"),
 
     // ----- 权限相关 -----
     CHANNEL_PUBLISH_DENIED(403, "频道仅管理员可发布"),
