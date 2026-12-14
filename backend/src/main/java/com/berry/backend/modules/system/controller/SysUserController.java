@@ -7,6 +7,7 @@ import com.berry.backend.common.constants.ApiConstants;
 import com.berry.backend.common.infra.audit.AuditLog;
 import com.berry.backend.common.vo.Result;
 import com.berry.backend.modules.system.dto.AssignRoleDTO;
+import com.berry.backend.modules.system.dto.RegisterDTO;
 import com.berry.backend.modules.system.dto.UserDTO;
 import com.berry.backend.modules.system.service.SysUserService;
 import com.berry.backend.modules.system.vo.RoleVO;
@@ -25,6 +26,13 @@ import java.util.List;
 public class SysUserController {
 
     private final SysUserService sysUserService;
+
+    @PostMapping
+    @SaCheckPermission("user:create")
+    @AuditLog(module = "用户管理", operation = "创建用户", bizKey = "#dto.username")
+    public Result<UserVO> create(@Valid @RequestBody RegisterDTO dto) {
+        return Result.success(sysUserService.register(dto));
+    }
 
     @GetMapping("/{code}")
     @SaCheckPermission("user:view")
