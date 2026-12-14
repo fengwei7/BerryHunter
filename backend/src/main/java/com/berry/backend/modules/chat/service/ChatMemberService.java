@@ -5,6 +5,7 @@ import com.berry.backend.modules.chat.entity.ChatConversation;
 import com.berry.backend.modules.chat.enums.JoinSource;
 import com.berry.backend.modules.chat.enums.MemberRole;
 import com.berry.backend.modules.chat.vo.MemberVO;
+import com.berry.backend.modules.chat.vo.OnlineMemberListVO;
 
 import java.util.List;
 
@@ -25,4 +26,10 @@ public interface ChatMemberService {
 
     /** 设/撤管理员（仅 owner） */
     void setAdmin(String conversationCode, AdminGrantDTO dto, Long operatorId);
+
+    /**
+     * 查询会话在线成员列表（含在线状态标记及统计）。
+     * 群成员自然可见，无需额外权限校验。
+     */
+    OnlineMemberListVO listOnlineMembers(String conversationCode, Long userId);
 }

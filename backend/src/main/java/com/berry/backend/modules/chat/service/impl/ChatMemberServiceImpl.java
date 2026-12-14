@@ -16,7 +16,9 @@ import com.berry.backend.modules.chat.repository.ChatConversationRepository;
 import com.berry.backend.modules.chat.service.ChatMemberService;
 import com.berry.backend.modules.chat.service.ChatMessageService;
 import com.berry.backend.modules.chat.vo.MemberVO;
+import com.berry.backend.modules.chat.vo.OnlineMemberListVO;
 import com.berry.backend.modules.chat.websocket.WsTypeConstants;
+import com.berry.backend.modules.chat.websocket.WebSocketSessionManager;
 import com.berry.backend.modules.chat.websocket.payload.ConversationEventPayload;
 import com.berry.backend.modules.system.entity.SysUser;
 import com.berry.backend.modules.system.repository.SysUserRepository;
@@ -40,6 +42,7 @@ public class ChatMemberServiceImpl implements ChatMemberService {
     private final ChatMemberConvert memberConvert;
     private final ChatMessageService chatMessageService;
     private final MessageDispatcher messageDispatcher;
+    private final WebSocketSessionManager sessionManager;
 
     @Override
     public void join(Long userId, ChatConversation conv, MemberRole role, JoinSource source) {
@@ -166,6 +169,54 @@ public class ChatMemberServiceImpl implements ChatMemberService {
             throw new BusinessException(ChatErrorCode.CONVERSATION_NOT_FOUND);
         }
         return conv;
+    }
+
+    @Override
+    public OnlineMemberListVO listOnlineMembers(String conversationCode, Long userId) {
+        ChatConversation conv = requireConversationByCode(conversationCode);
+        requireMember(conv.getId(), userId);
+
+        List<ChatConversationMember> members = memberRepository.listByConversation(conv.getId());
+        if (members.isEmpty()) {
+            OnlineMemberListVO empty = new OnlineMemberListVO();
+            empty.setMembers(Collections.emptyList());
+            empty.setTotal(0);
+            empty.setOnlineCount(0);
+            return empty;
+        }
+
+        Set<Long> onlineUserIds = sessionManager.getOnlineUserIds();
+        List<Long> userIds = members.stream()
+                .map(ChatConversationMember::getUserId)
+                .collect(Collectors.toList());
+        Map<Long, SysUser> userMap = sysUserRepository.findByIds(userIds).stream()
+                .collect(Collectors.toMap(SysUser::getId, Function.identity()));
+
+        List<MemberVO> result = new ArrayList<>(members.size());
+        int onlineCount = 0;
+        for (ChatConversationMember m : members) {
+            SysUser u = userMap.get(m.getUserId());
+            if (u == null) continue;
+            MemberVO vo = new MemberVO();
+            vo.setUserCode(u.getCode());
+            vo.setUsername(u.getUsername());
+            vo.setNickname(u.getNickname());
+            vo.setAvatar(u.getAvatar());
+            vo.setRole(m.getRole().getValue());
+            vo.setLastReadSeq(m.getLastReadSeq());
+            boolean online = onlineUserIds.contains(u.getId());
+            vo.setOnline(online);
+            if (online) {
+                onlineCount++;
+            }
+            result.add(vo);
+        }
+
+        OnlineMemberListVO vo = new OnlineMemberListVO();
+        vo.setMembers(result);
+        vo.setTotal(result.size());
+        vo.setOnlineCount(onlineCount);
+        return vo;
     }
 
     private ChatConversationMember requireMember(Long conversationId, Long userId) {

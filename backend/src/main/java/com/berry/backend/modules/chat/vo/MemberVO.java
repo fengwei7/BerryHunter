@@ -20,4 +20,7 @@ public class MemberVO {
     private Integer role;
 
     private Long lastReadSeq;
+
+    /** 是否在线 */
+    private Boolean online;
 }
