@@ -12,6 +12,7 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -62,6 +63,17 @@ public class WebSocketSessionManager {
 
     public void touch(WebSocketSession session) {
         lastActive.put(session.getId(), System.currentTimeMillis());
+    }
+
+    /** 只读：获取所有在线用户 ID */
+    public Set<Long> getOnlineUserIds() {
+        return new HashSet<>(userSessions.keySet());
+    }
+
+    /** 只读：获取指定用户的会话数 */
+    public int getSessionCount(Long userId) {
+        Set<WebSocketSession> sessions = userSessions.get(userId);
+        return sessions == null ? 0 : sessions.size();
     }
 
     public void sendToSession(WebSocketSession session, WsEnvelope envelope) {

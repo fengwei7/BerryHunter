@@ -3,6 +3,7 @@ package com.berry.backend.modules.chat.service.impl;
 import com.berry.backend.common.exception.BusinessException;
 import com.berry.backend.modules.chat.exception.ChatErrorCode;
 import com.berry.backend.common.util.CodeGenerator;
+import com.berry.backend.common.util.TransactionUtils;
 import com.berry.backend.modules.chat.constant.ChatConstants;
 import com.berry.backend.modules.chat.convert.ChatMessageConvert;
 import com.berry.backend.modules.chat.dispatch.MessageDispatcher;
@@ -19,6 +20,7 @@ import com.berry.backend.modules.chat.repository.ChatConversationMemberRepositor
 import com.berry.backend.modules.chat.repository.ChatConversationRepository;
 import com.berry.backend.modules.chat.repository.ChatMessageRepository;
 import com.berry.backend.modules.chat.service.ChatMessageService;
+import com.berry.backend.modules.chat.util.ConversationKeyUtils;
 import com.berry.backend.modules.chat.vo.MessageVO;
 import com.berry.backend.modules.chat.websocket.WsTypeConstants;
 import com.berry.backend.modules.chat.websocket.payload.MessageRecalledPayload;
@@ -34,8 +36,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -60,6 +60,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final MessageDispatcher messageDispatcher;
     private final CodeGenerator codeGenerator;
     private final ObjectMapper objectMapper;
+    private final TransactionUtils transactionUtils;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -93,7 +94,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         }
 
         MessageVO vo = messageConvert.toVO(message);
-        afterCommit(() -> messageDispatcher.dispatchToConversation(conv.getId(), WsTypeConstants.MSG_NEW, vo));
+        transactionUtils.afterCommit(() -> messageDispatcher.dispatchToConversation(conv.getId(), WsTypeConstants.MSG_NEW, vo));
         return vo;
     }
 
@@ -103,7 +104,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatMessage message = persistMessage(conversationId, ChatConstants.TIP_SENDER_ID,
                 ChatConstants.TIP_CLIENT_MSG_ID_PREFIX + UUID.randomUUID(), MessageContentType.TIP, text);
         MessageVO vo = messageConvert.toVO(message);
-        afterCommit(() -> messageDispatcher.dispatchToConversation(conversationId, WsTypeConstants.MSG_NEW, vo));
+        transactionUtils.afterCommit(() -> messageDispatcher.dispatchToConversation(conversationId, WsTypeConstants.MSG_NEW, vo));
     }
 
     @Override
@@ -159,7 +160,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         MessageRecalledPayload payload = new MessageRecalledPayload(conv.getCode(), message.getCode(),
                 message.getSeq(), userCode(operatorId));
-        afterCommit(() -> messageDispatcher.dispatchToConversation(conv.getId(), WsTypeConstants.MSG_RECALLED, payload));
+        transactionUtils.afterCommit(() -> messageDispatcher.dispatchToConversation(conv.getId(), WsTypeConstants.MSG_RECALLED, payload));
     }
 
     @Override
@@ -183,12 +184,28 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         // 单聊把已读水位推给对方（用于"已读"展示）
         if (raised && ConversationType.SINGLE == conv.getType()) {
-            Long peerId = parsePeerId(conv.getSingleKey(), userId);
+            Long peerId = ConversationKeyUtils.parsePeerId(conv.getSingleKey(), userId);
             if (peerId != null) {
                 ReadUpdatePayload payload = new ReadUpdatePayload(conv.getCode(), userCode(userId), clamped);
                 messageDispatcher.dispatchToUser(peerId, WsTypeConstants.READ_UPDATE, payload);
             }
         }
+    }
+
+    @Override
+    public List<MessageVO> search(String conversationCode, String keyword, Integer limit, Long userId) {
+        ChatConversation conv = requireConversationByCode(conversationCode);
+        requireMember(conv.getId(), userId);
+        if (keyword == null || keyword.trim().isEmpty()) {
+            throw new BusinessException(ChatErrorCode.SEARCH_KEYWORD_EMPTY);
+        }
+        String trimmed = keyword.trim();
+        if (trimmed.length() > ChatConstants.TEXT_MAX_LENGTH) {
+            throw new BusinessException(ChatErrorCode.MESSAGE_TOO_LONG, ChatConstants.TEXT_MAX_LENGTH);
+        }
+        int safeLimit = limit == null ? 50 : Math.min(Math.max(limit, 1), 100);
+        List<ChatMessage> messages = messageRepository.search(conv.getId(), trimmed, safeLimit);
+        return messageConvert.toVOList(messages);
     }
 
     /**
@@ -274,31 +291,4 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         return user != null ? user.getCode() : null;
     }
 
-    /** 单聊 singleKey(min:max) 解析对方 id */
-    public static Long parsePeerId(String singleKey, Long myId) {
-        if (singleKey == null) {
-            return null;
-        }
-        String[] parts = singleKey.split(":");
-        if (parts.length != 2) {
-            return null;
-        }
-        long a = Long.parseLong(parts[0]);
-        long b = Long.parseLong(parts[1]);
-        return myId == a ? b : a;
-    }
-
-    /** 事务提交后再投递，避免 WS 先于落库可见；无事务上下文直接执行 */
-    private void afterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    action.run();
-                }
-            });
-        } else {
-            action.run();
-        }
-    }
 }

@@ -351,8 +351,7 @@ public class SysUserServiceImpl implements SysUserService {
                 .filter(role -> SysStatus.ENABLED == role.getStatus())
                 .map(SysRole::getId)
                 .collect(Collectors.toList());
-        List<Long> permissionIds = sysRolePermissionRepository.findAll().stream()
-                .filter(rp -> activeRoleIds.contains(rp.getRoleId()))
+        List<Long> permissionIds = sysRolePermissionRepository.findByRoleIds(activeRoleIds).stream()
                 .map(SysRolePermission::getPermissionId)
                 .distinct()
                 .collect(Collectors.toList());

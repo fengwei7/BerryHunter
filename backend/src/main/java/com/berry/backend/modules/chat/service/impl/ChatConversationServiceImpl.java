@@ -2,6 +2,7 @@ package com.berry.backend.modules.chat.service.impl;
 
 import com.berry.backend.common.exception.BusinessException;
 import com.berry.backend.common.util.CodeGenerator;
+import com.berry.backend.common.util.TransactionUtils;
 import com.berry.backend.modules.chat.constant.ChatConstants;
 import com.berry.backend.modules.chat.convert.ChatConversationConvert;
 import com.berry.backend.modules.chat.convert.ChatMessageConvert;
@@ -22,6 +23,7 @@ import com.berry.backend.modules.chat.repository.ChatMessageRepository;
 import com.berry.backend.modules.chat.service.ChatConversationService;
 import com.berry.backend.modules.chat.service.ChatMemberService;
 import com.berry.backend.modules.chat.service.ChatMessageService;
+import com.berry.backend.modules.chat.util.ConversationKeyUtils;
 import com.berry.backend.modules.chat.vo.ChannelSearchVO;
 import com.berry.backend.modules.chat.vo.ConversationVO;
 import com.berry.backend.modules.chat.vo.MessageVO;
@@ -34,8 +36,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.util.*;
@@ -57,6 +57,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     private final ChatMessageService chatMessageService;
     private final MessageDispatcher messageDispatcher;
     private final CodeGenerator codeGenerator;
+    private final TransactionUtils transactionUtils;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -69,7 +70,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
             throw new BusinessException(ChatErrorCode.SINGLE_CHAT_WITH_SELF);
         }
 
-        String singleKey = Math.min(me, target.getId()) + ":" + Math.max(me, target.getId());
+        String singleKey = ConversationKeyUtils.buildSingleKey(me, target.getId());
         ChatConversation conv = conversationRepository.findBySingleKey(singleKey);
         if (conv == null) {
             conv = new ChatConversation();
@@ -167,7 +168,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         Set<Long> userIds = new HashSet<>();
         for (ChatConversation conv : convs) {
             if (ConversationType.SINGLE == conv.getType()) {
-                Long peerId = ChatMessageServiceImpl.parsePeerId(conv.getSingleKey(), me);
+                Long peerId = ConversationKeyUtils.parsePeerId(conv.getSingleKey(), me);
                 if (peerId != null) {
                     userIds.add(peerId);
                 }
@@ -178,21 +179,28 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         Map<Long, SysUser> users = sysUserRepository.findByIds(new ArrayList<>(userIds)).stream()
                 .collect(Collectors.toMap(SysUser::getId, Function.identity()));
 
+        // 批量统计成员数（单聊固定为2，群/频道批量查）
+        List<Long> groupConvIds = convs.stream()
+                .filter(c -> ConversationType.SINGLE != c.getType())
+                .map(ChatConversation::getId)
+                .collect(Collectors.toList());
+        Map<Long, Long> memberCounts = memberRepository.countByConversationIds(groupConvIds);
+
         List<ConversationVO> result = new ArrayList<>(convs.size());
         for (ChatConversation conv : convs) {
             ChatConversationMember myMember = memberByConv.get(conv.getId());
             SysUser peer = null;
             String ownerCode = null;
             if (ConversationType.SINGLE == conv.getType()) {
-                peer = users.get(ChatMessageServiceImpl.parsePeerId(conv.getSingleKey(), me));
+                peer = users.get(ConversationKeyUtils.parsePeerId(conv.getSingleKey(), me));
             } else if (conv.getOwnerId() != null) {
                 SysUser owner = users.get(conv.getOwnerId());
                 ownerCode = owner != null ? owner.getCode() : null;
             }
             MessageVO lastMessage = conv.getLastMessageId() != null
                     ? lastMessages.get(conv.getLastMessageId()) : null;
-            Long memberCount = ConversationType.SINGLE == conv.getType()
-                    ? 2L : memberRepository.countByConversation(conv.getId());
+            Long memberCount = memberCounts.getOrDefault(conv.getId(),
+                    ConversationType.SINGLE == conv.getType() ? 2L : 0L);
             result.add(conversationConvert.toVO(conv, myMember, peer, ownerCode, lastMessage, memberCount));
         }
         result.sort(Comparator.comparing(
@@ -235,7 +243,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         conversationRepository.deleteById(conv.getId());
         String code = conv.getCode();
         ConversationEventPayload payload = new ConversationEventPayload(code);
-        afterCommit(() -> {
+        transactionUtils.afterCommit(() -> {
             for (Long userId : userIds) {
                 messageDispatcher.dispatchToUser(userId, WsTypeConstants.CONV_DISSOLVED, payload);
             }
@@ -281,14 +289,25 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     @Override
     public List<ChannelSearchVO> searchChannels(String keyword, Long me) {
         List<ChatConversation> channels = conversationRepository.searchPublicChannels(keyword, 20);
+        if (channels.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> channelIds = channels.stream()
+                .map(ChatConversation::getId)
+                .collect(Collectors.toList());
+        Map<Long, Long> memberCounts = memberRepository.countByConversationIds(channelIds);
+        Map<Long, ChatConversationMember> myMemberships = memberRepository.listByUser(me).stream()
+                .filter(m -> channelIds.contains(m.getConversationId()))
+                .collect(Collectors.toMap(ChatConversationMember::getConversationId, Function.identity(), (a, b) -> a));
+
         List<ChannelSearchVO> result = new ArrayList<>(channels.size());
         for (ChatConversation channel : channels) {
             ChannelSearchVO vo = new ChannelSearchVO();
             vo.setCode(channel.getCode());
             vo.setName(channel.getName());
             vo.setDescription(channel.getDescription());
-            vo.setMemberCount(memberRepository.countByConversation(channel.getId()));
-            vo.setSubscribed(memberRepository.find(channel.getId(), me) != null);
+            vo.setMemberCount(memberCounts.getOrDefault(channel.getId(), 0L));
+            vo.setSubscribed(myMemberships.containsKey(channel.getId()));
             result.add(vo);
         }
         return result;
@@ -298,7 +317,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         SysUser peer = null;
         String ownerCode = null;
         if (ConversationType.SINGLE == conv.getType() && myMember != null) {
-            Long peerId = ChatMessageServiceImpl.parsePeerId(conv.getSingleKey(), myMember.getUserId());
+            Long peerId = ConversationKeyUtils.parsePeerId(conv.getSingleKey(), myMember.getUserId());
             peer = peerId != null ? sysUserRepository.findById(peerId) : null;
         } else if (conv.getOwnerId() != null) {
             SysUser owner = sysUserRepository.findById(conv.getOwnerId());
@@ -356,16 +375,4 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         }
     }
 
-    private void afterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    action.run();
-                }
-            });
-        } else {
-            action.run();
-        }
-    }
 }

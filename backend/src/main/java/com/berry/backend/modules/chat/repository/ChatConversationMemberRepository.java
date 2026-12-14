@@ -10,6 +10,8 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 会话成员仓储
@@ -110,5 +112,22 @@ public class ChatConversationMemberRepository {
                 Wrappers.<ChatConversationMember>lambdaQuery()
                         .eq(ChatConversationMember::getConversationId, conversationId)
         );
+    }
+
+    /**
+     * 批量统计多个会话的成员数，返回 conversationId -> count 映射
+     */
+    public Map<Long, Long> countByConversationIds(List<Long> conversationIds) {
+        if (conversationIds == null || conversationIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        // MyBatis-Plus 不支持 GROUP BY 的 lambdaQuery，用自定义 SQL 或内存聚合
+        // 这里用内存聚合：先批量查成员，再按 conversationId 分组计数
+        List<ChatConversationMember> members = mapper.selectList(
+                Wrappers.<ChatConversationMember>lambdaQuery()
+                        .in(ChatConversationMember::getConversationId, conversationIds)
+        );
+        return members.stream()
+                .collect(Collectors.groupingBy(ChatConversationMember::getConversationId, Collectors.counting()));
     }
 }

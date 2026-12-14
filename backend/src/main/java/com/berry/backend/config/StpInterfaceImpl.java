@@ -61,8 +61,7 @@ public class StpInterfaceImpl implements StpInterface {
             return Collections.emptyList();
         }
 
-        List<Long> permissionIds = sysRolePermissionRepository.findAll().stream()
-                .filter(rp -> activeRoleIds.contains(rp.getRoleId()))
+        List<Long> permissionIds = sysRolePermissionRepository.findByRoleIds(activeRoleIds).stream()
                 .map(SysRolePermission::getPermissionId)
                 .distinct()
                 .collect(Collectors.toList());

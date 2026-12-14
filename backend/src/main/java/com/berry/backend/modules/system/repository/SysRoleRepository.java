@@ -1,12 +1,14 @@
 package com.berry.backend.modules.system.repository;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.berry.backend.modules.system.entity.SysRole;
 import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.mapper.SysRoleMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -47,6 +49,14 @@ public class SysRoleRepository {
 
     public List<SysRole> findAllByIds(List<Long> ids) {
         return mapper.selectBatchIds(ids);
+    }
+
+    public Page<SysRole> findPage(int page, int size) {
+        Page<SysRole> mpPage = new Page<>(page, size);
+        mpPage.setOrders(Collections.singletonList(
+                com.baomidou.mybatisplus.core.metadata.OrderItem.desc("id")
+        ));
+        return mapper.selectPage(mpPage, null);
     }
 
     public List<SysRole> findAll() {

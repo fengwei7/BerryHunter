@@ -24,6 +24,16 @@ public class SysRolePermissionRepository {
         );
     }
 
+    public List<SysRolePermission> findByRoleIds(List<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        return mapper.selectList(
+                Wrappers.<SysRolePermission>lambdaQuery()
+                        .in(SysRolePermission::getRoleId, roleIds)
+        );
+    }
+
     public void deleteByRoleId(Long roleId) {
         mapper.delete(
                 Wrappers.<SysRolePermission>lambdaQuery()
