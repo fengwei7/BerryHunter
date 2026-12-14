@@ -5,8 +5,8 @@
 -- 预留列与 SQLite 版保持一致：visibility / announcement / muted_until / mentioned_user_ids
 -- ============================================================
 
-CREATE DATABASE IF NOT EXISTS fullstack_db DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
-USE fullstack_db;
+CREATE DATABASE IF NOT EXISTS berry DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+USE berry;
 
 -- ----------------------------
 -- 权限
