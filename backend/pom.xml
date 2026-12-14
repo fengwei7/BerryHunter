@@ -31,6 +31,7 @@
         <druid.version>1.2.24</druid.version>
         <hutool.version>5.8.48</hutool.version>
         <fastjson2.version>2.0.65</fastjson2.version>
+        <poi.version>5.2.3</poi.version>
     </properties>
 
     <dependencies>
@@ -160,11 +161,30 @@
             <version>${hutool.version}</version>
         </dependency>
 
+        <!-- Apache POI：Hutool Excel 底层依赖 -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
+        </dependency>
+
         <!-- Fastjson2 -->
         <dependency>
             <groupId>com.alibaba.fastjson2</groupId>
             <artifactId>fastjson2</artifactId>
             <version>${fastjson2.version}</version>
+        </dependency>
+
+        <!-- Actuator -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- AOP -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
         </dependency>
     </dependencies>
 

@@ -26,7 +26,11 @@ public enum CommonErrorCode implements ErrorCode {
     DATA_ALREADY_EXISTS(409, "%s已被占用"),
 
     // ==================== 5xx 服务端错误 ====================
-    INTERNAL_ERROR(500, "服务器内部错误");
+    INTERNAL_ERROR(500, "服务器内部错误"),
+
+    // ----- 导出相关 -----
+    EXPORT_FAILED(500, "数据导出失败"),
+    EXPORT_SOURCE_NOT_FOUND(404, "导出数据源不存在: %s");
 
     private final int code;
     private final String message;
