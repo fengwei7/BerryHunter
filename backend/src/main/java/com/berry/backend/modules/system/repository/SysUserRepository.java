@@ -78,45 +78,47 @@ public class SysUserRepository {
         return mapper.selectPage(mpPage, null);
     }
 
-    // native COUNT 查询故意包含软删除记录：用户名/邮箱/手机号/编码一经占用永不复用
-
     public long countByUsername(String username) {
         return mapper.selectCount(
-                Wrappers.<SysUser>query().eq("username", username)
+                Wrappers.<SysUser>lambdaQuery()
+                        .eq(SysUser::getUsername, username)
         );
     }
 
     public long countByEmail(String email) {
         return mapper.selectCount(
-                Wrappers.<SysUser>query().eq("email", email)
+                Wrappers.<SysUser>lambdaQuery()
+                        .eq(SysUser::getEmail, email)
         );
     }
 
     public long countByPhone(String phone) {
         return mapper.selectCount(
-                Wrappers.<SysUser>query().eq("phone", phone)
+                Wrappers.<SysUser>lambdaQuery()
+                        .eq(SysUser::getPhone, phone)
         );
     }
 
     public long countByCode(String code) {
         return mapper.selectCount(
-                Wrappers.<SysUser>query().eq("code", code)
+                Wrappers.<SysUser>lambdaQuery()
+                        .eq(SysUser::getCode, code)
         );
     }
 
     public long countByEmailAndIdNot(String email, Long id) {
         return mapper.selectCount(
-                Wrappers.<SysUser>query()
-                        .eq("email", email)
-                        .ne("id", id)
+                Wrappers.<SysUser>lambdaQuery()
+                        .eq(SysUser::getEmail, email)
+                        .ne(SysUser::getId, id)
         );
     }
 
     public long countByPhoneAndIdNot(String phone, Long id) {
         return mapper.selectCount(
-                Wrappers.<SysUser>query()
-                        .eq("phone", phone)
-                        .ne("id", id)
+                Wrappers.<SysUser>lambdaQuery()
+                        .eq(SysUser::getPhone, phone)
+                        .ne(SysUser::getId, id)
         );
     }
 

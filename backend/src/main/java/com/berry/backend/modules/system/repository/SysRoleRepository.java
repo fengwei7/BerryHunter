@@ -35,11 +35,10 @@ public class SysRoleRepository {
         );
     }
 
-    /** 含软删记录：编码一经占用永不复用 */
     public long countByCode(String code) {
         return mapper.selectCount(
-                Wrappers.<SysRole>query()
-                        .eq("code", code)
+                Wrappers.<SysRole>lambdaQuery()
+                        .eq(SysRole::getCode, code)
         );
     }
 

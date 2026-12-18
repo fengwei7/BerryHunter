@@ -33,11 +33,10 @@ public class SysPermissionRepository {
         );
     }
 
-    /** 含软删记录：编码一经占用永不复用 */
     public long countByCode(String code) {
         return mapper.selectCount(
-                Wrappers.<SysPermission>query()
-                        .eq("code", code)
+                Wrappers.<SysPermission>lambdaQuery()
+                        .eq(SysPermission::getCode, code)
         );
     }
 
