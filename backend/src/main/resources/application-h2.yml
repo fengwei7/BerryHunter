@@ -12,6 +12,13 @@ spring:
       test-while-idle: true
       validation-query: SELECT 1
 
+      # 数据库连接池的监控页面
+      stat-view-servlet:
+        enabled: true
+        url-pattern: /druid/*
+        login-username: admin
+        login-password: admin
+
 # MyBatis-Plus
 mybatis-plus:
   configuration:

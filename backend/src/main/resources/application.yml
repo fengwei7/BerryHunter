@@ -6,7 +6,7 @@ server:
 # 切换数据库配置：mysql | sqlite
 spring:
   profiles:
-    active: sqlite
+    active: h2
   application:
     name: berry-backend
 # Chat 文件存储使用
