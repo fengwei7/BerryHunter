@@ -34,7 +34,6 @@
         <poi.version>5.2.3</poi.version>
         <mysql.version>8.0.33</mysql.version>
         <sqlite-jdbc.version>3.47.1.0</sqlite-jdbc.version>
-        <h2.version>2.1.210</h2.version>
         <guava.version>33.3.1-jre</guava.version>
         <jacoco.version>0.8.12</jacoco.version>
     </properties>
@@ -125,13 +124,6 @@
             <groupId>org.xerial</groupId>
             <artifactId>sqlite-jdbc</artifactId>
             <version>${sqlite-jdbc.version}</version>
-            <scope>runtime</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <version>${h2.version}</version>
             <scope>runtime</scope>
         </dependency>
 
