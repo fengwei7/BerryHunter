@@ -28,3 +28,4 @@ backend/db/
 
 # 上传文件
 uploads/
+/.openidea/
