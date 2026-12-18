@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: "jdbc:h2:file:/Users/wei/codes/my-codes/berry-fullstack/db/berry;DB_CLOSE_ON_EXIT=FALSE"
+    driver-class-name: org.h2.Driver
+    type: com.zaxxer.hikari.HikariDataSource
+    hikari:
+      maximum-pool-size: 5
+      connection-timeout: 30000
+
+# MyBatis-Plus
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: assign_id
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  mapper-locations: classpath*:/mapper/**/*.xml
