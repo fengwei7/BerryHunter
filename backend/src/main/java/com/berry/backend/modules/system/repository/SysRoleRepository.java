@@ -36,10 +36,7 @@ public class SysRoleRepository {
     }
 
     public long countByCode(String code) {
-        return mapper.selectCount(
-                Wrappers.<SysRole>lambdaQuery()
-                        .eq(SysRole::getCode, code)
-        );
+        return mapper.countByCode(code);
     }
 
     public SysRole findById(Long id) {

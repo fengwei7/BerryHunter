@@ -11,6 +11,7 @@ import com.berry.backend.modules.chat.enums.MemberRole;
 import com.berry.backend.modules.chat.repository.ChatConversationMemberRepository;
 import com.berry.backend.modules.chat.repository.ChatConversationRepository;
 import com.berry.backend.modules.chat.service.impl.ChatMemberServiceImpl;
+import com.berry.backend.modules.chat.websocket.WebSocketSessionManager;
 import com.berry.backend.modules.system.entity.SysUser;
 import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.repository.SysUserRepository;
@@ -46,6 +47,8 @@ class ChatMemberServiceImplTest {
     private ChatMessageService chatMessageService;
     @Mock
     private MessageDispatcher messageDispatcher;
+    @Mock
+    private WebSocketSessionManager webSocketSessionManager;
 
     private ChatMemberServiceImpl service;
 
@@ -58,7 +61,7 @@ class ChatMemberServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new ChatMemberServiceImpl(conversationRepository, memberRepository, sysUserRepository,
-                memberConvert, chatMessageService, messageDispatcher);
+                memberConvert, chatMessageService, messageDispatcher, webSocketSessionManager);
         ChatConversation conv = new ChatConversation();
         conv.setId(CONV);
         conv.setCode(CODE);

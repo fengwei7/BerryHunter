@@ -79,47 +79,27 @@ public class SysUserRepository {
     }
 
     public long countByUsername(String username) {
-        return mapper.selectCount(
-                Wrappers.<SysUser>lambdaQuery()
-                        .eq(SysUser::getUsername, username)
-        );
+        return mapper.countByUsername(username);
     }
 
     public long countByEmail(String email) {
-        return mapper.selectCount(
-                Wrappers.<SysUser>lambdaQuery()
-                        .eq(SysUser::getEmail, email)
-        );
+        return mapper.countByEmail(email);
     }
 
     public long countByPhone(String phone) {
-        return mapper.selectCount(
-                Wrappers.<SysUser>lambdaQuery()
-                        .eq(SysUser::getPhone, phone)
-        );
+        return mapper.countByPhone(phone);
     }
 
     public long countByCode(String code) {
-        return mapper.selectCount(
-                Wrappers.<SysUser>lambdaQuery()
-                        .eq(SysUser::getCode, code)
-        );
+        return mapper.countByCode(code);
     }
 
     public long countByEmailAndIdNot(String email, Long id) {
-        return mapper.selectCount(
-                Wrappers.<SysUser>lambdaQuery()
-                        .eq(SysUser::getEmail, email)
-                        .ne(SysUser::getId, id)
-        );
+        return mapper.countByEmailAndIdNot(email, id);
     }
 
     public long countByPhoneAndIdNot(String phone, Long id) {
-        return mapper.selectCount(
-                Wrappers.<SysUser>lambdaQuery()
-                        .eq(SysUser::getPhone, phone)
-                        .ne(SysUser::getId, id)
-        );
+        return mapper.countByPhoneAndIdNot(phone, id);
     }
 
     public void save(SysUser entity) {

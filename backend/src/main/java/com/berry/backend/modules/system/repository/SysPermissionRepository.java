@@ -34,10 +34,7 @@ public class SysPermissionRepository {
     }
 
     public long countByCode(String code) {
-        return mapper.selectCount(
-                Wrappers.<SysPermission>lambdaQuery()
-                        .eq(SysPermission::getCode, code)
-        );
+        return mapper.countByCode(code);
     }
 
     public SysPermission findById(Long id) {
