@@ -3,7 +3,6 @@ package com.berry.backend.modules.system.service;
 import cn.dev33.satoken.stp.StpUtil;
 import com.berry.backend.common.cache.UserAuthCache;
 import com.berry.backend.common.exception.BusinessException;
-import com.berry.backend.common.util.CodeGenerator;
 import com.berry.backend.common.util.PasswordUtils;
 import com.berry.backend.modules.system.convert.SysUserConvert;
 import com.berry.backend.modules.system.dto.ChangePasswordDTO;
@@ -48,8 +47,6 @@ class SysUserServiceImplTest {
     @Mock
     private SysUserConvert sysUserConvert;
     @Mock
-    private CodeGenerator codeGenerator;
-    @Mock
     private SysUserRoleRepository sysUserRoleRepository;
     @Mock
     private SysRoleRepository sysRoleRepository;
@@ -71,7 +68,7 @@ class SysUserServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new SysUserServiceImpl(sysUserRepository, sysUserConvert, codeGenerator,
+        service = new SysUserServiceImpl(sysUserRepository, sysUserConvert,
                 sysUserRoleRepository, sysRoleRepository, sysRolePermissionRepository,
                 sysPermissionRepository, userAuthCache, eventPublisher);
     }
@@ -116,7 +113,6 @@ class SysUserServiceImplTest {
             return u;
         });
         when(sysUserConvert.toVO(any())).thenReturn(new UserVO());
-        when(codeGenerator.get()).thenReturn(USER_CODE);
         when(sysRoleRepository.findByCode("user")).thenReturn(roleDO(10L, "user"));
 
         service.register(registerDTO());

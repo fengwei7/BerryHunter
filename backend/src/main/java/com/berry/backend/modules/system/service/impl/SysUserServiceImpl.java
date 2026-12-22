@@ -47,7 +47,6 @@ public class SysUserServiceImpl implements SysUserService {
 
     private final SysUserRepository sysUserRepository;
     private final SysUserConvert sysUserConvert;
-    private final CodeGenerator codeGenerator;
     private final SysUserRoleRepository sysUserRoleRepository;
     private final SysRoleRepository sysRoleRepository;
     private final SysRolePermissionRepository sysRolePermissionRepository;
@@ -67,7 +66,7 @@ public class SysUserServiceImpl implements SysUserService {
 
         SysUser userDO = sysUserConvert.toEntity(dto);
         userDO.setPassword(PasswordUtils.encode(dto.getPassword()));
-        userDO.setCode(codeGenerator.get());
+        userDO.setCode(CodeGenerator.get());
         userDO.setStatus(SysStatus.ENABLED);
         userDO.setDeleted(CommonConstants.DELETED_NO);
         sysUserRepository.save(userDO);

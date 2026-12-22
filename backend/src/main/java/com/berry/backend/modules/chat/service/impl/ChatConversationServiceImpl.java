@@ -56,7 +56,6 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     private final ChatMemberService chatMemberService;
     private final ChatMessageService chatMessageService;
     private final MessageDispatcher messageDispatcher;
-    private final CodeGenerator codeGenerator;
     private final TransactionUtils transactionUtils;
 
     @Override
@@ -74,7 +73,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         ChatConversation conv = conversationRepository.findBySingleKey(singleKey);
         if (conv == null) {
             conv = new ChatConversation();
-            conv.setCode(codeGenerator.get());
+            conv.setCode(CodeGenerator.get());
             conv.setType(ConversationType.SINGLE);
             conv.setSingleKey(singleKey);
             conv.setLastSeq(0L);
@@ -104,7 +103,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         }
 
         ChatConversation conv = new ChatConversation();
-        conv.setCode(codeGenerator.get());
+        conv.setCode(CodeGenerator.get());
         conv.setType(ConversationType.GROUP);
         conv.setName(dto.getName().trim());
         conv.setOwnerId(me);
@@ -126,7 +125,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     public ConversationVO createChannel(ChannelCreateDTO dto, Long me) {
         requireEnabledUser(me);
         ChatConversation conv = new ChatConversation();
-        conv.setCode(codeGenerator.get());
+        conv.setCode(CodeGenerator.get());
         conv.setType(ConversationType.CHANNEL);
         conv.setName(dto.getName().trim());
         conv.setDescription(dto.getDescription());

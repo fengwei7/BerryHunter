@@ -58,7 +58,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final SysUserRepository sysUserRepository;
     private final ChatMessageConvert messageConvert;
     private final MessageDispatcher messageDispatcher;
-    private final CodeGenerator codeGenerator;
     private final ObjectMapper objectMapper;
     private final TransactionUtils transactionUtils;
 
@@ -216,7 +215,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                                        MessageContentType contentType, String content) {
         long seq = conversationRepository.nextSeq(conversationId);
         ChatMessage message = new ChatMessage();
-        message.setCode(codeGenerator.get());
+        message.setCode(CodeGenerator.get());
         message.setConversationId(conversationId);
         message.setSeq(seq);
         message.setSenderId(senderId);

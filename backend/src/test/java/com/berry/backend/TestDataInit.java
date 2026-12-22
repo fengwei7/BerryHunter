@@ -40,9 +40,6 @@ class TestDataInit {
     @Autowired
     private SysRoleRepository sysRoleRepository;
 
-    @Autowired
-    private CodeGenerator codeGenerator;
-
     @Test
     void initTestUsers() {
         log.info("Starting test user initialization...");
@@ -70,7 +67,7 @@ class TestDataInit {
         user.setUsername(username);
         user.setNickname(nickname);
         user.setPassword(PasswordUtils.encode(rawPassword));
-        user.setCode(codeGenerator.get());
+        user.setCode(CodeGenerator.get());
         user.setStatus(SysStatus.ENABLED);
         user.setDeleted(0);
         sysUserRepository.save(user);

@@ -45,7 +45,6 @@ public class SysFileServiceImpl implements SysFileService {
     private final SysFileRepository sysFileRepository;
     private final SysUserRepository sysUserRepository;
     private final FileStorage fileStorage;
-    private final CodeGenerator codeGenerator;
 
     @Override
     public FileVO upload(MultipartFile file, Long uploaderId) {
@@ -82,7 +81,7 @@ public class SysFileServiceImpl implements SysFileService {
 
         FileStorage.StoredFile stored = fileStorage.store(bytes, ext, file.getContentType());
         SysFile entity = new SysFile();
-        entity.setCode(codeGenerator.get());
+        entity.setCode(CodeGenerator.get());
         entity.setUploaderId(uploaderId);
         entity.setOriginalName(file.getOriginalFilename());
         entity.setStorageType(stored.getStorageType());
