@@ -1,22 +1,22 @@
 package com.berry.backend.modules.system.repository;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.berry.backend.common.repository.BaseRepository;
 import com.berry.backend.modules.system.entity.SysUserRole;
 import com.berry.backend.modules.system.mapper.SysUserRoleMapper;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
-import java.util.Collections;
 import java.util.List;
 
 /**
  * 用户角色关联仓储
  */
 @Repository
-@RequiredArgsConstructor
-public class SysUserRoleRepository {
+public class SysUserRoleRepository extends BaseRepository<SysUserRoleMapper, SysUserRole> {
 
-    private final SysUserRoleMapper mapper;
+    public SysUserRoleRepository(SysUserRoleMapper mapper) {
+        super(mapper);
+    }
 
     public List<SysUserRole> findByUserId(Long userId) {
         return mapper.selectList(
@@ -28,7 +28,7 @@ public class SysUserRoleRepository {
     /** 批量查用户角色关联（列表页填充 roles 用，避免 N+1） */
     public List<SysUserRole> findByUserIds(List<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) {
-            return Collections.emptyList();
+            return java.util.Collections.emptyList();
         }
         return mapper.selectList(
                 Wrappers.<SysUserRole>lambdaQuery()
@@ -73,21 +73,5 @@ public class SysUserRoleRepository {
                 Wrappers.<SysUserRole>lambdaQuery()
                         .eq(SysUserRole::getRoleId, roleId)
         );
-    }
-
-    public void save(SysUserRole entity) {
-        if (entity.getId() == null) {
-            mapper.insert(entity);
-        } else {
-            mapper.updateById(entity);
-        }
-    }
-
-    public List<SysUserRole> findAll() {
-        return mapper.selectList(null);
-    }
-
-    public void deleteAll() {
-        mapper.delete(null);
     }
 }

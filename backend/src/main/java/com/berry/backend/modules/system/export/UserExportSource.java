@@ -61,7 +61,7 @@ public class UserExportSource implements ExportSource<UserExportSource.UserExpor
 
         // 批量查角色名称
         Set<Long> roleIds = userRoles.stream().map(SysUserRole::getRoleId).collect(Collectors.toSet());
-        List<SysRole> roles = roleIds.isEmpty() ? Collections.emptyList() : roleRepository.findAllByIds(new ArrayList<>(roleIds));
+        List<SysRole> roles = roleIds.isEmpty() ? Collections.emptyList() : roleRepository.findByIds(new ArrayList<>(roleIds));
         Map<Long, String> roleNameMap = roles.stream().collect(Collectors.toMap(SysRole::getId, SysRole::getName, (a, b) -> a));
         Map<Long, List<String>> userRoleNamesMap = userRoles.stream()
                 .collect(Collectors.groupingBy(

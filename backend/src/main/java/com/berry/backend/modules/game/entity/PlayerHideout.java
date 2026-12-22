@@ -1,0 +1,38 @@
+package com.berry.backend.modules.game.entity;
+
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.berry.backend.common.base.BaseEntity;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+/**
+ * 玩家藏身处存档
+ */
+@Data
+@EqualsAndHashCode(callSuper = true)
+@TableName("t_game_hideout")
+public class PlayerHideout extends BaseEntity {
+
+    private static final long serialVersionUID = 1L;
+
+    /** 关联 t_sys_user.id */
+    private Long userId;
+
+    /** 卢布 */
+    private Long rubles;
+
+    /** 藏身处整体等级 */
+    private Integer hideoutLevel;
+
+    /** 各设施等级 JSON，如 {"workbench":2, "stash":3} */
+    private String facilityLevels;
+
+    /** 保险箱尺寸（格子数） */
+    private Integer safeBoxSize;
+
+    /** 仓库物品 JSON */
+    private String stashItems;
+
+    /** 装备预设 JSON */
+    private String loadoutPresets;
+}

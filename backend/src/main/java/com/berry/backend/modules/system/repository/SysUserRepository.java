@@ -1,13 +1,11 @@
 package com.berry.backend.modules.system.repository;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.berry.backend.common.repository.BaseRepository;
 import com.berry.backend.modules.system.entity.SysUser;
 import com.berry.backend.modules.system.mapper.SysUserMapper;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -16,10 +14,11 @@ import java.util.List;
  * 用户聚合根的数据访问层，负责人员领域对象的持久化与查询
  */
 @Repository
-@RequiredArgsConstructor
-public class SysUserRepository {
+public class SysUserRepository extends BaseRepository<SysUserMapper, SysUser> {
 
-    private final SysUserMapper mapper;
+    public SysUserRepository(SysUserMapper mapper) {
+        super(mapper);
+    }
 
     public SysUser findByUsername(String username) {
         return mapper.selectOne(
@@ -28,33 +27,15 @@ public class SysUserRepository {
         );
     }
 
-    public SysUser findByCode(String code) {
-        return mapper.selectOne(
-                Wrappers.<SysUser>lambdaQuery()
-                        .eq(SysUser::getCode, code)
-        );
-    }
-
-    /** 批量按 code 查用户（chat 成员/群解析用） */
+    /** 批量按 code 查用户 */
     public List<SysUser> findByCodes(List<String> codes) {
         if (codes == null || codes.isEmpty()) {
-            return Collections.emptyList();
+            return java.util.Collections.emptyList();
         }
         return mapper.selectList(
                 Wrappers.<SysUser>lambdaQuery()
                         .in(SysUser::getCode, codes)
         );
-    }
-
-    public SysUser findById(Long id) {
-        return mapper.selectById(id);
-    }
-
-    public List<SysUser> findByIds(List<Long> ids) {
-        if (ids == null || ids.isEmpty()) {
-            return Collections.emptyList();
-        }
-        return mapper.selectBatchIds(ids);
     }
 
     public List<SysUser> searchByKeyword(String keyword, Long excludeUserId, int limit) {
@@ -68,14 +49,6 @@ public class SysUserRepository {
                         .orderByAsc(SysUser::getId)
                         .last("LIMIT " + limit)
         );
-    }
-
-    public Page<SysUser> findPage(int page, int size) {
-        Page<SysUser> mpPage = new Page<>(page, size);
-        mpPage.setOrders(Collections.singletonList(
-                com.baomidou.mybatisplus.core.metadata.OrderItem.desc("id")
-        ));
-        return mapper.selectPage(mpPage, null);
     }
 
     public long countByUsername(String username) {
@@ -100,25 +73,5 @@ public class SysUserRepository {
 
     public long countByPhoneAndIdNot(String phone, Long id) {
         return mapper.countByPhoneAndIdNot(phone, id);
-    }
-
-    public void save(SysUser entity) {
-        if (entity.getId() == null) {
-            mapper.insert(entity);
-        } else {
-            mapper.updateById(entity);
-        }
-    }
-
-    public void deleteById(Long id) {
-        mapper.deleteById(id);
-    }
-
-    public void deleteAll() {
-        mapper.delete(null);
-    }
-
-    public List<SysUser> findAll() {
-        return mapper.selectList(null);
     }
 }

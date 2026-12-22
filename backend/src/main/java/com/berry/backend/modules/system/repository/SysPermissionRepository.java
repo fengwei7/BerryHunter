@@ -1,10 +1,10 @@
 package com.berry.backend.modules.system.repository;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.berry.backend.common.repository.BaseRepository;
 import com.berry.backend.modules.system.entity.SysPermission;
 import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.mapper.SysPermissionMapper;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -13,16 +13,10 @@ import java.util.List;
  * 权限仓储
  */
 @Repository
-@RequiredArgsConstructor
-public class SysPermissionRepository {
+public class SysPermissionRepository extends BaseRepository<SysPermissionMapper, SysPermission> {
 
-    private final SysPermissionMapper mapper;
-
-    public SysPermission findByCode(String code) {
-        return mapper.selectOne(
-                Wrappers.<SysPermission>lambdaQuery()
-                        .eq(SysPermission::getCode, code)
-        );
+    public SysPermissionRepository(SysPermissionMapper mapper) {
+        super(mapper);
     }
 
     public List<SysPermission> findByStatusAndDeleted(SysStatus status, Integer deleted) {
@@ -35,33 +29,5 @@ public class SysPermissionRepository {
 
     public long countByCode(String code) {
         return mapper.countByCode(code);
-    }
-
-    public SysPermission findById(Long id) {
-        return mapper.selectById(id);
-    }
-
-    public List<SysPermission> findAllByIds(List<Long> ids) {
-        return mapper.selectBatchIds(ids);
-    }
-
-    public List<SysPermission> findAll() {
-        return mapper.selectList(null);
-    }
-
-    public void save(SysPermission entity) {
-        if (entity.getId() == null) {
-            mapper.insert(entity);
-        } else {
-            mapper.updateById(entity);
-        }
-    }
-
-    public void deleteById(Long id) {
-        mapper.deleteById(id);
-    }
-
-    public void deleteAll() {
-        mapper.delete(null);
     }
 }

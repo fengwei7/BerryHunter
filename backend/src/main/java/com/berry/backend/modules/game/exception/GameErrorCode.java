@@ -1,0 +1,44 @@
+package com.berry.backend.modules.game.exception;
+
+import com.berry.backend.common.exception.ErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 游戏模块错误码枚举
+ */
+@Getter
+@RequiredArgsConstructor
+public enum GameErrorCode implements ErrorCode {
+
+    // 存档相关
+    SAVE_NOT_FOUND(404, "存档不存在"),
+    SAVE_VERSION_CONFLICT(409, "存档版本冲突，请刷新后重试"),
+    SAVE_SYNC_FAILED(500, "存档同步失败"),
+
+    // 战局相关
+    RAID_IN_PROGRESS(409, "已有进行中的战局"),
+    RAID_NOT_FOUND(404, "战局不存在"),
+
+    // 物品/经济相关
+    INSUFFICIENT_FUNDS(400, "资金不足"),
+    INVENTORY_FULL(400, "仓库空间不足"),
+    ITEM_NOT_FOUND(404, "物品不存在"),
+
+    // 商人/任务相关
+    TRADER_NOT_FOUND(404, "商人不存在"),
+    QUEST_NOT_FOUND(404, "任务不存在"),
+    QUEST_PREREQUISITE_NOT_MET(403, "前置任务未完成"),
+    QUEST_ALREADY_COMPLETED(409, "任务已完成"),
+    LOYALTY_LEVEL_TOO_LOW(403, "好感度等级不足"),
+
+    // 配置表相关
+    CONFIG_NOT_FOUND(404, "配置表不存在"),
+
+    // WS 相关
+    WS_NOT_IN_ROOM(400, "未加入房间"),
+    WS_INVALID_INPUT(400, "输入参数非法");
+
+    private final int code;
+    private final String message;
+}

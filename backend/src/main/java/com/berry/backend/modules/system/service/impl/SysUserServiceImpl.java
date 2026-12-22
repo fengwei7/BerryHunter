@@ -271,7 +271,7 @@ public class SysUserServiceImpl implements SysUserService {
         if (roleIds.isEmpty()) {
             return Collections.emptyList();
         }
-        List<SysRole> roles = sysRoleRepository.findAllByIds(roleIds);
+        List<SysRole> roles = sysRoleRepository.findByIds(roleIds);
         return roles.stream()
                 .map(role -> {
                     RoleVO vo = new RoleVO();
@@ -313,7 +313,7 @@ public class SysUserServiceImpl implements SysUserService {
         if (roleIds.isEmpty()) {
             return Collections.emptyList();
         }
-        return sysRoleRepository.findAllByIds(roleIds)
+        return sysRoleRepository.findByIds(roleIds)
                 .stream()
                 .filter(role -> SysStatus.ENABLED == role.getStatus())
                 .map(SysRole::getCode)
@@ -345,7 +345,7 @@ public class SysUserServiceImpl implements SysUserService {
             return Collections.emptyList();
         }
         // 与鉴权链路口径一致：禁用角色的权限不生效
-        List<Long> activeRoleIds = sysRoleRepository.findAllByIds(roleIds)
+        List<Long> activeRoleIds = sysRoleRepository.findByIds(roleIds)
                 .stream()
                 .filter(role -> SysStatus.ENABLED == role.getStatus())
                 .map(SysRole::getId)
@@ -357,7 +357,7 @@ public class SysUserServiceImpl implements SysUserService {
         if (permissionIds.isEmpty()) {
             return Collections.emptyList();
         }
-        return sysPermissionRepository.findAllByIds(permissionIds)
+        return sysPermissionRepository.findByIds(permissionIds)
                 .stream()
                 .filter(permission -> SysStatus.ENABLED == permission.getStatus())
                 .map(SysPermission::getCode)

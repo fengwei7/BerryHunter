@@ -1,9 +1,9 @@
 package com.berry.backend.modules.system.repository;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.berry.backend.common.repository.BaseRepository;
 import com.berry.backend.modules.system.entity.SysRolePermission;
 import com.berry.backend.modules.system.mapper.SysRolePermissionMapper;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -12,10 +12,11 @@ import java.util.List;
  * 角色权限关联仓储
  */
 @Repository
-@RequiredArgsConstructor
-public class SysRolePermissionRepository {
+public class SysRolePermissionRepository extends BaseRepository<SysRolePermissionMapper, SysRolePermission> {
 
-    private final SysRolePermissionMapper mapper;
+    public SysRolePermissionRepository(SysRolePermissionMapper mapper) {
+        super(mapper);
+    }
 
     public List<SysRolePermission> findByRoleId(Long roleId) {
         return mapper.selectList(
@@ -80,21 +81,5 @@ public class SysRolePermissionRepository {
                 Wrappers.<SysRolePermission>lambdaQuery()
                         .eq(SysRolePermission::getPermissionId, permissionId)
         );
-    }
-
-    public void save(SysRolePermission entity) {
-        if (entity.getId() == null) {
-            mapper.insert(entity);
-        } else {
-            mapper.updateById(entity);
-        }
-    }
-
-    public List<SysRolePermission> findAll() {
-        return mapper.selectList(null);
-    }
-
-    public void deleteAll() {
-        mapper.delete(null);
     }
 }

@@ -135,7 +135,7 @@ public class SysRoleServiceImpl implements SysRoleService {
                         Collectors.mapping(SysRolePermission::getPermissionId, Collectors.toList())));
         List<Long> allPermissionIds = permissionIdsByRole.values().stream()
                 .flatMap(List::stream).distinct().collect(Collectors.toList());
-        Map<Long, String> permissionCodeById = sysPermissionRepository.findAllByIds(allPermissionIds).stream()
+        Map<Long, String> permissionCodeById = sysPermissionRepository.findByIds(allPermissionIds).stream()
                 .collect(Collectors.toMap(SysPermission::getId, SysPermission::getCode));
         for (int i = 0; i < list.size(); i++) {
             Long roleId = list.get(i).getId();
@@ -187,7 +187,7 @@ public class SysRoleServiceImpl implements SysRoleService {
             vo.setPermissions(Collections.emptyList());
             return vo;
         }
-        List<String> permissionCodes = sysPermissionRepository.findAllByIds(permissionIds)
+        List<String> permissionCodes = sysPermissionRepository.findByIds(permissionIds)
                 .stream()
                 .map(SysPermission::getCode)
                 .collect(Collectors.toList());

@@ -188,3 +188,140 @@ CREATE TABLE IF NOT EXISTS t_chat_conversation_member (
     version         INTEGER NOT NULL DEFAULT 1,            -- 乐观锁版本号
     CONSTRAINT uk_chat_member_conv_user UNIQUE (conversation_id, user_id)
 );
+
+-- ============================================================
+-- Game 游戏模块
+-- ============================================================
+
+-- ----------------------------
+-- 玩家藏身处存档
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS t_game_hideout (
+    id              INTEGER PRIMARY KEY,
+    user_id         INTEGER NOT NULL UNIQUE,
+    rubles          INTEGER NOT NULL DEFAULT 0,
+    hideout_level   INTEGER NOT NULL DEFAULT 1,
+    facility_levels TEXT,
+    safe_box_size   INTEGER NOT NULL DEFAULT 1,
+    stash_items     TEXT,
+    loadout_presets TEXT,
+    create_by       TEXT,
+    create_time     TEXT,
+    update_by       TEXT,
+    update_time     TEXT,
+    deleted         INTEGER NOT NULL DEFAULT 0,
+    version         INTEGER NOT NULL DEFAULT 1,
+    CONSTRAINT uk_game_hideout_user UNIQUE (user_id)
+);
+
+-- ----------------------------
+-- 角色属性与技能
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS t_game_character (
+    id               INTEGER PRIMARY KEY,
+    user_id          INTEGER NOT NULL UNIQUE,
+    health_max       INTEGER NOT NULL DEFAULT 100,
+    stamina_max      INTEGER NOT NULL DEFAULT 100,
+    carry_weight_max INTEGER NOT NULL DEFAULT 30,
+    skills           TEXT,
+    stats            TEXT,
+    create_by        TEXT,
+    create_time      TEXT,
+    update_by        TEXT,
+    update_time      TEXT,
+    deleted          INTEGER NOT NULL DEFAULT 0,
+    version          INTEGER NOT NULL DEFAULT 1,
+    CONSTRAINT uk_game_character_user UNIQUE (user_id)
+);
+
+-- ----------------------------
+-- 战局日志
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS t_game_raid_log (
+    id               INTEGER PRIMARY KEY,
+    user_id          INTEGER NOT NULL,
+    raid_id          TEXT NOT NULL UNIQUE,
+    map_id           TEXT,
+    map_seed         TEXT,
+    duration_seconds INTEGER,
+    status           INTEGER,
+    loot_value       INTEGER,
+    kills_ai         INTEGER NOT NULL DEFAULT 0,
+    kills_player     INTEGER NOT NULL DEFAULT 0,
+    loot_items       TEXT,
+    lost_items       TEXT,
+    exp_gained       TEXT,
+    create_time      TEXT,
+    CONSTRAINT uk_game_raid_log_raid UNIQUE (raid_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_game_raid_log_user ON t_game_raid_log (user_id);
+
+-- ----------------------------
+-- 商人商品（每日刷新）
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS t_game_trader_goods (
+    id                   INTEGER PRIMARY KEY,
+    trader_id            TEXT NOT NULL,
+    item_id              TEXT NOT NULL,
+    price                INTEGER NOT NULL,
+    currency             TEXT NOT NULL DEFAULT 'rubles',
+    stock                INTEGER NOT NULL DEFAULT -1,
+    loyalty_level        INTEGER NOT NULL DEFAULT 1,
+    barter_requirements  TEXT,
+    reset_time           TEXT,
+    create_time          TEXT,
+    update_time          TEXT
+);
+
+-- ----------------------------
+-- 商人任务定义
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS t_game_trader_quest (
+    id                   INTEGER PRIMARY KEY,
+    trader_id            TEXT NOT NULL,
+    code                 TEXT NOT NULL UNIQUE,
+    title                TEXT NOT NULL,
+    description          TEXT,
+    objectives           TEXT,
+    rewards              TEXT,
+    loyalty_level        INTEGER NOT NULL DEFAULT 1,
+    prerequisite_quest_id INTEGER,
+    sort_order           INTEGER NOT NULL DEFAULT 0,
+    create_by            TEXT,
+    create_time          TEXT,
+    update_by            TEXT,
+    update_time          TEXT,
+    deleted              INTEGER NOT NULL DEFAULT 0,
+    version              INTEGER NOT NULL DEFAULT 1,
+    CONSTRAINT uk_game_trader_quest_code UNIQUE (code)
+);
+
+-- ----------------------------
+-- 玩家任务进度
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS t_game_player_quest (
+    id                   INTEGER PRIMARY KEY,
+    user_id              INTEGER NOT NULL,
+    quest_id             INTEGER NOT NULL,
+    status               INTEGER NOT NULL DEFAULT 0,
+    objectives_progress  TEXT,
+    complete_time        TEXT,
+    create_time          TEXT,
+    update_time          TEXT,
+    CONSTRAINT uk_game_player_quest_user_quest UNIQUE (user_id, quest_id)
+);
+
+-- ----------------------------
+-- 配置表版本（热更新用）
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS t_game_config_version (
+    id            INTEGER PRIMARY KEY,
+    config_name   TEXT NOT NULL UNIQUE,
+    version       TEXT NOT NULL,
+    content_hash  TEXT,
+    content       TEXT,
+    create_time   TEXT,
+    update_time   TEXT,
+    CONSTRAINT uk_game_config_name UNIQUE (config_name)
+);

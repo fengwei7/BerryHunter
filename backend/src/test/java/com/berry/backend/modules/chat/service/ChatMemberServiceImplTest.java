@@ -1,6 +1,7 @@
 package com.berry.backend.modules.chat.service;
 
 import com.berry.backend.common.exception.BusinessException;
+import com.berry.backend.common.infra.ws.WebSocketSessionManager;
 import com.berry.backend.modules.chat.convert.ChatMemberConvert;
 import com.berry.backend.modules.chat.dispatch.MessageDispatcher;
 import com.berry.backend.modules.chat.dto.AdminGrantDTO;
@@ -11,7 +12,6 @@ import com.berry.backend.modules.chat.enums.MemberRole;
 import com.berry.backend.modules.chat.repository.ChatConversationMemberRepository;
 import com.berry.backend.modules.chat.repository.ChatConversationRepository;
 import com.berry.backend.modules.chat.service.impl.ChatMemberServiceImpl;
-import com.berry.backend.modules.chat.websocket.WebSocketSessionManager;
 import com.berry.backend.modules.system.entity.SysUser;
 import com.berry.backend.modules.system.enums.SysStatus;
 import com.berry.backend.modules.system.repository.SysUserRepository;

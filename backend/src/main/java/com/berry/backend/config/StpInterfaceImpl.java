@@ -52,7 +52,7 @@ public class StpInterfaceImpl implements StpInterface {
         }
 
         // 禁用的角色不参与鉴权，其权限也不生效
-        List<Long> activeRoleIds = sysRoleRepository.findAllByIds(roleIds)
+        List<Long> activeRoleIds = sysRoleRepository.findByIds(roleIds)
                 .stream()
                 .filter(r -> SysStatus.ENABLED == r.getStatus())
                 .map(SysRole::getId)
@@ -70,7 +70,7 @@ public class StpInterfaceImpl implements StpInterface {
         }
 
         // 禁用的权限不参与鉴权
-        List<String> permissionCodes = sysPermissionRepository.findAllByIds(permissionIds)
+        List<String> permissionCodes = sysPermissionRepository.findByIds(permissionIds)
                 .stream()
                 .filter(p -> SysStatus.ENABLED == p.getStatus())
                 .map(SysPermission::getCode)
@@ -102,7 +102,7 @@ public class StpInterfaceImpl implements StpInterface {
         }
 
         // 禁用的角色不参与鉴权，其权限也不生效
-        List<SysRole> activeRoles = sysRoleRepository.findAllByIds(roleIds)
+        List<SysRole> activeRoles = sysRoleRepository.findByIds(roleIds)
                 .stream()
                 .filter(r -> SysStatus.ENABLED == r.getStatus())
                 .collect(Collectors.toList());
