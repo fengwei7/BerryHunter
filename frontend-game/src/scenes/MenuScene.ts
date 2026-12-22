@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import {GameManager, SceneKey} from '../core/GameManager';
-import {NetworkManager} from '../core/NetworkManager';
+import {AuthAPI} from '../api/auth.api';
+import {authStore} from '../stores/auth.store';
 import {SaveManager} from '../core/SaveManager';
 import {AudioManager} from '../core/AudioManager';
 
@@ -9,7 +10,7 @@ import {AudioManager} from '../core/AudioManager';
  *
  * 职责：
  * 1. 显示游戏标题、版本号
- * 2. 登录/注册（接入后端 JWT）
+ * 2. 登录/注册（接入后端 Sa-Token）
  * 3. 设置入口（键位、画质、音量）
  * 4. 登录成功后拉取存档并进入藏身处
  */
@@ -79,17 +80,18 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private async handleLogin(): Promise<void> {
-    // MVP 阶段：简化登录，直接调用后端测试接口
-    // TODO: 后续替换为真实的登录表单
     try {
-      const network = NetworkManager.getInstance();
-      const res = await network.post<{ accessToken: string; refreshToken: string }>('/api/auth/login', {
-        username: 'test',
-        password: 'test',
+      const token = await AuthAPI.login({
+        username: 'admin',
+        password: 'admin123',
       });
 
-      localStorage.setItem('access_token', res.accessToken);
-      localStorage.setItem('refresh_token', res.refreshToken);
+      // 先写入 token，后续请求才能携带
+      localStorage.setItem('access_token', token);
+
+      // 获取用户信息
+      const userInfo = await AuthAPI.info();
+      authStore.getState().login(token, userInfo);
 
       // 拉取存档
       await SaveManager.loadSave();
@@ -103,13 +105,11 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private async handleGuestLogin(): Promise<void> {
-    // 游客模式：使用测试账号直接登录（MVP 调试用途）
     console.log('[MenuScene] Guest mode login');
     await this.handleLogin();
   }
 
   private openSettings(): void {
-    // TODO: 打开设置面板
     console.log('[MenuScene] Open settings');
   }
 

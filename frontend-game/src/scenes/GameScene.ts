@@ -151,9 +151,6 @@ export class GameScene extends Phaser.Scene {
 
     const input = InputManager;
 
-    // 更新 InputManager 的 justPressed/justReleased
-    input.update();
-
     // 蹲伏
     this.isCrouch = input.isDown(InputAction.CROUCH);
 
@@ -202,6 +199,9 @@ export class GameScene extends Phaser.Scene {
       }
       return false;
     });
+
+    // 帧结束：清空 justPressed/justReleased（必须在所有 isPressed 查询之后）
+    input.update();
   }
 
   private fireBullet(): void {

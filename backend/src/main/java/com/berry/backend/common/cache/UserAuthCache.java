@@ -2,7 +2,6 @@ package com.berry.backend.common.cache;
 
 import org.springframework.stereotype.Component;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,16 +22,22 @@ public class UserAuthCache {
         roleCache.put(userId, roleCodes);
     }
 
+    /**
+     * @return 缓存命中返回列表（可能为空），未命中返回 null
+     */
     public List<String> getRoles(Long userId) {
-        return roleCache.getOrDefault(userId, Collections.emptyList());
+        return roleCache.get(userId);
     }
 
     public void putPermissions(Long userId, List<String> permissionCodes) {
         permissionCache.put(userId, permissionCodes);
     }
 
+    /**
+     * @return 缓存命中返回列表（可能为空），未命中返回 null
+     */
     public List<String> getPermissions(Long userId) {
-        return permissionCache.getOrDefault(userId, Collections.emptyList());
+        return permissionCache.get(userId);
     }
 
     public void evict(Long userId) {

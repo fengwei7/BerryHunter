@@ -1,4 +1,4 @@
-import {create} from 'zustand';
+import {createStore} from 'zustand/vanilla';
 import type {GridItem, LoadoutPreset} from '../data/types/save.types';
 import {SaveManager} from '../core/SaveManager';
 
@@ -22,7 +22,7 @@ interface HideoutState {
   initFromSave: (save: { stash: GridItem[]; rubles: number; hideoutLevel: number; facilityLevels: Record<string, number>; safeBoxSize: number; loadoutPresets: LoadoutPreset[] }) => void;
 }
 
-export const useHideoutStore = create<HideoutState>((set, get) => ({
+export const hideoutStore = createStore<HideoutState>((set, get) => ({
   stash: [],
   rubles: 0,
   hideoutLevel: 1,

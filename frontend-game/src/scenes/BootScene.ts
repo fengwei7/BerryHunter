@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import {GameManager, SceneKey} from '../core/GameManager';
 import {AssetManager} from '../core/AssetManager';
+import {AuthAPI} from '../api/auth.api';
+import {authStore} from '../stores/auth.store';
 import {SaveManager} from '../core/SaveManager';
 import {getVersionString} from '../config/version';
 
@@ -13,7 +15,7 @@ import {getVersionString} from '../config/version';
  * 3. 加载配置表
  * 4. 验证登录态（检查 token 有效性）
  * 5. 拉取存档（已登录）或跳转登录
- * 6. 完成后进入 PreloadScene
+ * 6. 完成后进入对应场景
  */
 
 export class BootScene extends Phaser.Scene {
@@ -24,7 +26,6 @@ export class BootScene extends Phaser.Scene {
   async create(): Promise<void> {
     console.log(`[BootScene] Berry Hunt ${getVersionString()} starting...`);
 
-    // 显示启动文字
     const { width, height } = this.scale;
     this.add.text(width / 2, height / 2 - 50, 'BERRY HUNT', {
       fontSize: '48px',
@@ -59,18 +60,19 @@ export class BootScene extends Phaser.Scene {
 
       if (token) {
         try {
-          // 尝试用当前 token 拉取存档，验证有效性
-          await SaveManager.loadSave();
+          const userInfo = await AuthAPI.info();
+          authStore.getState().login(token, userInfo);
           isLoggedIn = true;
         } catch {
-          // token 无效，清理本地存储
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('refresh_token');
+          // token 无效，NetworkManager 已自动清理本地 token
+          console.warn('[BootScene] Token invalid, redirect to login');
         }
       }
 
-      // 4. 进入对应场景
+      // 4. 拉取存档并进入对应场景
       if (isLoggedIn) {
+        statusText.setText('Loading save data...');
+        await SaveManager.loadSave();
         statusText.setText('Entering hideout...');
         GameManager.getInstance().switchScene(SceneKey.HIDEOUT);
       } else {

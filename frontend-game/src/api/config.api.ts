@@ -1,17 +1,15 @@
 import {NetworkManager} from '../core/NetworkManager';
 
 export interface ConfigVersionResponse {
-  version: string;
-  tables: string[];
+  [tableName: string]: string;
 }
 
 const network = NetworkManager.getInstance();
 
 export const ConfigAPI = {
-  getVersion: () => network.get<ConfigVersionResponse>('/api/config/version'),
+  /** 获取所有配置表版本号 */
+  getVersion: () => network.get<ConfigVersionResponse>('/api/game/config/version'),
 
-  getTables: () => network.get<Record<string, unknown>>('/api/config/tables'),
-
-  getGameVersion: (params: { platform: string; currentVersion: string; channel: string }) =>
-    network.get('/api/game/version', params),
+  /** 获取单张配置表 */
+  getByName: (name: string) => network.get<unknown>(`/api/game/config/${name}`),
 };

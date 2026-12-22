@@ -34,7 +34,7 @@ public class AuthController {
         return Result.success(sysUserService.register(dto));
     }
 
-    @Debounce
+    @Debounce(intervalSeconds = 1)
     @PostMapping("/login")
     @RateLimit(key = "ip", maxRequests = 5, windowSeconds = 300, message = "登录尝试过于频繁，请稍后再试")
     public Result<String> login(@Valid @RequestBody LoginDTO dto) {

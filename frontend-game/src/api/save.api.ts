@@ -1,8 +1,12 @@
 import {NetworkManager} from '../core/NetworkManager';
-import type {HideoutChanges, HideoutData, RaidResult} from '../data/types/save.types';
+import type {HideoutData, RaidResult} from '../data/types/save.types';
+
+export interface SyncPayload {
+  changes: string; // JSON string
+  baseVersion: number;
+}
 
 export interface SyncResponse {
-  success: boolean;
   version: number;
   data: HideoutData;
 }
@@ -10,11 +14,14 @@ export interface SyncResponse {
 const network = NetworkManager.getInstance();
 
 export const SaveAPI = {
-  load: () => network.get<HideoutData>('/api/save/load'),
+  /** 拉取完整存档 */
+  load: () => network.get<HideoutData>('/api/game/save/load'),
 
-  sync: (changes: HideoutChanges & { baseVersion: number }) =>
-    network.post<SyncResponse>('/api/save/sync', changes),
+  /** 增量同步藏身处（乐观锁） */
+  sync: (payload: SyncPayload) =>
+    network.post<HideoutData>('/api/game/save/sync', payload),
 
+  /** 上传战局结算 */
   submitRaidResult: (result: RaidResult) =>
-    network.post<HideoutData>('/api/save/raidResult', result),
+    network.post<HideoutData>('/api/game/save/raidResult', result),
 };

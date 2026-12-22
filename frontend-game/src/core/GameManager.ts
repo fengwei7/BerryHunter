@@ -92,7 +92,12 @@ export class GameManager {
     }
 
     this.currentSceneKey = key;
-    this.game.scene.start(key, data as object | undefined);
+    // 在当前活跃 scene 上调用 start() 才能正确关闭旧场景；game.scene.start() 不会自动关闭
+    if (currentScene) {
+      currentScene.scene.start(key, data as object | undefined);
+    } else {
+      this.game.scene.start(key, data as object | undefined);
+    }
     EventBus.emit(GameEvent.SCENE_CHANGE, { from: currentScene?.scene.key, to: key, data });
   }
 

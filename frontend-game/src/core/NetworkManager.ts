@@ -4,8 +4,8 @@ import axios, {AxiosError, AxiosInstance, AxiosRequestConfig} from 'axios';
  * 网络抽象层（全局单例）
  *
  * 职责：
- * 1. 封装所有 HTTP 请求（自动附加 JWT、错误码处理、重试）
- * 2. 预留 WebSocket 接口（MVP 阶段内部 mock，联机阶段直接连接）
+ * 1. 封装所有 HTTP 请求（自动附加 Sa-Token、Result.data 提取、统一错误处理）
+ * 2. 预留 WebSocket 接口（联机阶段启用）
  * 3. 提供网络状态监控
  *
  * 业务代码禁止直接调用 axios，全部通过此管理器。
@@ -43,66 +43,58 @@ export class NetworkManager {
   // ========== HTTP 拦截器 ==========
 
   private setupInterceptors(): void {
-    // 请求拦截器：附加 JWT
+    // 请求拦截器：附加 Sa-Token
     this.http.interceptors.request.use(
       (config) => {
         const token = localStorage.getItem('access_token');
         if (token) {
-          config.headers.Authorization = `Bearer ${token}`;
+          config.headers.Token = token;
         }
         return config;
       },
       (error) => Promise.reject(error)
     );
 
-    // 响应拦截器：统一错误处理
+    // 响应拦截器：提取 Result.data + 统一错误处理
     this.http.interceptors.response.use(
       (response) => {
         this._isOnline = true;
-        // 计算延迟（仅参考）
         const start = (response.config as any).__startTime || 0;
         if (start) {
           this._latency = Date.now() - start;
         }
+
+        const body = response.data;
+        // 后端 Result<T> 包装：提取 data 字段
+        if (body && typeof body === 'object' && 'code' in body) {
+          if (body.code === 200) {
+            response.data = body.data;
+            return response;
+          }
+          // 业务错误（HTTP 200 但 code != 200）
+          const err = new Error(body.message || 'Request failed') as any;
+          err.code = body.code;
+          err.response = { data: body };
+          return Promise.reject(err);
+        }
+
         return response;
       },
-      async (error: AxiosError) => {
+      (error: AxiosError) => {
         if (!error.response) {
           this._isOnline = false;
           console.warn('[NetworkManager] Network error, offline mode');
         }
 
-        // 401 自动刷新 token
+        // 401：token 无效或过期，清理本地状态
         if (error.response?.status === 401) {
-          const refreshed = await this.refreshToken();
-          if (refreshed && error.config) {
-            return this.http.request(error.config);
-          }
+          localStorage.removeItem('access_token');
+          console.warn('[NetworkManager] Token invalid, cleared');
         }
 
         return Promise.reject(error);
       }
     );
-  }
-
-  private async refreshToken(): Promise<boolean> {
-    try {
-      const refreshToken = localStorage.getItem('refresh_token');
-      if (!refreshToken) return false;
-
-      const res = await axios.post(`${API_BASE_URL}/api/auth/refresh`, {
-        refreshToken,
-      });
-
-      if (res.data?.data?.accessToken) {
-        localStorage.setItem('access_token', res.data.data.accessToken);
-        localStorage.setItem('refresh_token', res.data.data.refreshToken);
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
-    }
   }
 
   // ========== HTTP 公共方法 ==========
@@ -132,20 +124,11 @@ export class NetworkManager {
   // ========== WebSocket 预留接口 ==========
 
   wsConnect(url: string): void {
-    // MVP 阶段：仅打印日志，不建立真实连接
     console.warn(`[NetworkManager] WS connect reserved: ${url}`);
-    // TODO: 联机阶段启用
-    // this.ws = new WebSocket(url);
-    // this.ws.onmessage = (e) => this.handleWsMessage(e);
   }
 
   wsSend(event: string, data: unknown): void {
-    // MVP 阶段：仅打印日志
     console.warn(`[NetworkManager] WS send reserved: ${event}`, data);
-    // TODO: 联机阶段启用
-    // if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-    //   this.ws.send(JSON.stringify({ event, data }));
-    // }
   }
 
   wsOn(event: string, callback: (data: unknown) => void): void {
@@ -166,18 +149,6 @@ export class NetworkManager {
     if (this.ws) {
       this.ws.close();
       this.ws = null;
-    }
-  }
-
-  private handleWsMessage(event: MessageEvent): void {
-    try {
-      const msg = JSON.parse(event.data);
-      const callbacks = this.wsListeners.get(msg.event);
-      if (callbacks) {
-        callbacks.forEach((cb) => cb(msg.data));
-      }
-    } catch (e) {
-      console.error('[NetworkManager] WS message parse error', e);
     }
   }
 

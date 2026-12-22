@@ -1,16 +1,24 @@
 /**
  * 存档类型定义
+ *
+ * 后端 HideoutVO 返回 JSON 字符串字段（stashItems / facilityLevels / loadoutPresets / skills / stats），
+ * SaveManager 负责 parse 后存入前端状态。
  */
 
 export interface HideoutData {
+  userCode: string;
   version: number;
-  stash: GridItem[];
   rubles: number;
   hideoutLevel: number;
   facilityLevels: Record<string, number>;
   safeBoxSize: number;
-  skills: Record<string, number>;
+  stash: GridItem[];
   loadoutPresets: LoadoutPreset[];
+  healthMax: number;
+  staminaMax: number;
+  carryWeightMax: number;
+  skills: PlayerSkills;
+  stats: PlayerStats;
 }
 
 export interface GridItem {

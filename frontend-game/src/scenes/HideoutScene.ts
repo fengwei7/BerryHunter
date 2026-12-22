@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import {GameManager, SceneKey} from '../core/GameManager';
 import {AudioManager} from '../core/AudioManager';
 import {SaveManager} from '../core/SaveManager';
+import {hideoutStore} from '../stores/hideout.store';
+import {playerStore} from '../stores/player.store';
 
 /**
  * HideoutScene — 藏身处场景
@@ -9,7 +11,7 @@ import {SaveManager} from '../core/SaveManager';
  * 职责：
  * 1. 渲染藏身处背景（像素风侧视房间）
  * 2. 提供设施入口：仓库、装备台、工作台、商人
- * 3. 显示玩家货币、保险箱状态
+ * 3. 显示玩家货币、保险箱状态、角色属性
  * 4. 提供"出发"按钮进入地图选择/出征
  *
  * MVP 阶段：简化 UI，用文字按钮表示各设施。
@@ -18,6 +20,8 @@ import {SaveManager} from '../core/SaveManager';
 export class HideoutScene extends Phaser.Scene {
   private rublesText!: Phaser.GameObjects.Text;
   private stashCountText!: Phaser.GameObjects.Text;
+  private healthText!: Phaser.GameObjects.Text;
+  private staminaText!: Phaser.GameObjects.Text;
 
   constructor() {
     super({ key: SceneKey.HIDEOUT });
@@ -26,6 +30,12 @@ export class HideoutScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
     const saveData = SaveManager.getSaveData();
+
+    // 同步到 Store（供各面板使用）
+    if (saveData) {
+      hideoutStore.getState().initFromSave(saveData);
+      playerStore.getState().initFromSave(saveData);
+    }
 
     // 背景
     this.cameras.main.setBackgroundColor('#1a1a1a');
@@ -52,6 +62,19 @@ export class HideoutScene extends Phaser.Scene {
       fontFamily: 'monospace',
       color: '#888888',
     });
+
+    // 角色属性（右上角）
+    this.healthText = this.add.text(width - 30, 30, `HP ${saveData?.healthMax ?? 100}`, {
+      fontSize: '14px',
+      fontFamily: 'monospace',
+      color: '#d94a4a',
+    }).setOrigin(1, 0);
+
+    this.staminaText = this.add.text(width - 30, 55, `STA ${saveData?.staminaMax ?? 100}`, {
+      fontSize: '14px',
+      fontFamily: 'monospace',
+      color: '#4a90d9',
+    }).setOrigin(1, 0);
 
     // 设施按钮
     const startY = height / 3;
@@ -128,27 +151,22 @@ export class HideoutScene extends Phaser.Scene {
 
   private openStash(): void {
     console.log('[HideoutScene] Open stash');
-    // TODO: 打开仓库面板
   }
 
   private openLoadout(): void {
     console.log('[HideoutScene] Open loadout');
-    // TODO: 打开装备台面板
   }
 
   private openWorkbench(): void {
     console.log('[HideoutScene] Open workbench');
-    // TODO: 打开工作台面板
   }
 
   private openTrader(): void {
     console.log('[HideoutScene] Open trader');
-    // TODO: 打开商人面板
   }
 
   private openDeploy(): void {
     console.log('[HideoutScene] Open deploy');
-    // MVP 阶段：直接进入 GameScene（固定地图）
     GameManager.getInstance().switchScene(SceneKey.GAME, {
       mapId: 'test_factory',
       mapSeed: 'mvp_test',
@@ -156,11 +174,7 @@ export class HideoutScene extends Phaser.Scene {
     });
   }
 
-  /**
-   * Scene 离开时的清理
-   */
   async onLeave(): Promise<void> {
-    // 强制同步存档
     await SaveManager.forceSync();
   }
 }

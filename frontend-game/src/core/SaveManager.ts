@@ -1,6 +1,7 @@
-import {NetworkManager} from './NetworkManager';
+import {SaveAPI} from '../api/save.api';
 import {EventBus} from './EventBus';
 import {TIME} from '../config/constants';
+import type {HideoutChanges, HideoutData, PlayerSkills, PlayerStats, RaidResult} from '../data/types/save.types';
 
 /**
  * 存档管理器（全局单例）
@@ -9,55 +10,11 @@ import {TIME} from '../config/constants';
  * 1. 启动时从服务端拉取完整存档
  * 2. 藏身处操作防抖同步（3秒无操作后上传）
  * 3. 战局结束后原子上传结算数据
- * 4. 本地 IndexedDB 仅作缓存，不做权威存储
+ * 4. 本地 localStorage 仅作缓存，不做权威存储
  * 5. 乐观锁冲突检测与解决
  *
  * 存档策略：全服务端权威，前端本地缓存只读/临时写入。
  */
-
-export interface HideoutData {
-  version: number;
-  stash: GridItem[];
-  rubles: number;
-  hideoutLevel: number;
-  facilityLevels: Record<string, number>;
-  safeBoxSize: number;
-  skills: Record<string, number>;
-  loadoutPresets: LoadoutPreset[];
-}
-
-export interface GridItem {
-  id: string;
-  itemId: string;
-  x: number;
-  y: number;
-  rotation: number;
-}
-
-export interface LoadoutPreset {
-  id: string;
-  name: string;
-  items: GridItem[];
-}
-
-export interface RaidResult {
-  raidId: string;
-  mapId: string;
-  mapSeed: string;
-  status: 'extracted' | 'died' | 'missing';
-  duration: number;
-  lootItems: GridItem[];
-  lostItems: GridItem[];
-  killsAi: number;
-  expGained: Record<string, number>;
-}
-
-export interface HideoutChanges {
-  stash?: GridItem[];
-  rubles?: number;
-  hideoutLevel?: number;
-  facilityLevels?: Record<string, number>;
-}
 
 class SaveManagerClass {
   private static instance: SaveManagerClass;
@@ -81,9 +38,9 @@ class SaveManagerClass {
    * 启动时拉取完整存档
    */
   async loadSave(): Promise<HideoutData> {
-    const network = NetworkManager.getInstance();
     try {
-      const data = await network.get<HideoutData>('/api/save/load');
+      const raw = await SaveAPI.load();
+      const data = this.parseHideoutVO(raw);
       this.saveData = data;
       await this.cacheSave(data);
       EventBus.emit('save_loaded', data);
@@ -105,10 +62,8 @@ class SaveManagerClass {
    * 触发防抖同步（藏身处操作调用）
    */
   debounceSync(changes: HideoutChanges): void {
-    // 合并变更
     this.pendingChanges = { ...this.pendingChanges, ...changes };
 
-    // 重置定时器
     if (this.syncTimer) {
       clearTimeout(this.syncTimer);
     }
@@ -138,28 +93,24 @@ class SaveManagerClass {
     const changes = { ...this.pendingChanges };
     this.pendingChanges = {};
 
-    const network = NetworkManager.getInstance();
     try {
-      const result = await network.post<{
-        success: boolean;
-        version: number;
-        data: HideoutData;
-      }>('/api/save/sync', {
-        changes,
+      const raw = await SaveAPI.sync({
+        changes: JSON.stringify(changes),
         baseVersion: this.saveData?.version || 0,
       });
 
-      if (result.success) {
-        this.saveData = result.data;
-        await this.cacheSave(result.data);
-        EventBus.emit('save_synced', result.data);
-      }
+      const data = this.parseHideoutVO(raw);
+      this.saveData = data;
+      await this.cacheSave(data);
+      EventBus.emit('save_synced', data);
     } catch (error: any) {
-      // 版本冲突处理
-      if (error.response?.data?.code === 'VERSION_CONFLICT') {
+      // 版本冲突处理（后端返回 409）
+      if (error.code === 409 || error.response?.status === 409) {
         console.warn('[SaveManager] Version conflict detected, resolving...');
-        const serverData = error.response.data.data;
-        this.resolveConflict(serverData);
+        const serverData = error.response?.data?.data;
+        if (serverData) {
+          this.resolveConflict(this.parseHideoutVO(serverData));
+        }
       } else {
         console.error('[SaveManager] Sync failed, retry later', error);
         // 重新放入 pending
@@ -176,8 +127,8 @@ class SaveManagerClass {
    * 上传战局结算（原子操作）
    */
   async syncRaidResult(result: RaidResult): Promise<HideoutData> {
-    const network = NetworkManager.getInstance();
-    const data = await network.post<HideoutData>('/api/save/raidResult', result);
+    const raw = await SaveAPI.submitRaidResult(result);
+    const data = this.parseHideoutVO(raw);
     this.saveData = data;
     await this.cacheSave(data);
     EventBus.emit('raid_result_synced', data);
@@ -187,19 +138,64 @@ class SaveManagerClass {
   // ========== 冲突解决 ==========
 
   private resolveConflict(serverData: HideoutData): void {
-    // 策略：服务端优先，本地变更丢弃
     this.saveData = serverData;
-    this.pendingChanges = {}; // 清空本地 pending
+    this.pendingChanges = {};
     this.cacheSave(serverData);
     EventBus.emit('save_conflict_resolved', serverData);
     console.log('[SaveManager] Conflict resolved: server data applied');
   }
 
-  // ========== 本地缓存（IndexedDB） ==========
+  // ========== 数据转换（后端 HideoutVO → 前端 HideoutData） ==========
+
+  private parseHideoutVO(raw: any): HideoutData {
+    const safeParse = <T>(json: string | null | undefined, fallback: T): T => {
+      if (!json || json === 'null') return fallback;
+      try {
+        return JSON.parse(json) as T;
+      } catch {
+        return fallback;
+      }
+    };
+
+    const defaultSkills: PlayerSkills = {
+      endurance: 0,
+      strength: 0,
+      assaultRifle: 0,
+      sniper: 0,
+      pistol: 0,
+      scavenging: 0,
+      medical: 0,
+    };
+
+    const defaultStats: PlayerStats = {
+      totalRaids: 0,
+      successfulExtracts: 0,
+      deaths: 0,
+      totalKillsAi: 0,
+      totalKillsPlayer: 0,
+      totalLootValue: 0,
+    };
+
+    return {
+      userCode: raw.userCode || '',
+      version: raw.version || 0,
+      rubles: Number(raw.rubles) || 0,
+      hideoutLevel: raw.hideoutLevel || 1,
+      facilityLevels: safeParse(raw.facilityLevels, {}),
+      safeBoxSize: raw.safeBoxSize || 1,
+      stash: safeParse(raw.stashItems, []),
+      loadoutPresets: safeParse(raw.loadoutPresets, []),
+      healthMax: raw.healthMax || 100,
+      staminaMax: raw.staminaMax || 100,
+      carryWeightMax: raw.carryWeightMax || 30,
+      skills: safeParse(raw.skills, defaultSkills),
+      stats: safeParse(raw.stats, defaultStats),
+    };
+  }
+
+  // ========== 本地缓存（localStorage） ==========
 
   private async cacheSave(data: HideoutData): Promise<void> {
-    // MVP 阶段：使用 localStorage 简化实现
-    // TODO: 后续替换为 IndexedDB（idb 库）
     try {
       localStorage.setItem('bh_save_cache', JSON.stringify(data));
     } catch (e) {
@@ -218,7 +214,7 @@ class SaveManagerClass {
     }
   }
 
-  // ==========  getter ==========
+  // ========== getter ==========
 
   getSaveData(): HideoutData | null {
     return this.saveData;

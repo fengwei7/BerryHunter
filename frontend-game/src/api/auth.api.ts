@@ -5,28 +5,31 @@ export interface LoginRequest {
   password: string;
 }
 
-export interface LoginResponse {
-  accessToken: string;
-  refreshToken: string;
-  userId: string;
+export interface UserInfo {
+  code: string;
   username: string;
-}
-
-export interface RefreshRequest {
-  refreshToken: string;
-}
-
-export interface RefreshResponse {
-  accessToken: string;
-  refreshToken: string;
+  nickname: string;
+  email: string;
+  phone: string;
+  avatar: string;
+  gender: number;
+  remark: string;
+  status: number;
+  roles: string[];
+  permissions: string[];
+  createTime: string;
+  updateTime: string;
 }
 
 const network = NetworkManager.getInstance();
 
 export const AuthAPI = {
-  login: (data: LoginRequest) => network.post<LoginResponse>('/api/auth/login', data),
+  /** 登录，返回 Sa-Token */
+  login: (data: LoginRequest) => network.post<string>('/api/auth/login', data),
 
-  refresh: (data: RefreshRequest) => network.post<RefreshResponse>('/api/auth/refresh', data),
-
+  /** 登出 */
   logout: () => network.post<void>('/api/auth/logout'),
+
+  /** 获取当前登录用户信息 */
+  info: () => network.get<UserInfo>('/api/auth/info'),
 };

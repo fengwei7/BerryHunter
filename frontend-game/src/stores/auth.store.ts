@@ -1,34 +1,45 @@
-import {create} from 'zustand';
+import {createStore} from 'zustand/vanilla';
+import type {UserInfo} from '../api/auth.api';
 
 interface AuthState {
   token: string | null;
-  refreshToken: string | null;
-  userId: string | null;
+  userCode: string | null;
   username: string | null;
+  nickname: string | null;
   isLoggedIn: boolean;
 
-  login: (token: string, refreshToken: string, userId: string, username: string) => void;
+  login: (token: string, userInfo: UserInfo) => void;
   logout: () => void;
   setToken: (token: string) => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const authStore = createStore<AuthState>((set) => ({
   token: localStorage.getItem('access_token'),
-  refreshToken: localStorage.getItem('refresh_token'),
-  userId: null,
+  userCode: null,
   username: null,
+  nickname: null,
   isLoggedIn: !!localStorage.getItem('access_token'),
 
-  login: (token, refreshToken, userId, username) => {
+  login: (token, userInfo) => {
     localStorage.setItem('access_token', token);
-    localStorage.setItem('refresh_token', refreshToken);
-    set({ token, refreshToken, userId, username, isLoggedIn: true });
+    set({
+      token,
+      userCode: userInfo.code,
+      username: userInfo.username,
+      nickname: userInfo.nickname,
+      isLoggedIn: true,
+    });
   },
 
   logout: () => {
     localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    set({ token: null, refreshToken: null, userId: null, username: null, isLoggedIn: false });
+    set({
+      token: null,
+      userCode: null,
+      username: null,
+      nickname: null,
+      isLoggedIn: false,
+    });
   },
 
   setToken: (token) => {

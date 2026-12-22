@@ -306,18 +306,28 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     private List<String> getUserRoleCodes(Long userId) {
+        // 优先读缓存（与 StpInterfaceImpl 共用同一份内存缓存）
+        List<String> cached = userAuthCache.getRoles(userId);
+        if (cached != null) {
+            return cached;
+        }
+
         List<Long> roleIds = sysUserRoleRepository.findByUserId(userId)
                 .stream()
                 .map(SysUserRole::getRoleId)
                 .collect(Collectors.toList());
         if (roleIds.isEmpty()) {
+            userAuthCache.putRoles(userId, Collections.emptyList());
             return Collections.emptyList();
         }
-        return sysRoleRepository.findByIds(roleIds)
+        List<String> roleCodes = sysRoleRepository.findByIds(roleIds)
                 .stream()
                 .filter(role -> SysStatus.ENABLED == role.getStatus())
                 .map(SysRole::getCode)
                 .collect(Collectors.toList());
+
+        userAuthCache.putRoles(userId, roleCodes);
+        return roleCodes;
     }
 
     /** 列表页批量填充角色编码（单查询，避免 N+1）；权限明细仅个人中心接口下发 */
@@ -337,11 +347,18 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     private List<String> getUserPermissionCodes(Long userId) {
+        // 优先读缓存（与 StpInterfaceImpl 共用同一份内存缓存）
+        List<String> cached = userAuthCache.getPermissions(userId);
+        if (cached != null) {
+            return cached;
+        }
+
         List<Long> roleIds = sysUserRoleRepository.findByUserId(userId)
                 .stream()
                 .map(SysUserRole::getRoleId)
                 .collect(Collectors.toList());
         if (roleIds.isEmpty()) {
+            userAuthCache.putPermissions(userId, Collections.emptyList());
             return Collections.emptyList();
         }
         // 与鉴权链路口径一致：禁用角色的权限不生效
@@ -350,19 +367,27 @@ public class SysUserServiceImpl implements SysUserService {
                 .filter(role -> SysStatus.ENABLED == role.getStatus())
                 .map(SysRole::getId)
                 .collect(Collectors.toList());
+        if (activeRoleIds.isEmpty()) {
+            userAuthCache.putPermissions(userId, Collections.emptyList());
+            return Collections.emptyList();
+        }
         List<Long> permissionIds = sysRolePermissionRepository.findByRoleIds(activeRoleIds).stream()
                 .map(SysRolePermission::getPermissionId)
                 .distinct()
                 .collect(Collectors.toList());
         if (permissionIds.isEmpty()) {
+            userAuthCache.putPermissions(userId, Collections.emptyList());
             return Collections.emptyList();
         }
-        return sysPermissionRepository.findByIds(permissionIds)
+        List<String> permissionCodes = sysPermissionRepository.findByIds(permissionIds)
                 .stream()
                 .filter(permission -> SysStatus.ENABLED == permission.getStatus())
                 .map(SysPermission::getCode)
                 .distinct()
                 .collect(Collectors.toList());
+
+        userAuthCache.putPermissions(userId, permissionCodes);
+        return permissionCodes;
     }
 
     private SysUser getUser(Long id) {

@@ -36,9 +36,9 @@ public class StpInterfaceImpl implements StpInterface {
     public List<String> getPermissionList(Object loginId, String loginType) {
         Long userId = Long.parseLong(loginId.toString());
 
-        // 1. 先读内存缓存
+        // 1. 先读内存缓存（null 表示未命中，空列表表示命中但无权限）
         List<String> cached = userAuthCache.getPermissions(userId);
-        if (!cached.isEmpty()) {
+        if (cached != null) {
             return cached;
         }
 
@@ -48,6 +48,7 @@ public class StpInterfaceImpl implements StpInterface {
                 .map(SysUserRole::getRoleId)
                 .collect(Collectors.toList());
         if (roleIds.isEmpty()) {
+            userAuthCache.putPermissions(userId, Collections.emptyList());
             return Collections.emptyList();
         }
 
@@ -58,6 +59,7 @@ public class StpInterfaceImpl implements StpInterface {
                 .map(SysRole::getId)
                 .collect(Collectors.toList());
         if (activeRoleIds.isEmpty()) {
+            userAuthCache.putPermissions(userId, Collections.emptyList());
             return Collections.emptyList();
         }
 
@@ -66,6 +68,7 @@ public class StpInterfaceImpl implements StpInterface {
                 .distinct()
                 .collect(Collectors.toList());
         if (permissionIds.isEmpty()) {
+            userAuthCache.putPermissions(userId, Collections.emptyList());
             return Collections.emptyList();
         }
 
@@ -77,7 +80,7 @@ public class StpInterfaceImpl implements StpInterface {
                 .distinct()
                 .collect(Collectors.toList());
 
-        // 3. 写入缓存
+        // 3. 写入缓存（即使为空列表也要写，防止重复查库）
         userAuthCache.putPermissions(userId, permissionCodes);
         return permissionCodes;
     }
@@ -88,7 +91,7 @@ public class StpInterfaceImpl implements StpInterface {
 
         // 1. 先读内存缓存
         List<String> cached = userAuthCache.getRoles(userId);
-        if (!cached.isEmpty()) {
+        if (cached != null) {
             return cached;
         }
 
@@ -98,10 +101,11 @@ public class StpInterfaceImpl implements StpInterface {
                 .map(SysUserRole::getRoleId)
                 .collect(Collectors.toList());
         if (roleIds.isEmpty()) {
+            userAuthCache.putRoles(userId, Collections.emptyList());
             return Collections.emptyList();
         }
 
-        // 禁用的角色不参与鉴权，其权限也不生效
+        // 禁用的角色不参与鉴权
         List<SysRole> activeRoles = sysRoleRepository.findByIds(roleIds)
                 .stream()
                 .filter(r -> SysStatus.ENABLED == r.getStatus())

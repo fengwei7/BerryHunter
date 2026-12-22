@@ -1,4 +1,4 @@
-import {create} from 'zustand';
+import {createStore} from 'zustand/vanilla';
 import type {KeyMap} from '../core/InputManager';
 
 interface SettingsState {
@@ -25,7 +25,7 @@ interface SettingsState {
   setKeyBindings: (map: KeyMap) => void;
 }
 
-export const useSettingsStore = create<SettingsState>((set) => ({
+export const settingsStore = createStore<SettingsState>((set) => ({
   masterVolume: 1.0,
   bgmVolume: 0.7,
   sfxVolume: 0.8,
