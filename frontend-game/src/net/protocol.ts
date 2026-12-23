@@ -142,6 +142,13 @@ export interface RaidStartPayload {
   serverTime: number;
 }
 
+export interface WeaponSnapshot {
+  weaponCode: string;
+  name: string;
+  ammoInMag: number;
+  reserveAmmo: number;
+}
+
 export interface PlayerSnapshot {
   entityCode: string;
   userCode: string;
@@ -154,6 +161,8 @@ export interface PlayerSnapshot {
   lastProcessedSeq: number;
   health: number;
   inventory: ItemInstance[];
+  activeWeaponSlot: number;
+  weapons: WeaponSnapshot[];
 }
 
 export interface EntitySnapshot {

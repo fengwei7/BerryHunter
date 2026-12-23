@@ -9,9 +9,10 @@ import java.util.Map;
  */
 public final class CombatConfig {
 
-    public static final String TEST_RIFLE = "test_rifle";
-    public static final String TEST_PISTOL = "test_pistol";
-    public static final String TEST_AMMO = "test_ammo";
+    public static final String AK74M = "ak74m";
+    public static final String PM = "pm";
+    public static final String AMMO_545 = "ammo_545";
+    public static final String AMMO_918 = "ammo_918";
 
     private final Map<String, WeaponConfig> weapons;
     private final Map<String, AmmoConfig> ammos;
@@ -39,16 +40,20 @@ public final class CombatConfig {
     }
 
     public static CombatConfig defaults() {
-        WeaponConfig rifle = new WeaponConfig(TEST_RIFLE, 30, 600.0, 30, 90, 90,
-                2.0, 0.8, TEST_AMMO);
-        WeaponConfig pistol = new WeaponConfig(TEST_PISTOL, 20, 300.0, 12, 48, 60,
-                1.5, 0.6, TEST_AMMO);
-        AmmoConfig ammo = new AmmoConfig(TEST_AMMO, 900.0, 40.0, 1.0, 25.0, 15.0,
+        WeaponConfig ak74m = new WeaponConfig(AK74M, "AK-74M", 36, 650.0, 30, 90, 90,
+                2.0, 0.8, AMMO_545);
+        WeaponConfig pm = new WeaponConfig(PM, "PM 手枪", 18, 300.0, 8, 24, 60,
+                1.5, 0.6, AMMO_918);
+        AmmoConfig ammo545 = new AmmoConfig(AMMO_545, 900.0, 40.0, 1.0, 25.0, 15.0,
                 1500.0, 800.0, 0.001, 0.15);
+        AmmoConfig ammo918 = new AmmoConfig(AMMO_918, 600.0, 35.0, 1.0, 12.0, 8.0,
+                900.0, 500.0, 0.0015, 0.18);
         Map<String, WeaponConfig> weapons = Map.of(
-                TEST_RIFLE, rifle,
-                TEST_PISTOL, pistol);
-        Map<String, AmmoConfig> ammos = Map.of(TEST_AMMO, ammo);
+                AK74M, ak74m,
+                PM, pm);
+        Map<String, AmmoConfig> ammos = Map.of(
+                AMMO_545, ammo545,
+                AMMO_918, ammo918);
         Map<Limb, Double> limbMultipliers = Map.of(
                 Limb.HEAD, 2.0,
                 Limb.TORSO, 1.0,
@@ -58,7 +63,7 @@ public final class CombatConfig {
         ExplosionConfig explosion = new ExplosionConfig(
                 140.0, 80, 8, 15, 600.0, 10.0, 45, 420.0, 600.0, 0.45, 220.0, 0.15, 360.0);
         return new CombatConfig(weapons, ammos, limbMultipliers, explosion,
-                List.of(TEST_RIFLE, TEST_PISTOL), 5.0, 0.2, 0.25);
+                List.of(AK74M, PM), 5.0, 0.2, 0.25);
     }
 
     public WeaponConfig weapon(String id) {

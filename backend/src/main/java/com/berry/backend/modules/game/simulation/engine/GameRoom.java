@@ -7,6 +7,7 @@ import com.berry.backend.modules.game.simulation.ai.AiEntityFactory;
 import com.berry.backend.modules.game.simulation.ai.AiSystem;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
+import com.berry.backend.modules.game.simulation.combat.WeaponHolderFactory;
 import com.berry.backend.modules.game.simulation.component.ArmorComponent;
 import com.berry.backend.modules.game.simulation.component.ColliderComponent;
 import com.berry.backend.modules.game.simulation.component.HealthComponent;
@@ -132,7 +133,7 @@ public final class GameRoom implements RoomContext {
                 new LootInteractionSystem(lootConfig, affixConfig),
                 new DogTagSystem(DogTagConfig.defaults(), lootConfig, affixConfig),
                 new EndlessStreamingSystem(),
-                new SnapshotSystem());
+                new SnapshotSystem(combatConfig));
     }
 
     public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
@@ -495,17 +496,7 @@ public final class GameRoom implements RoomContext {
     }
 
     private WeaponHolderComponent createDefaultWeaponHolder(CombatConfig combatConfig) {
-        WeaponHolderComponent holder = new WeaponHolderComponent();
-        for (String weaponId : combatConfig.defaultLoadout()) {
-            WeaponConfig weapon = combatConfig.weapon(weaponId);
-            WeaponState state = new WeaponState();
-            state.setWeaponId(weapon.id());
-            state.setAmmoInMag(weapon.magazineSize());
-            state.setReserveAmmo(weapon.reserveAmmo());
-            holder.getSlots().add(state);
-        }
-        holder.setActiveSlot(0);
-        return holder;
+        return WeaponHolderFactory.createDefault(combatConfig);
     }
 
     @Override

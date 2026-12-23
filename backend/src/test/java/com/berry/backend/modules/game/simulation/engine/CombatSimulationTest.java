@@ -12,7 +12,9 @@ import com.berry.backend.modules.game.simulation.component.WeaponHolderComponent
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExplosionEvent;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.PlayerSnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEventPayload;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidSnapshotPayload;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
 import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
 import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CombatSimulationTest {
@@ -160,9 +163,36 @@ class CombatSimulationTest {
         room.tick();
         room.drainOutbound();
         assertTrue(holder.getSlots().get(0).getReloadTicksRemaining() > 0);
-        tickFor(room, CombatConfig.defaults().weapon(CombatConfig.TEST_RIFLE).reloadTicks());
+        tickFor(room, CombatConfig.defaults().weapon(CombatConfig.AK74M).reloadTicks());
         assertTrue(holder.getSlots().get(0).getAmmoInMag() == 30);
         assertTrue(holder.getSlots().get(0).getReserveAmmo() == 88);
+    }
+
+    @Test
+    void defaultLoadout_usesAk74mAndSnapshotReportsWeaponState() {
+        GameRoom room = newRoom();
+        join(room);
+        SimEntity player = room.world().getById(room.findPlayer(USER_CODE).getEntityId());
+        WeaponHolderComponent holder = player.require(WeaponHolderComponent.class);
+        assertEquals(List.of(CombatConfig.AK74M, CombatConfig.PM),
+                holder.getSlots().stream().map(s -> s.getWeaponId()).toList());
+        assertEquals("AK-74M", CombatConfig.defaults().weapon(CombatConfig.AK74M).name());
+
+        room.submit(new GameCommand.SwitchSlot(USER_CODE, 1, 1));
+        List<OutboundDelivery> deliveries = tickFor(room, 4);
+        assertEquals(1, holder.getActiveSlot());
+        PlayerSnapshot snapshot = deliveries.stream()
+                .filter(d -> d.frame().type().equals(GameMessageType.RAID_SNAPSHOT.wire()))
+                .map(d -> (RaidSnapshotPayload) d.frame().data())
+                .flatMap(p -> p.players().stream())
+                .filter(p -> p.userCode().equals(USER_CODE))
+                .reduce((first, second) -> second)
+                .orElseThrow();
+        assertEquals(1, snapshot.activeWeaponSlot());
+        assertEquals(2, snapshot.weapons().size());
+        assertEquals("AK-74M", snapshot.weapons().get(0).name());
+        assertEquals(30, snapshot.weapons().get(0).ammoInMag());
+        assertEquals("PM 手枪", snapshot.weapons().get(1).name());
     }
 
     @Test

@@ -5,6 +5,7 @@ package com.berry.backend.modules.game.simulation.combat;
  */
 public record WeaponConfig(
         String id,
+        String name,
         int damage,
         double fireRateRpm,
         int magazineSize,

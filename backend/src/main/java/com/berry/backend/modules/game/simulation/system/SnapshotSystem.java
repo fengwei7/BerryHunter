@@ -1,5 +1,6 @@
 package com.berry.backend.modules.game.simulation.system;
 
+import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.component.ContainerComponent;
 import com.berry.backend.modules.game.simulation.component.ContainerState;
 import com.berry.backend.modules.game.simulation.component.HealthComponent;
@@ -7,6 +8,8 @@ import com.berry.backend.modules.game.simulation.component.InventoryComponent;
 import com.berry.backend.modules.game.simulation.component.PlayerStateComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.component.VelocityComponent;
+import com.berry.backend.modules.game.simulation.component.WeaponHolderComponent;
+import com.berry.backend.modules.game.simulation.component.WeaponState;
 import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
 import com.berry.backend.modules.game.simulation.engine.RoomState;
@@ -15,6 +18,7 @@ import com.berry.backend.modules.game.simulation.protocol.GamePayloads.Container
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.EntitySnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.PlayerSnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidSnapshotPayload;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.WeaponSnapshot;
 import com.berry.backend.modules.game.simulation.item.ItemInstance;
 import com.berry.backend.modules.game.simulation.world.EntityType;
 import com.berry.backend.modules.game.simulation.world.SimEntity;
@@ -29,6 +33,12 @@ import java.util.List;
 public final class SnapshotSystem implements System {
 
     public static final int ORDER = 900;
+
+    private final CombatConfig combatConfig;
+
+    public SnapshotSystem(CombatConfig combatConfig) {
+        this.combatConfig = combatConfig;
+    }
 
     @Override
     public int order() {
@@ -60,6 +70,16 @@ public final class SnapshotSystem implements System {
             InventoryComponent inventory = entity.get(InventoryComponent.class);
             List<ItemInstance> inventoryItems = inventory == null ? List.of()
                     : List.copyOf(inventory.getItems());
+            WeaponHolderComponent weaponHolder = entity.get(WeaponHolderComponent.class);
+            int activeWeaponSlot = weaponHolder == null ? 0 : weaponHolder.getActiveSlot();
+            List<WeaponSnapshot> weapons = new ArrayList<>();
+            if (weaponHolder != null) {
+                for (WeaponState weaponState : weaponHolder.getSlots()) {
+                    var weaponConfig = combatConfig.weapon(weaponState.getWeaponId());
+                    weapons.add(new WeaponSnapshot(weaponConfig.id(), weaponConfig.name(),
+                            weaponState.getAmmoInMag(), weaponState.getReserveAmmo()));
+                }
+            }
             snapshots.add(new PlayerSnapshot(
                     entity.getCode(),
                     slot.getUserCode(),
@@ -71,7 +91,9 @@ public final class SnapshotSystem implements System {
                     state.isOnGround(),
                     slot.getLastProcessedSeq(),
                     health == null ? 0 : health.getCurrent(),
-                    inventoryItems));
+                    inventoryItems,
+                    activeWeaponSlot,
+                    weapons));
         }
         List<EntitySnapshot> aiSnapshots = new ArrayList<>();
         for (SimEntity entity : ctx.world().entities()) {

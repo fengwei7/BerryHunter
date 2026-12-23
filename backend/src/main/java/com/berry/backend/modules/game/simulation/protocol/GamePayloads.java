@@ -48,6 +48,9 @@ public final class GamePayloads {
             long serverTime) {
     }
 
+    public record WeaponSnapshot(String weaponCode, String name, int ammoInMag, int reserveAmmo) {
+    }
+
     public record PlayerSnapshot(
             String entityCode,
             String userCode,
@@ -59,7 +62,9 @@ public final class GamePayloads {
             boolean onGround,
             long lastProcessedSeq,
             int health,
-            List<ItemInstance> inventory) {
+            List<ItemInstance> inventory,
+            int activeWeaponSlot,
+            List<WeaponSnapshot> weapons) {
     }
 
     public record EntitySnapshot(

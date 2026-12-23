@@ -20,6 +20,7 @@ import {
   RaidStatus,
   type RaidStartPayload,
   type RoomStatePayload,
+  type WeaponSnapshot,
 } from '../net/protocol';
 import {authStore} from '../stores/auth.store';
 import {AuthAPI} from '../api/auth.api';
@@ -62,6 +63,9 @@ export class GameScene extends Phaser.Scene {
   private raidStartedAt = 0;
   private containers: ContainerSnapshot[] = [];
   private selfInventory: ItemInstance[] = [];
+  private selfWeapons: WeaponSnapshot[] = [];
+  private activeWeaponSlot = 0;
+  private pendingSwitchSlot: { slot: number; at: number } | null = null;
   private containerRects = new Map<string, Phaser.GameObjects.Rectangle>();
   private panelObjects: Phaser.GameObjects.GameObject[] = [];
   private lootContainerCode: string | null = null;
@@ -78,6 +82,7 @@ export class GameScene extends Phaser.Scene {
   private timerText!: Phaser.GameObjects.Text;
   private stateText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
+  private weaponText!: Phaser.GameObjects.Text;
 
   private lastSentKeys = -1;
   private lastInputSentAt = 0;
@@ -98,6 +103,9 @@ export class GameScene extends Phaser.Scene {
     this.matchmaking = !!data?.matchmaking;
     this.maxPlayers = data?.maxPlayers;
     this.roomCode = data?.roomCode;
+    this.selfWeapons = [];
+    this.activeWeaponSlot = 0;
+    this.pendingSwitchSlot = null;
   }
 
   create(): void {
@@ -160,6 +168,9 @@ export class GameScene extends Phaser.Scene {
     const width = this.scale.width;
     this.hpText = this.add.text(24, 20, 'HP: --', {
       fontSize: '22px', fontFamily: 'monospace', color: '#4ad94a',
+    }).setScrollFactor(0).setDepth(100);
+    this.weaponText = this.add.text(24, 50, '武器: --', {
+      fontSize: '16px', fontFamily: 'monospace', color: '#eeeeee',
     }).setScrollFactor(0).setDepth(100);
     this.timerText = this.add.text(width / 2, 20, '00:00', {
       fontSize: '22px', fontFamily: 'monospace', color: '#eeeeee',
@@ -282,12 +293,47 @@ export class GameScene extends Phaser.Scene {
       if (self.inventory) {
         this.selfInventory = self.inventory;
       }
+      if (self.weapons && self.weapons.length > 0) {
+        this.selfWeapons = self.weapons;
+        const serverSlot = self.activeWeaponSlot ?? 0;
+        if (this.pendingSwitchSlot) {
+          if (serverSlot === this.pendingSwitchSlot.slot || Date.now() - this.pendingSwitchSlot.at > 1000) {
+            this.pendingSwitchSlot = null;
+            this.activeWeaponSlot = Phaser.Math.Clamp(serverSlot, 0, this.selfWeapons.length - 1);
+          }
+        } else {
+          this.activeWeaponSlot = Phaser.Math.Clamp(serverSlot, 0, this.selfWeapons.length - 1);
+        }
+        this.updateWeaponHud();
+      }
     }
     this.containers = payload.containers ?? [];
     this.renderContainers();
     if (this.lootContainerCode) this.renderLootPanel();
     if (this.inventoryOpen) this.renderInventoryPanel();
     this.renderOtherEntities();
+  }
+
+  private updateWeaponHud(): void {
+    if (this.selfWeapons.length === 0) {
+      this.weaponText.setText('武器: --');
+      return;
+    }
+    const text = this.selfWeapons.map((weapon, index) => {
+      const marker = index === this.activeWeaponSlot ? '▶' : ' ';
+      return `${marker} [${index + 1}] ${weapon.name} ${weapon.ammoInMag}/${weapon.reserveAmmo}`;
+    }).join('   ');
+    this.weaponText.setText(text);
+  }
+
+  private requestSwitchSlot(slot: number): void {
+    if (slot < 0 || slot >= this.selfWeapons.length || slot === this.activeWeaponSlot) {
+      return;
+    }
+    this.activeWeaponSlot = slot;
+    this.pendingSwitchSlot = { slot, at: Date.now() };
+    this.raidClient.sendSwitchSlot(slot);
+    this.updateWeaponHud();
   }
 
   private renderContainers(): void {
@@ -598,12 +644,14 @@ export class GameScene extends Phaser.Scene {
         this.lastSentKeys = keys;
         this.lastInputSentAt = time;
       }
+      if (input.isPressed(InputAction.QUICK_SLOT_1)) this.requestSwitchSlot(0);
+      if (input.isPressed(InputAction.QUICK_SLOT_2)) this.requestSwitchSlot(1);
       if (input.isDown(InputAction.FIRE) && time - this.lastFireSentAt >= 90) {
-        this.raidClient.sendFire(0, aimAngle);
+        this.raidClient.sendFire(this.activeWeaponSlot, aimAngle);
         this.lastFireSentAt = time;
       }
       if (input.isPressed(InputAction.RELOAD)) {
-        this.raidClient.sendReload(0);
+        this.raidClient.sendReload(this.activeWeaponSlot);
       }
       if (input.isPressed(InputAction.INVENTORY)) {
         if (this.inventoryOpen || this.lootContainerCode) {
@@ -678,9 +726,9 @@ export class GameScene extends Phaser.Scene {
     } else if (nearContainer) {
       const action = nearContainer.state === 'unsearched' ? '搜索容器'
         : (nearContainer.state === 'searching' ? '搜索中...' : '查看/拾取');
-      this.hintText.setText(`按 F ${action}  |  Tab 背包`);
+      this.hintText.setText(`按 F ${action}  |  1/2 切枪  |  Tab 背包`);
     } else {
-      this.hintText.setText('Tab 背包  |  靠近容器按 F 搜索  |  撤离点按 F 撤离');
+      this.hintText.setText('1/2 切枪  |  Tab 背包  |  靠近容器按 F 搜索  |  撤离点按 F 撤离');
     }
   }
 
