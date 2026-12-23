@@ -1,8 +1,21 @@
 # Berry Hunt 服务端权威模拟层架构设计与开发计划
 
-> 状态：设计稿（待评审）
+> 状态：评审完成，分阶段实施中（阶段 0–1 已启动）
 > 适用阶段：MVP0 起搭建骨架，MVP5/MVP6 完整落地
 > 技术基线：Java 25 / Spring Boot 4.2.1 + PostgreSQL 15/16 + Flyway（进程内模块化）；预留 Netty 独立部署
+
+### 评审优化记录（已定稿）
+
+1. **时间基准（流畅优先）**：采用 **60Hz 模拟 tick + 每 3 tick 广播一次快照（20Hz）**，客户端 60Hz 渲染插值/本地预测；物理 `dt = 1.0 / 60.0` 常量，所有模拟时长以 tick 对齐，不使用 33ms 截断值。性能压测/横向扩展后置（加机器、ZGC、Netty、二进制协议）。
+2. **房间调度（已定方案）**：`RoomScheduler` 使用固定数量 worker（默认 1–4 个，可配置），每个 worker 是单线程调度循环，房间按 `roomCode` 哈希固定到某个 worker，同一房间严格串行；`GameRoom` 只把出站帧放入 `OutboundQueue`，tick 结束后由调度器回调投递给会话层，tick 内零 WebSocket/Spring/DB 调用。异常房间隔离，不能拖垮同 worker 其他房间。
+3. **确定性约束**：实体集合使用 `LinkedHashMap`/按实体 ID 插入顺序，禁止在 tick 内依赖 `HashMap`/`HashSet` 遍历顺序；RNG 统一 `SplitMix64` + FNV-1a 流派生；回放测试比较状态哈希。
+4. **控制面/模拟面契约**：`GameWebSocketHandler` 只做解码与转发；新增 `GameCodec`、`GameRaidService` 编排房间生命周期与出站投递；`GameSimulationEngine` 不依赖 Spring Web/MyBatis/Jackson，可在 JUnit 中裸跑。
+5. **配置降级**：`ConfigSnapshot` 从 `t_game_config_version` 加载并按版本固定；配置表为空时使用内置安全默认值（如移动/物理测试地图参数），不阻塞骨架联调。
+6. **协议身份与命名**：客户端只使用 `*Code`（`userCode`、`roomCode`、`raidCode`、`entityCode`、`mapTemplateCode`、`targetCode`、`extractPointCode`、`itemInstanceCode` 等），**任何数据库主键 `Long id`（包括 `userId`）不得暴露给客户端**；内部服务/模拟层才使用 `id`。统一使用 `GameRaidService` / `GameCodec` / 协议常量命名。
+7. **常量与枚举**：禁止魔法字符串。帧类型、房间/战局状态、实体类型、交互动作、错误码、属性 Key、词条操作（op）、词条槽位、抽卡类型等离散值统一枚举（带 wire value）；JSON 字段名等纯键名使用常量类或字段枚举集中管理；前端/后端共用 wire value 清单。
+8. **协议健壮性**：非法 JSON/字段/未知类型统一回 `error` 帧且不抛出全局异常；`raid.input` 按玩家 `seq` 去重并回传最后处理序号；出站帧类型/字段名全部走枚举/常量。
+9. **新增玩法预留**：肉鸽狗牌抽卡（击杀 Scav/Boss 抽取绑定属性的狗牌，含正/负面及烂梗词条）与无尽地图（大世界/持续推进/区块流式生成）在设计层预留接口，详见 §4.10 与 `design.md` 第 9 章。
+10. **勘误**：“空胸”应为“空尖弹”；“剩余穿透穿透力”应为“剩余穿透力”。
 
 ---
 
@@ -37,7 +50,7 @@
 
 - 不引入复杂物理引擎（Matter/Box2D）：2D 横版平台跳跃使用**自研确定性 AABB + tilemap 碰撞**，可控且易回放。
 - 不在 MVP 阶段引入完整 ECS 数据库式架构：12 单位/房间的规模下，轻量 Entity + Component POJO + System 足够，避免过度工程。
-- 不一开始就做 60Hz 服务端 tick：建议**模拟 tick 30Hz，快照广播 20Hz，客户端 60Hz 渲染插值**。
+- 以操作流畅优先：**模拟 tick 60Hz，快照每 3 tick 广播（20Hz，`snapshotEveryTicks` 可配置），客户端 60Hz 渲染插值 + 自身移动本地预测**；性能与并发规模优化后置（加机器/Netty/二进制/GC 调优）。
 
 ---
 
@@ -53,9 +66,9 @@
                 │ WS 快照/事件 (JSON→二进制预留)         │ WS 输入/指令
 ┌───────────────┴──────────────────────────────────────▼───────────────┐
 │                        接入层 / 控制面 (Spring)                       │
-│  GameWebSocketHandler  ←只做帧解析/鉴权上下文/转发→  GameRoomService   │
+│  GameWebSocketHandler  ←只做帧解析/鉴权上下文/转发→  GameRaidService   │
 │  REST Controllers: Save / Config / Trader / Raid / Admin             │
-│  WsCodec ──► RoomCommandQueue                                         │
+│  GameCodec ──► RoomCommandQueue                                      │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ 命令/查询（边界调用）
 ┌───────────────────────────────▼──────────────────────────────────────┐
@@ -84,7 +97,7 @@
 
 | 边界 | 规则 |
 |---|---|
-| WS → 房间 | `GameWebSocketHandler` 只解析帧、取 `userId`，调用 `GameRoomService`；禁止在 Handler 写业务判断（遵循 AGENTS.md） |
+| WS → 房间 | `GameWebSocketHandler` 只解析帧、取鉴权上下文（内部 `userId` + 对外 `userCode`），调用 `GameRaidService`；禁止在 Handler 写业务判断（遵循 AGENTS.md） |
 | 房间 tick ↔ Spring | tick 内**禁止**访问数据库、HTTP、Spring Bean；结束时通过事件/结果对象交给 Service 持久化 |
 | 配置读取 | 房间在 `raid.start` 时绑定 `ConfigSnapshot` 版本，整局不变；热更新只影响新房间 |
 | 客户端 | 只上报输入与意图（按键、角度、目标 ID），服务端推导结果 |
@@ -174,31 +187,32 @@ CREATED ──room.join──► WAITING ──raid.start──► RUNNING ─�
    └──无人加入超时────────┴──离开全部─────────────┴──异常/服务关闭──► ENDED/ABORTED
 ```
 
-- **房间 ID**：`solo_{userId}` / `raid_{uuid}`；房间状态只在内存，单机/单实例足够；后续多实例时由 `RoomAllocator` + Redis 维护路由，接口提前预留。
-- **玩家会话绑定**：`userId ↔ sessionId ↔ playerEntityId`；断线不立即移除实体，进入 `DISCONNECTED` 状态并保留一段时间（如 30–60s）等待重连；重连发送全量快照 + 当前 tick + 最近事件序号。
+- **房间标识**：内部 `roomId` 使用 `solo_{userId}` / `raid_{uuid}`，对外协议统一暴露 `roomCode` / `raidCode`；房间状态只在内存，单机/单实例足够；后续多实例时由 `RoomAllocator` + Redis 维护路由，接口提前预留。
+- **玩家会话绑定**：内部 `userId ↔ sessionId ↔ playerEntityId`，对外协议只暴露 `userCode` / `entityCode`；断线不立即移除实体，进入 `DISCONNECTED` 状态并保留一段时间（如 30–60s）等待重连；重连发送全量快照 + 当前 tick + 最近事件序号。
 - **房间清理**：`ENDED` 后异步执行结算与推送，再释放；定期扫描空房间，防止泄漏。
 
 ### 3.2 固定步长与调度
 
-- 模拟 tick：**30Hz**（`dt = 33.333ms`，内部用固定整数微秒/毫秒表示，避免浮点累加误差）。
-- 调度方式：`RoomScheduler` 维护固定数量工作线程（初始 4–8，按 CPU 核数配置），每个 `GameRoom` 绑定到其中一个**单线程执行器**，同一房间 tick 永不并发。
+- 模拟 tick：**60Hz**（`dt = 1.0 / 60.0` 秒常量；持续时间统一以 tick 计数，避免毫秒截断漂移）。
+- 调度方式（已定方案）：`RoomScheduler` 维护固定数量单线程 worker（默认 `min(4, CPU核数)`，可配置），每个 worker 串行执行分配给它的房间任务；房间按 `roomCode` 哈希固定到同一 worker，同一房间 tick 永不并发。出站帧由 `GameRoom` 写入 `OutboundQueue`，调度器在 tick 结束后通过回调投递给控制面会话层，勾选 tick 内无 WebSocket/DB/Spring 调用。
 - tick 流程：
 
 ```
 drain CommandQueue (输入/交互/房间指令)
-  → for system in orderedSystems: system.tick(ctx, dt)
-  → if (tick % snapshotDivider == 0) 生成快照 → 广播
+  → for system in orderedSystems: system.tick(ctx, tick, dtSeconds)
+  → if (tick % snapshotEveryTicks == 0) 生成快照 → broadcast (默认每 3 tick = 20Hz)
   → 若结束：生成 RaidResult → 投递业务持久化（离开 tick 线程）
 ```
 
-- 防漂移：使用固定起始时间 + `nextTickTime` 推进；落后时追帧但设上限，超出阈值则跳帧并标记，避免雪崩。
-- JDK 25 下可用 `ScheduledExecutorService` / 自研单线程循环；虚拟线程适合阻塞 I/O 并发，但**不替代房间串行 tick**（每个房间仍绑定单个执行器保证确定性）。未来迁移 Netty 时，`RoomScheduler` 可直接替换为 `EventLoopGroup` 实现。
+- 防漂移：使用固定起始时间 + 纳秒级 `ScheduledExecutorService` 固定周期推进；落后时追帧但设上限，超出阈值则跳帧并标记，避免雪崩。异常房间隔离并记录日志/指标。
+- JDK 25 下虚拟线程适合阻塞 I/O 并发，但**不替代房间串行 tick**；未来迁移 Netty 时，`RoomScheduler` 可替换为 `EventLoopGroup` 实现。
 
 ### 3.3 ECS-like 模型
 
 ```java
 public final class SimEntity {
-    private final long id;
+    private final long id; // 内部主键，不直接暴露给客户端
+    private final String code; // 对外 entityCode
     private final EntityType type;
     private final Map<Class<?>, Object> components; // 或按需强类型字段，避免装箱开销
     public <T> T get(Class<T> type);
@@ -208,7 +222,8 @@ public final class SimEntity {
 
 public interface System {
     int order();                         // 执行顺序
-    void tick(RoomContext ctx, long tick, int dtMs);
+    void tick(RoomContext ctx, long tick, double dtSeconds);
+    default void handleCommand(RoomContext ctx, GameCommand command) {}
 }
 
 public interface RoomContext {
@@ -216,7 +231,8 @@ public interface RoomContext {
     ConfigSnapshot config();
     RngStreams rng();
     SimEventBus events();
-    void sendEvent(ServerEvent event);   // 进入可靠事件队列
+    void broadcast(GameMessageType type, Object data); // 写入 OutboundQueue，tick 后投递
+    void sendTo(String userCode, GameMessageType type, Object data);
 }
 ```
 
@@ -275,7 +291,7 @@ input = {
 }
 ```
 
-服务端在 tick 内：校验 seq 单调性/频率 → 写 `InputComponent` → `InputSystem` 转意图（注意 `raid.input` 是状态流，不是“每秒 30 次必须到达”；丢失时沿用上一次输入并记录）。
+服务端在 tick 内：校验 seq 单调性/频率 → 写 `InputComponent` → `InputSystem` 转意图（注意 `raid.input` 是状态流，客户端 60Hz 采样并按网络节流上报，不是“必须每 tick 到达”；丢失时沿用上一次输入并记录）。
 
 **MovementPhysicsSystem**：
 
@@ -306,8 +322,8 @@ input = {
   1. 世界/地形（tile 材质表：木/金属/混凝土/玻璃…带厚度、穿透消耗、遮挡标志）；
   2. 可破坏物/门；
   3. 实体：用命中盒（头/躯干/手臂/腿/胃）线段相交，或先实体 AABB 再局部 hitbox 判定；
-  4. 命中后计算剩余穿透穿透力：若可穿透则记录衰减继续飞行（同一目标不重复命中）；否则停止并产出命中数据。
-- 命中结算交给 `DamagePipeline`（§4.8）：距离衰减、穿透后伤害衰减、部位倍率、护甲等级与防弹区域、弹种（普通/穿甲/空胸/亚音速）、钝伤与护甲耐久消耗。
+  4. 命中后计算剩余穿透力：若可穿透则记录衰减继续飞行（同一目标不重复命中）；否则停止并产出命中数据。
+- 命中结算交给 `DamagePipeline`（§4.7.1）：距离衰减、穿透后伤害衰减、部位倍率、护甲等级与防弹区域、弹种（普通/穿甲/空尖弹/亚音速）、钝伤与护甲耐久消耗。
 - 产出事件：`projectile_fired`（表现）、`hit`（含 attacker/target/limb/damage/penetration/armorDamage/position）、`entity_damaged`、`entity_died`、`projectile_impact`。
 
 **扩展点**：弹药/武器特殊效果用 `OnHitEffectHandler` / `OnFireEffectHandler` 注册表（如爆炸弹、燃烧、穿甲后效、眩晕），配置以 `effectId` 引用实现，无需改引擎。
@@ -514,18 +530,40 @@ AttackContext(attackerStats, weapon, ammo, hitInfo, distance, targetStats, armor
 
 ```java
 RaidResult {
-  raidId, mapId, mapSeed, status,     // extracted/died/missing/aborted
+  raidCode, mapTemplateCode, mapSeed, status, // 对外使用 *Code；status 为 RaidStatus 枚举
   durationSeconds,
   extractedItems, lostItems,          // 服务端由房间物品流生成
   killsAi, killsPlayer,
   expGained,                          // 由技能/经验规则计算或事件累积
   stats,                              // 存活性相关统计（可选）
-  configVersion, layoutHash           // 便于复现/排查
+  dogTagCollection,                   // 狗牌收集/收藏结果（可选）
+  mapMode, configVersion, layoutHash  // 便于无尽模式/复现排查
 }
 ```
 
-- 结算幂等：以 `raidId` 唯一键防重放；`GameRaidService` 在事务内扣带入装备（开局快照）、入带出物品、更新角色经验/统计、写 `t_game_raid_log`；若 DB 失败重试；房间结果未持久化前保留在内存短暂重试队列。
+- 结算幂等：以 `raidCode` 唯一键防重放；`GameRaidService` 在事务内扣带入装备（开局快照）、入带出物品、更新角色经验/统计、写 `t_game_raid_log`；失败重试与耐久策略必须在实现前定稿（建议同步事务成功或 pending 结果落库，避免进程崩溃丢失内存结果）。
 - **开局快照**：开局时记录玩家带入装备/物品（服务端已持有存档数据，直接读并标记锁定），防止开局后篡改存档或重复带入。
+
+### 4.10 新增玩法预留：狗牌抽卡与无尽地图
+
+对接 `design.md` 第 9 章的新玩法方向，模拟层需要为其预留以下能力（具体数值/概率/持久化策略由配置与后续评审确定）：
+
+**狗牌抽卡（DogTag & Draw）**
+
+- 击杀事件 `EntityDied` 生成 `KillEvent`（含 attacker `entityCode`、victim 类型、kill `code`、地图威胁等级）；`DrawService` 监听后按配置触发抽卡：
+  - 普通 Scav：概率掉落/抽取 1 张狗牌；
+  - Boss：触发一次“大抽”（多抽/保底稀有/可能附带诅咒词条）；
+  - 抽卡使用独立确定性 RNG 子流：`gacha.scav.{killCode}`、`gacha.boss.{killCode}`，保证回放可复现。
+- 狗牌是物品实例（`ItemCategory.DOG_TAG`）并绑定词条/属性修正（`DogTagAffix`）；属性效果统一通过 `StatEngine` 的 `DogTagProvider` 注入，支持正面/负面/烂梗双刃词条；叠加规则、槽位上限、是否可带出保留/永久收藏由配置与存档模型决定（建议局内即时生效 + 撤离后带出收藏，分别配置）。
+- 需要新增配置表：`dog_tag_pools`（抽卡池/权重/保底）、`dog_tags`/`affixes`（词条与数值范围、风味文本）；持久化狗牌实例沿用物品实例 JSONB 存储。
+
+**无尽地图（Endless Map）**
+
+- `MapGenerationMode` 枚举：`STANDARD`（固定 10–20 分钟、有限区块）/ `ENDLESS`（大世界/持续推进，按区块流式生成）。
+- `MapGenerator` 支持按 `raidSeed + chunkIndex` 确定性生成第 N 个区块（无需一次生成全图），客户端按 `raid.start` 的初始 chunk 列表 + 后续 `raid.chunk` 事件动态加载；服务端维护活动窗口并回收远处区块/实体，避免内存无限增长。
+- 难度/威胁等级随推进距离/区块序号上升；Boss/高价值区块按距离节奏刷新；撤离点/检查点按配置周期或条件出现（支持玩家选择继续深入或撤离）。
+- `raid.start` 增加 `mapMode`、`protocolVersion`、`chunkIndexBase`；`raid.chunk` 增量下发区块与导航图/锚点；`layoutHash` 计算需覆盖已生成区块序列。
+- 相关数据结构、寻路导航图、掉落/抽卡 RNG 流、客户端区块缓存与实体回收在大地图模式下必须保持确定性、可重放与可断线重连。
 
 ---
 
@@ -533,52 +571,62 @@ RaidResult {
 
 ### 5.1 编码与传输抽象
 
-- 沿用 `WsEnvelope { type, data }` 与 `WebSocketSessionManager` 心跳/鉴权；`GameCodec` 接口封装 JSON（首版）与后续二进制（MessagePack/Protobuf）切换。
-- `GameWebSocketHandler` 只做：解析帧、取 `userId/sessionId`、调用 `GameRoomService.handle(session, envelope)`；发送走 `GameStateBroadcaster`（封装 sessionManager）。业务校验全部在 Service/模拟层。
+- 沿用 `{type, data}` envelope 与 `WebSocketSessionManager` 心跳/鉴权；`GameCodec` 接口封装 JSON（首版）与后续二进制（MessagePack/Protobuf）切换。
+- `GameWebSocketHandler` 只做：解析帧、取鉴权上下文（内部 `userId` + 对外 `userCode`）、调用 `GameRaidService.handleFrame(userCode, frame)`；发送走 `GameStateBroadcaster`（封装 sessionManager）。业务校验全部在 Service/模拟层。
 - 首版走现有 Tomcat WebSocket（JSON）足够；如果达到阈值再按文档迁移 Netty（实现相同 `GameCodec` + `RoomScheduler` 适配层）。
 
 ### 5.2 关键帧（在原有清单基础上补全）
 
-**客户端 → 服务端**
+**客户端 → 服务端**（协议字段统一 `*Code`，禁止 `userId`/主键 id）
 
 | 类型 | data | 频率/说明 |
 |---|---|---|
 | `ping` | `{}` | 心跳 |
-| `room.join` | `{mapId?, mode, presetLoadoutId?}` | 进入单人/房间；服务端创建/加入房间并锁定带入 |
+| `room.join` | `{mapTemplateCode?, mapMode?, mode, presetLoadoutCode?}` | 进入单人/房间；服务端创建房间并锁定带入 |
 | `room.ready` / `room.leave` | 见文档 | 联机预留 |
-| `raid.input` | `{seq, keys, mouseAngle, mouseButtons}` | 30Hz 或变化时上报；服务端按 seq 去重/防重放 |
+| `raid.input` | `{seq, keys, mouseAngle, mouseButtons}` | 客户端 60Hz 采样、按网络节流上报（建议 30–60Hz 或变化时）；服务端按 seq 去重/防重放 |
 | `raid.fire` | `{seq, weaponSlot, aimAngle}` | 开火意图；服务端计算散布/后坐力/命中 |
 | `raid.reload` | `{seq, weaponSlot}` | 换弹意图 |
 | `raid.switch` | `{seq, slot}` | 切枪/切快捷栏 |
-| `raid.useItem` | `{seq, slot, targetId?}` | 使用医疗/食物/投掷物 |
-| `raid.interact` | `{seq, targetId, action}` | open/close/loot/search/pickup/drop/unlock/extract 等 |
-| `raid.extract` | `{seq, extractPointId}` | 请求撤离；服务端验证条件 |
-| `raid.ack` | `{lastEventId}` | 可选，用于可靠事件确认/清理 |
+| `raid.useItem` | `{seq, slot, targetCode?}` | 使用医疗/食物/投掷物 |
+| `raid.interact` | `{seq, targetCode, action}` | open/close/loot/search/pickup/drop/unlock 等（action 为枚举） |
+| `raid.extract` | `{seq, extractPointCode}` | 请求撤离；服务端验证条件 |
+| `raid.ack` | `{lastEventCode}` | 可选，用于可靠事件确认/清理 |
 
 **服务端 → 客户端**
 
 | 类型 | data | 说明 |
 |---|---|---|
-| `raid.start` | `{roomId, mapTemplateId, mapSeed, layoutHash, chunks[], doors[], spawn, extractPoints[], configVersion, startTick, tickRate, duration}` | 开局下发地图布局与版本，客户端直接加载区块（不需要自己运行生成器） |
-| `raid.snapshot` | `{tick, lastProcessedSeq, self:{x,y,vx,vy,state,seq}, players[], ai[], projectiles[]}` | 20Hz 状态同步；首包全量，后续可增量/可见性裁剪；客户端插值，自己预测纠正 |
-| `raid.event` | `{eventId, tick, events:[{type, data}]}` | 可靠事件：hit/damage/death/loot/container/door/explosion/status/noise/event/phase |
+| `raid.start` | `{protocolVersion, roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, layoutHash, chunks[], doors[], spawn, extractPoints[], configVersion, startTick, tickRate, snapshotEveryTicks, durationSeconds, serverTime}` | 开局下发地图布局与版本，客户端直接加载区块（不需要自己运行生成器） |
+| `raid.chunk` | `{chunkIndex, chunk:{...}}` | 无尽/大地图模式增量下发区块数据（事件或独立帧） |
+| `raid.snapshot` | `{tick, serverTime, players:[{entityCode, userCode, x, y, vx, vy, state, seq}], ai[], projectiles[]}` | 20Hz 状态同步（60Hz 模拟每 3 tick）；首包全量，后续可增量/可见性裁剪；客户端插值，自己预测纠正 |
+| `raid.event` | `{eventCode, tick, events:[{type, data}]}` | 可靠事件：hit/damage/death/loot/container/door/explosion/status/noise/dogTag/draw/phase |
 | `raid.correction` | `{tick, x, y, vx, vy, reason}` | 预测误差过大时立即纠正（或放快照 self 字段） |
-| `raid.end` | `{raidId, status, result}` | 服务端权威结算结果 |
-| 原有 `room.state`、`pong`、`error`、`kick` 等保留 | | |
+| `raid.end` | `{raidCode, status, result}` | 服务端权威结算结果 |
+| `room.state` | `{roomCode, status, players:[{userCode, entityCode, ready}]}` | 房间状态 |
+| `pong` / `error` / `kick` 保留 | | `error` 使用枚举错误码 |
 
 ### 5.3 预测、纠正与频率
 
 - 移动：客户端本地预测自己角色（可选），收到 `raid.snapshot` 后对比 `self.seq` 与服务端位置，平滑纠正；服务端始终权威。
 - 其他实体：客户端收到快照后插值（延迟 1–2 个快照间隔），不做外推作弊空间。
-- 广播：20Hz 快照；事件即时发送（可在下一 tick 合并批量发送）。
+- 广播：20Hz 快照（每 3 tick）；事件即时发送（可在下一 tick 合并批量发送）。
 - 背压：每会话发送队列有界，队列堆积时跳过旧快照只保留最新；输入队列同理；慢客户端可踢出。
 - 帧上限与字段校验：限制 payload 大小、字段类型、数值范围；解析失败不抛到全局异常处理。
 
 ### 5.4 服务端时间与序号
 
-- 客户端 `seq` 每类指令单调递增，服务端记录最后处理值并回传 `lastProcessedSeq`。
-- `clientTick` 仅用于 RTT/缓冲估算，不作为权威时间；`raid.start` 下发 `serverTime` 供客户端做时钟偏移估算（展示倒计时以服务端事件为准）。
-- 所有模拟计时使用房间 `tick` 计数与配置的 `dt`，不依赖系统墙钟；墙钟只在战局开始/结束记录实际时间。
+- 客户端**每玩家单一单调递增 `seq`**（所有输入/交互指令共享），服务端只接受更大的 seq、重复/回退忽略，快照与事件回传 `seq` 供预测纠正。
+- `clientTick` 仅用于 RTT/缓冲估算，不作为权威时间；`raid.start` 与 `raid.snapshot` 下发 `serverTime` 供客户端做时钟偏移估算（展示倒计时以服务端事件为准）。
+- 所有模拟计时使用房间 `tick` 计数与 `dtSeconds = 1.0 / tickRate`，不依赖系统墙钟；墙钟只在战局开始/结束记录实际时间。
+
+### 5.5 身份标识、枚举与常量规范
+
+- **客户端标识只用 `*Code`**：`userCode`（UUID）、`entityCode`、`roomCode`、`raidCode`、`mapTemplateCode`、`targetCode`、`extractPointCode`、`itemInstanceCode`、`containerCode`、`eventCode` 等；**禁止在任何客户端帧/DTO/VO 中出现数据库主键 `Long id` 或内部 `userId`**。内部到对外通过 MapStruct/协议转换层完成。
+- **枚举优先**：帧类型 `GameMessageType`、房间状态 `RoomState`、战局状态 `RaidStatus`、实体类型 `EntityType`、交互动作 `InteractAction`、错误码 `GameErrorCode`、属性 Key `StatKey`、修正操作 `ModifierOp`、词条槽位 `AffixSlot`、抽卡池类型 `DrawPoolType`、地图模式 `MapGenerationMode` 等全部枚举化；枚举携带稳定 wire value（字符串/整数），序列化/反序列化集中处理，禁止在业务代码散落裸字符串。
+- **字段名/默认值常量**：JSON 字段名放协议常量类或字段枚举（如 `GameFields`），默认值/阈值放配置/模块常量，禁止魔法数字与魔法字符串。
+- **协议版本**：帧 envelope 保留 `type` + `data`，`raid.start` 带 `protocolVersion`；新增/修改帧字段走版本兼容策略。
+- 所有帧类型/字段名/枚举 wire value 需在契约测试中断言，防止前后端漂移。
 
 ---
 
@@ -588,7 +636,7 @@ RaidResult {
 - **指令校验清单**：存活状态、房间状态、武器槽/弹药/射速/换弹/硬直、交互距离与目标存在/状态、容器搜索/拾取合法性、背包容量/重量、撤离条件与停留时间、请求频率与 payload 限制。
 - **异常检测**：记录可疑行为指标（非法帧、超频输入、越权交互、异常角度/响应），写审计日志；不直接依赖客户端日志。
 - **随机与掉落**：全部服务端 RNG；存档/物品实例服务端生成 ID；`raidResult` 旧接口不再信任客户端提供的 lootItems（见 §7.3）。
-- **结算幂等**：`raidId` 唯一约束 + 状态校验，防重放/重复入账。
+- **结算幂等**：`raidCode` 唯一约束 + 状态校验，防重放/重复入账。
 - **回放能力**：保存 `raidSeed + configVersion + 输入日志(可选采样) + 事件摘要` 用于复现争议和调试；状态哈希用于检测模拟漂移。
 
 ---
@@ -609,15 +657,17 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
         Long userId = (Long) session.getAttributes().get(WsHandshakeInterceptor.ATTR_USER_ID);
-        if (userId == null) { closeQuietly(session); return; }
+        String userCode = (String) session.getAttributes().get(WsHandshakeInterceptor.ATTR_USER_CODE);
+        if (userId == null || userCode == null) { closeQuietly(session); return; }
         sessionManager.touch(session);
         GameFrame frame = codec.decode(message.getPayload());
-        gameRaidService.handleFrame(RoomActor.of(userId, session), frame); // 内部入队，不阻塞网络线程
+        // 帧类型/字段名均来自枚举/常量；非法帧由 Service 统一回 error 帧
+        gameRaidService.handleFrame(userId, userCode, session.getId(), frame);
     }
 }
 ```
 
-`GameRaidService` 负责：房间注册表/查找、入房/开局/结算编排、将帧投递到 `GameRoom` 命令队列、监听房间结束结果并调用 `GameSaveService` 持久化（事务、幂等）。
+`GameRaidService` 负责：房间注册表/查找、入房/开局/结算编排、将帧投递到 `GameRoom` 命令队列、监听房间结束结果并调用 `GameSaveService` 持久化（事务、幂等）；对外只使用 `userCode`/`*Code`，内部才使用 `userId`。所有帧类型、状态、动作、字段名使用枚举/常量（wire value 固定），禁止魔法字符串。
 
 ### 7.2 配置与存档
 
@@ -630,99 +680,140 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 文档中当前方案是客户端上传 `RaidResult`（含 lootItems）用于结算。改为服务端权威模拟后：
 
 - **保留 `/api/game/save/raidResult` 仅作为过渡/单机离线兜底**（需在开启服务端模拟后关闭或加开关）；
-- 正式流程：`raid.end` 由服务端生成结果并持久化，客户端只需展示，不再上传 loot；服务端校验 `raidId` 归属与状态，避免客户端伪造；
+- 正式流程：`raid.end` 由服务端生成结果并持久化，客户端只需展示，不再上传 loot；服务端校验 `raidCode` 归属与状态，避免客户端伪造；
 - 过渡期可在 `GameRaidService` 中加 `simulation.authority.enabled` 配置，旧路径标记废弃并在文档中更新。
 
 ### 7.4 数据库补充（最小化）
 
-现有表已覆盖大部分；建议 `t_game_raid_log` 增加 `config_version`、`layout_hash`、`map_layout`（JSON，可选）字段用于回放/排查；长期需要"进行中战局恢复"时再加临时表/Redis（当前内存 + 结算重试队列即可）。角色 `stats` JSON 中扩展 `threatLevel` 等肉鸽难度字段，避免频繁改表。
+现有表已覆盖大部分；建议通过 Flyway V2 给 `t_game_raid_log` 增加 `config_version`、`layout_hash`、`map_layout`（JSONB，可选）、`map_mode`、`raid_code`/状态映射，用于回放/无尽模式排查；狗牌与物品实例随存档/战局日志 JSONB 持久化，后续需要独立查询时再拆表。长期需要"进行中战局恢复"时再加临时表/Redis；MVP 阶段需明确结算幂等失败重试策略（建议同步事务成功后再释放房间，或落 pending 结果记录）。角色 `stats` JSON 中扩展 `threatLevel`、狗牌收藏等字段，避免频繁改表。
 
 ---
 
-## 8. 开发计划（分阶段、可独立验收）
+## 8. 开发计划（服务端 / 客户端双轨）
 
-> 估时按 1 名熟悉 Java 的开发者约算（人日），含自测；不含客户端改造与美术工作量。可按团队并行压缩。
+> 总体原则：**可玩流畅度优先、功能上限顶格设计**（60Hz 模拟、20Hz 快照、客户端预测 + 插值、狗牌抽卡/无尽地图预留）；性能压测、Netty、二进制协议与横向扩展后置。服务端与客户端按里程碑对齐，每个里程碑以可联调验收为准，估时按 1 名全栈开发者人日粗估，可并行压缩。
 
-### 阶段 0：地基与契约（约 3–5 人日）
+### 8.0 双轨里程碑总览
 
-**交付**：
-- 新增 `simulation` 包骨架：`GameSimulationEngine`、`GameRoom`、`RoomScheduler`、`SimClock`、`SimEventBus`、`CommandQueue`、`RngStreams`。
-- `GameCodec` 接口 + JSON 实现；`GameWebSocketHandler` 改为委托 `GameRaidService`（保持现有帧兼容）。
-- 协议 DTO/VO 与 `GameTypeConstants` 扩展；`raid.start` 下发 `tickRate`/`configVersion`/`mapSeed` 字段占位。
-- 房间生命周期状态机 + 单人房间创建/销毁/超时清理；配置快照读取接口。
-- 模拟测试基类：固定 seed、裸房间（不启 Spring）运行 tick 的单元测试入口。
+| 里程碑 | 服务端重点 | 客户端重点 | 联调验收 |
+|---|---|---|---|
+| **M0 协议底座** | `GameCodec`、`GameRaidService`、房间生命周期、心跳/错误帧/seq | `NetworkManager` 真实 WS 连接、重连/心跳、协议类型定义 | 连接 → join → start → ping → 断开 |
+| **M1 移动闭环** | 60Hz 移动物理、单向平台/梯子、20Hz 快照、状态哈希 | 60Hz 输入采集、本地预测 + 服务端纠正、其他实体插值 | 角色稳定移动/跳跃/碰撞无穿墙 |
+| **M2 战斗闭环** | 武器开火、弹道穿透、爆炸、伤害/死亡、事件 | 武器/弹药 HUD、射击表现、命中/伤害事件、后坐力表现 | 客户端只报意图，服务端判定命中 |
+| **M3 地图与探索** | 标准地图生成 + 无尽地图流式区块、锚点/导航图 | 区块加载/拼接/镜头、撤离点/容器渲染、`raid.chunk` 处理 | 同 seed 布局一致；无尽推进不卡顿 |
+| **M4 搜刮与词条** | 容器/掉落、物品实例、StatEngine、词条/狗牌抽卡（含烂梗词条） | 背包/搜刮 UI、属性面板/词条提示、狗牌抽卡动画与收藏 UI | 属性/词条/狗牌实时生效且可重放 |
+| **M5 战局闭环** | AI 感知/行为/寻路、撤离/结算、持久化与幂等 | AI/敌我表现、撤离/死亡/结算界面、存档刷新、断线重连 | 单人完整搜打撤 E2E 通过 |
+| **M6 联机与优化** | 多人房间/匹配、监控、压测、Netty/二进制按需 | 联机 UI/队伍、视觉/网络优化 | 多人同房 + 目标并发压测通过 |
 
-**验收**：客户端能连 `/ws/game` 完成 join → start → ping → extract → end 流程；房间不会泄漏；模拟核心能在 JUnit 中脱离 Spring 跑 1000 tick。
+### 8.1 服务端轨开发计划
 
-### 阶段 1：移动与物理（约 5–7 人日）
+#### S0：地基与协议（3–5 人日）
 
-**交付**：
-- Entity/Component/System 框架、World、SpatialHashGrid、基础 TileMap/Chunk 加载（先用静态测试地图）。
-- 输入命令处理、MovementPhysicsSystem（走路/跑/蹲/跳/下落/梯子、单向平台、基础碰撞/扫掠防穿墙）、耐力/负重基础接入 StatComponent。
-- `raid.snapshot` 20Hz 广播与 `raid.event` 基础事件；客户端可驱动角色移动（先不做预测也可验证）。
-- 回放记录/状态哈希雏形（seed + 输入序列重放一致）。
+- `simulation` 核心骨架：`GameSimulationEngine`、`GameRoom`、`RoomScheduler`（worker 分片单线程）、`SimClock`/`SimulationSettings`、`CommandQueue`、`OutboundQueue`、`SimEventBus`、`RngStreams`（SplitMix64 + FNV-1a）。
+- 协议：`GameCodec` 接口 + JSON 实现（Jackson 3）、帧类型/字段枚举或常量、`GameFrameType` wire value 契约；`raid.start/snapshot/event/end/error` 基础 DTO。
+- 控制面：`GameWebSocketHandler` 只做解码/转发；`GameRaidService` 负责建房间、入队、出站投递、断线清理；`ConfigSnapshot` 从 `GameConfigService` 加载并固定在房间。
+- 测试：裸房间（不启动 Spring）跑 tick 的测试基类；固定 seed 回放/状态哈希雏形；非法帧/未入房/未知类型 → `error` 帧。
 
-**验收**：30Hz 下 12 个模拟实体房间稳定运行；无穿墙/抖动/浮空；同 seed+输入两次回放状态哈希一致；500 空房间 tick 调度无异常。
+**验收**：客户端可完成 join → start → ping → extract → end；房间不泄漏；`mvn test` 与本地 PG 启动正常。
 
-### 阶段 2：地图生成与配置体系（约 5–7 人日）
+#### S1：移动物理与快照（5–7 人日）
 
-**交付**：
-- `map_templates` / `chunks` 配置模型与校验器；`MapGenerator` 全流程：区块池/有向图拼接/端口匹配/隐藏支线/出生点/撤离点/物资点锚点；可达性/死锁校验与重试；纯整数确定性。
-- 导航图（节点/边）从区块配置拼接；`GeneratedMap` + `layoutHash`；`raid.start` 下发 chunk 序列与门/撤离/坐标信息。
-- 地图生成单元测试（固定 seed golden 用例、属性测试：所有生成结果可达固定撤离点、区块数在范围内、端口匹配）。
+- `World`/`SimEntity`（内部 `id` + 对外 `entityCode`）/`System`/`SystemRegistry`；`TileMap` 静态测试地图（碰撞层/单向平台/梯子/门预留）。
+- `InputSystem`（seq 去重、按键位掩码、跳跃边沿、角度有限性校验）、`MovementPhysicsSystem`（走/跑/蹲/跳/下落/爬梯、子步扫掠防穿墙、姿态）。
+- `SnapshotSystem`：60Hz tick、每 3 tick 生成 20Hz `raid.snapshot`；稳定排序玩家/实体；出站队列线程安全。
+- 测试：移动/碰撞/单向平台/爬梯/跳跃用例；同 seed + 同输入两次回放状态哈希一致；队列溢出/seq 回退测试。
 
-**验收**：同一 seed 生成结果完全一致；随机跑 1000 个 seed 全部通过校验器；客户端可按 `raid.start` 的 chunk 列表拼接出地图（先静态验证）。
+**验收**：60Hz 下单房间 12 单位稳定运行；无穿墙/抖动/浮空；回放哈希一致。
 
-### 阶段 3：战斗、弹道、爆炸（约 7–10 人日）
+#### S2：战斗、弹道与爆炸（7–10 人日）
 
-**交付**：
-- 武器配置/弹药/护甲/材质配置模型；`WeaponSystem`（射速、弹匣、换弹、切枪、后坐力/散布、噪音）。
-- `ProjectileSystem`（子步扫掠、重力/阻力、地形材质穿透、hitbox 部位判定、距离衰减）；`DamagePipeline` 初版（伤害/护甲/钝伤/部位/死亡）。
-- 投掷物与 `ExplosionSystem`（引信、反弹、范围查询、遮挡射线、falloff、破片、击退/状态触发）。
-- `raid.event`：fire/hit/damage/death/explosion、`raid.correction`；服务端权威校验（射速/弹药/冷却/距离）。
-- 单元测试：弹道穿透/命中/爆炸遮挡/护甲公式；确定性回放测试。
+- 配置模型：武器/弹药/护甲/材质/部位/爆炸参数；`WeaponSystem`（射速、弹匣、换弹、切枪、后坐力/散布、噪音、近战）；`ProjectileSystem`（子步扫掠、重力/阻力、材质穿透、hitbox 部位）；`DamagePipeline` 初版（距离衰减/护甲/钝伤/死亡）；`ExplosionSystem`（引信、反弹、遮挡采样、falloff、破片、击退/状态）。
+- 事件枚举：fire/hit/damage/death/explosion/projectile_impact；服务端校验射速/弹药/硬直/距离/视线；`OnHitEffectHandler`/`OnFireEffectHandler` 扩展点。
+- 测试：穿透/遮挡/部位/护甲公式单测；高速子弹不穿薄墙；隔墙爆炸减伤；回放哈希。
 
-**验收**：客户端只上报输入/开火角度即可看到服务端判定的命中与伤害；常见作弊（改射速、改弹药、客户端报坐标/伤害）无效；高速子弹不穿薄墙；隔墙爆炸不造成全额伤害；回放哈希一致。
+**验收**：客户端只报输入/开火角度即可看到服务端判定结果；常见作弊无效。
 
-### 阶段 4：属性引擎、词条与搜刮（约 6–8 人日）
+#### S3：地图生成（标准 + 无尽）（6–9 人日）
 
-**交付**：
-- `StatEngine`：StatKey、Modifier、Provider（装备/词条/技能/状态/芯片/环境）、聚合顺序与舍入规则、缓存与 dirty 重算；为移动与战斗属性接入实时生效。
-- `DamagePipeline` 完整版接入 StatEngine；状态效果系统（流血/燃烧/止痛/兴奋剂等）与叠加规则。
-- 掉落表/容器生成/物品实例；`Affix` 定义、生成算法（权重、tier、冲突、互斥、子 RNG）、词条接入 StatEngine；`LootInteractionSystem`（搜索时长、拾取/丢弃、网格与重量校验、安全箱）。
-- 配置表与校验：`weapons/attachments/ammo/armor/affixes/loot_tables/status_effects`。
+- 配置：`map_templates`/`chunks`（端口、碰撞层、锚点、导航图）；`MapGenerator` 标准模式：区块池 + 有向图拼接 + 端口匹配 + 隐藏支线 + 可达性/死锁校验 + 安全模板兜底 + `layoutHash`。
+- 无尽模式：`MapGenerationMode.ENDLESS`，按 `raidSeed + chunkIndex` 确定性流式生成；活动窗口回收、难度/威胁递增、Boss/检查点/撤离点节奏；`raid.chunk` 增量协议。
+- 导航图拼接；`raid.start` 下发初始 chunk 列表/锚点/门/撤离点；`layoutVersion`/哈希稳定。
+- 测试：1000 seed 可达性/端口匹配；固定 seed golden；无尽模式区块序号重放一致。
 
-**验收**：同一物品实例重放词条一致；词条/芯片/状态实时改变移速/伤害/后坐力等并经服务端判定生效；拾取/丢弃/容量校验完整；属性单测覆盖各 op 顺序与边界；词条配置冲突/非法引用在发布时被拦截。
+**验收**：同 seed 布局一致；客户端按 chunk 列表拼接地图；无尽推进区块可回收且重连可恢复。
 
-### 阶段 5：AI、战局规则与结算（约 7–10 人日）
+#### S4：搜刮、属性、词条与狗牌抽卡（8–11 人日）
 
-**交付**：
-- `AIPerceptionSystem`（视锥/遮挡/听觉事件/记忆）+ `AiSystem` 状态机（Idle/Alerted/Combat/Flee 可扩展）+ 导航图 A* 寻路 + AI 通过统一武器/弹道系统战斗；AI 参数配置与威胁等级修正。
-- `RaidFlowSystem`：战局倒计时、撤离点条件（物品/费用/等待/停留）、死亡/迷失/撤离状态、随机事件（空投/增援/封锁区）配置与调度。
-- 服务端 `RaidResult` 生成；`GameRaidService` 结算事务、`raidId` 幂等、开局装备锁定、经验/统计更新、`t_game_raid_log` 记录与字段补充；旧 `raidResult` 接口废弃开关。
-- 客户端可完整跑完一局单人 raid：服务端地图 → AI → 战斗 → 搜刮 → 撤离/死亡 → 服务端结算回写藏身处。
+- 容器/掉落表/物品实例（服务端分配 `itemInstanceCode`，物品实例 JSONB 持久化）；搜索耗时、拾取/丢弃、网格/重量、安全箱校验；掉落/抽卡 RNG 子流。
+- `StatEngine`：`StatKey`/`ModifierOp`/`Modifier`/Provider（装备/词条/技能/状态/芯片/环境/狗牌）；确定性排序、条件修正、舍入规则、脏标记重算、`DamagePipeline` 接入。
+- 词条系统：`AffixDefinition`/`AffixSlot`、tier/权重/互斥/冲突组/等级缩放；正/负面/烂梗双刃词条配置化；测试覆盖。
+- 狗牌抽卡：击杀事件监听 → `DrawService`（Scav 普通抽 / Boss 大抽）→ 狗牌实例绑定词条 → `StatEngine` 实时叠加；局内/带出收藏规则配置化。
+- 配置：`weapons/attachments/ammo/armor/affixes/loot_tables/status_effects/dog_tags/draw_pools`；发布校验器。
 
-**验收**：单人全流程 E2E 通过；AI 能听声/视认/寻路/交战；结算后藏身处数据与服务端结果一致，重复提交同一 raidId 不重复入账；断线重连可恢复快照。
+**验收**：同一物品实例/击杀抽卡重放一致；词条/狗牌实时影响属性；拾取/容量/安全箱校验完整；配置非法引用发布时被拦截。
 
-### 阶段 6：联机、压测与性能优化（约 5–8 人日，按需）
+#### S5：AI、战局规则与结算（8–11 人日）
 
-**交付**：
-- 多人房间管理（room.join/ready/leave、匹配接入 `GameRaidService`、AI 动态填充）、玩家离开/重连/中途加入策略、可见性/裁剪与快照增量优化。
-- 反作弊审计日志、异常指标、回放导出工具、房间监控指标（tick 耗时、房间数、队列深度、丢弃帧）。
-- 压测：无头模拟客户端批量建房（目标 500 房间、每房 10–12 单位、20Hz 快照）、p99 tick/GC 观测。
-- 若瓶颈在 Tomcat/JSON：实现 Netty 传输适配（保持 `GameCodec`/协议不变）；评估二进制编码、ZGC 与虚拟线程（当前基线已为 JDK 25 + Spring Boot 4.2.1）。
+- `AIPerceptionSystem`（视锥/遮挡/听觉噪声/记忆）+ `AiSystem` 状态机（Idle/Alerted/Combat/Flee 可扩展）+ 导航图 A* 寻路 + 统一武器/弹道战斗；AI 参数与威胁等级修正；小队协同接口。
+- `RaidFlowSystem`：计时、撤离条件（物品/费用/等待/停留）、无尽模式检查点/深潜难度、死亡/迷失/撤离状态、随机事件（空投/增援/封锁区）。
+- 服务端 `RaidResult` 生成；`GameRaidService` 结算事务、`raidCode` 幂等、开局装备锁定、经验/统计/物品更新、`t_game_raid_log` 及 V2 Flyway 补充字段；旧客户端上传路径开关关闭；结算失败重试/持久化策略落地。
+- 测试：AI 听声/视认/寻路/交战；结算幂等/事务；断线重连恢复快照；单人 E2E。
 
-**验收**：压测达到目标并发且 tick 预算内（如 33ms tick 中逻辑 p99 < 10ms）；客户端断线重连/慢消费策略生效；协议与业务层边界可替换的集成测试通过。
+**验收**：单人可完整跑通：服务端地图 → 战斗/搜刮/狗牌 → 撤离/死亡 → 服务端结算回写藏身处。
 
-### 总计与节奏
+#### S6：联机、压测与性能优化（5–8 人日，按需）
 
-- 单人串行约 **38–55 人日**（约 8–11 周），映射到文档 MVP 阶段：
-  - 阶段 0–1：MVP0/1 底座
-  - 阶段 2–3：MVP1–3（地图/战斗）
-  - 阶段 4：MVP2/MVP4（改装/词条/肉鸽）
-  - 阶段 5：MVP1/MVP5 单人权威闭环
-  - 阶段 6：MVP5/6 联机与压测
-- 建议先完成阶段 0–1 再细化后续配置表，避免一次性设计全部字段；但 **StatEngine 与地图生成的数据模型应在阶段 0 评审定型**，因为它们影响后续所有配置与客户端协议。
+- 多人房间管理（room.join/ready/leave、匹配、AI 动态填充）、多端会话/重连、可见性裁剪/快照增量、反作弊审计与监控指标。
+- 无头 bot 压测（目标 500 房间、每房 10–12 单位、20Hz 快照）；p99 tick/GC/带宽观测；如瓶颈在 Tomcat/JSON 再做 Netty/二进制适配（协议不变）。
+
+**验收**：目标并发达到且 tick 预算内；慢客户端背压/重连生效；协议与业务层可替换测试通过。
+
+### 8.2 客户端轨开发计划
+
+#### C0：网络接入与协议壳（2–4 人日）
+
+- `NetworkManager` 完成真实 WS 连接（token 鉴权、心跳 ping/pong、自动重连、RTT/时钟偏移估算、离线/错误提示）；移除仅打印 warning 的占位实现。
+- 新增协议 TypeScript 类型/枚举（与后端 wire value 对齐，含 `userCode`/`entityCode`/`roomCode`/`raidCode` 等 `*Code` 字段），封装 `raid.start/snapshot/event/end/error` 分发。
+- 测试/调试：连接本地后端完成 join → start → extract → end；协议字段契约测试。
+
+#### C1：输入、预测与插值（5–7 人日）
+
+- `InputManager` 60Hz 采样、按键位掩码/鼠标角度、按节流上报 `raid.input`（含全局 seq）；输入与 UI/背包状态隔离。
+- 本地角色移动预测（与服务端同一物理参数/配置），收到 `raid.snapshot` 按 `seq` 对账平滑纠正；其他玩家/AI/投射物按快照插值（延迟 1–2 个快照间隔）。
+- 静态测试地图渲染、镜头跟随、调试碰撞盒/坐标显示；断线/延迟模拟测试。
+
+#### C2：地图与场景渲染（4–6 人日）
+
+- 按 `raid.start` 的 chunk 序列加载 Tilemap 资源并拼接；支持标准地图与无尽地图增量 `raid.chunk`、区块卸载/缓存、远景/视差。
+- 撤离点、容器、门、场景交互点、小地图/地图信息展示；`layoutHash`/`configVersion` 校验失败提示。
+
+#### C3：战斗表现与事件特效（5–8 人日）
+
+- 武器/弹药/换弹 HUD、准星、后坐力/散布视觉、弹道轨迹、命中/伤害数字、护甲/部位反馈、死亡表现、爆炸/破片/范围效果、噪音提示。
+- 消费 `raid.event` 可靠事件（去重/按序）；自身开火本地即时表现 + 服务端判定结果纠正；音效/3D 定位（左右声道/衰减）接入。
+
+#### C4：搜刮、背包、属性与狗牌 UI（5–8 人日）
+
+- 容器搜索交互/进度、物品拾取/丢弃/移动、网格/重量/安全箱 UI；库存与地面/尸体容器同步。
+- 藏身处/局内属性面板：展示 `StatEngine` 结果、装备/词条提示与对比；展示正/负面/烂梗词条风味文本。
+- 狗牌抽卡表现：击杀 Scav 普通抽、Boss 大抽动画/稀有度/词条揭示/收藏/叠加效果展示；与 `raid.event` 同步。
+
+#### C5：AI 表现、战局与结算（4–6 人日）
+
+- AI 敌人动画/状态表现（仅渲染服务端状态）、受击/死亡/掉落；撤离点条件提示/倒计时/交互进度。
+- `raid.end` 结算面板（撤离/死亡/迷失、带出/丢失物品、经验、狗牌收藏）；藏身处数据刷新；断线重连恢复 UI 状态。
+
+#### C6：无尽模式、内容与性能（5–10 人日，按需）
+
+- 无尽地图持续推进的镜头/区块/事件/Boss 节奏与检查点/撤离选择；更多词条/烂梗文本/抽卡内容接入配置表。
+- 客户端性能：对象池/图集/音频、实体数量裁剪、低端设备配置；多人队伍/匹配 UI（与 S6 对齐）。
+
+### 8.3 双轨依赖与节奏
+
+- **强依赖**：C0 ↔ S0、C1 ↔ S1、C2/S3 ↔ 地图协议、C3 ↔ S2、C4 ↔ S4、C5 ↔ S5、C6 ↔ S6。
+- 建议按垂直切片推进：**M0 → M1 → M2 → M4 最小闭环（固定测试地图 + 搜刮/词条/狗牌）→ M3 地图扩展 → M5 完整战局 → M6 联机**；无尽地图可以在标准地图生成器稳定后逐步接入，不阻塞核心移动/战斗验证。
+- 服务端预估合计约 **44–60 人日**；客户端约 **25–43 人日**；单人全栈可按 MVP 切片逐步交付，避免一次性实现全部内容。
+- 顶格设计、后置优化：先保证 60Hz 模拟/20Hz 快照/预测插值的操作手感与完整玩法；并发与成本优化在 M6 压测后按数据决定（加机器、ZGC、Netty、二进制协议）。
 
 ---
 
@@ -747,7 +838,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 |---|---|
 | 新武器/配件/弹种/护甲 | 配置表 + 统一 Weapon/Projectile/DamagePipeline；特殊效果 `OnHitEffectHandler`/`OnFireEffectHandler` |
 | 新地图模板/区块/主题 | `map_templates`/`chunks` 配置 + `MapGenStage` 注册；生成器只依赖抽象图与端口协议 |
-| 新肉鸽词条/芯片/状态 | `ModifierProvider` + `AffixDefinition` + `StatusEffect` 配置与效果注册表 |
+| 新肉鸽词条/芯片/状态/狗牌 | `ModifierProvider` + `AffixDefinition` + `DogTagProvider` + `StatusEffect` 配置与效果注册表 |
+| 狗牌抽卡/烂梗词条 | `DrawService` + 独立 RNG 子流（Scav 普通抽/Boss 大抽）+ `draw_pools`/`affixes` 配置；风味文本与正负效果数据驱动 |
+| 无尽地图/大世界 | `MapGenerationMode.ENDLESS` + `raidSeed + chunkIndex` 流式 `MapGenerator` + `raid.chunk` 增量下发 + 活动窗口回收 |
 | 新属性/公式 | `StatKey` + `StatFormulaRegistry`；公式参数配置化 |
 | 新 AI 行为/地图机制 | `AiBehavior`/`PerceptionSensor`/`SquadStrategy` 接口；导航图支持动态边 |
 | 爆炸/范围效果形态 | `ExplosionShape`/`ExplosionEffector` 接口；可复用弹道与遮挡 |
@@ -762,16 +855,18 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
 1. **范围膨胀**：先定义 `GameSimulationEngine` 最小闭环（单人移动→地图→战斗→搜刮→结算），每个系统内部留扩展点，避免同时实现全部内容。
 2. **配置表碎片化**：建立统一配置发布校验与版本管理（`GameConfigService`），禁止业务代码散落常量（遵循 AGENTS.md）。
-3. **性能问题提前优化**：先用 30Hz/JSON/Tomcat 跑通，压测后再决定 Netty/二进制/JDK 升级；房间线程/配置快照/编解码边界已隔离。
+3. **性能后置、手感优先**：先以 60Hz 模拟/20Hz 快照/预测插值跑通并打磨流畅度，压测后再决定 Netty/二进制/横向扩展；房间线程/配置快照/编解码边界已隔离。
 4. **JDK/框架基线**：已完成 JDK 25 + Spring Boot 4.2.1 升级，新模拟代码可直接使用 records、switch 表达式等现代语法；JDK 17+ 默认严格浮点，回放一致性重点统一运算顺序与 RNG 子流。
 5. **客户端与旧接口兼容**：`raid.start/snapshot/event` 新帧与旧 `/api/game/save/raidResult` 过渡开关并行，避免一次性推翻现有 MVP0 流程。
 
 ---
 
-## 11. 待确认事项
+## 11. 已定决策与后续亮点
 
-1. 服务端 tick 基线最终选 **30Hz** 还是 20/60Hz（本文按 30Hz 设计，可配置）。
-2. 首个正式落地阶段是否直接做单人权威闭环（推荐），多人/Netty 推迟到阶段 6。
-3. 地图区块格式与编辑器工作流（Tiled 导出 JSON → 配置表/静态文件）及导航节点是否由工具自动生成。
-4. 配置表存储形态：继续沿用 `t_game_config_version` JSON 内容，还是后期拆分为静态资源文件 + 版本表。
-5. 客户端本地预测程度：首版可先不做预测只插值，待手感验证后再加本地预测与纠正。
+1. **帧率与快照**：60Hz 模拟 tick + 每 3 tick 广播 20Hz 快照；客户端 60Hz 渲染插值 + 自身移动本地预测/纠正。性能压测、Netty、二进制协议、横向扩展后置（可加机器/优化）。
+2. **调度模型**：固定 worker 分片、单线程串行房间、房间按 `roomCode` 固定到 worker；细节由实现方决定并在代码中固化。
+3. **首个落地目标**：先做单人权威闭环（移动/战斗/搜刮/狗牌/结算），多人/Netty 推迟到后续阶段；按双轨里程碑 M0–M6 推进。
+4. **地图区块格式**：Tiled 导出 JSON → 配置表/静态资源；导航节点由工具生成 + 校验器检查；客户端按 `raid.start` 区块列表拼接，不运行生成器。
+5. **配置表存储**：继续沿用 `t_game_config_version` JSONB + 版本快照；后续若文件变大/需 CI 管理再拆分为静态资源文件 + 版本表。
+6. **客户端预测**：从 M1 起对自身移动做本地预测 + 服务端 `seq` 对账纠正；其他实体按 20Hz 快照插值。
+7. **玩法新方向（草案，待细化数值/节奏）**：击杀 Scav 抽狗牌（普通抽）、击杀 Boss 大抽；狗牌绑定正/负面/烂梗词条并通过 StatEngine 叠加；支持大世界/无尽地图流式区块与难度递增；详见 `design.md` §9。

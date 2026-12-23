@@ -394,12 +394,12 @@ CREATE TABLE t_game_config_version (
 
 | 接口 | 方法 | 说明 | 请求 | 响应 |
 |------|------|------|------|------|
-| `/api/game/raid/match` | POST | 匹配战局 | `{mapId, gameMode, squadSize}` | `RaidRoomVO` |
-| `/api/game/raid/create` | POST | 创建房间 | `{mapId, gameMode, squadSize}` | `RaidRoomVO` |
-| `/api/game/raid/join/{roomId}` | POST | 加入房间 | — | `RaidRoomVO` |
-| `/api/game/raid/ready/{roomId}` | POST | 准备就绪 | — | `RaidRoomVO` |
-| `/api/game/raid/start/{roomId}` | POST | 开始战局（房主调用） | — | `RaidStartVO` |
-| `/api/game/raid/seed` | GET | 获取地图种子 | `mapId` | `{seed, templateId}` |
+| `/api/game/raid/match` | POST | 匹配战局 | `{mapTemplateCode, gameMode, squadSize}` | `RaidRoomVO` |
+| `/api/game/raid/create` | POST | 创建房间 | `{mapTemplateCode, gameMode, squadSize}` | `RaidRoomVO` |
+| `/api/game/raid/join/{roomCode}` | POST | 加入房间 | — | `RaidRoomVO` |
+| `/api/game/raid/ready/{roomCode}` | POST | 准备就绪 | — | `RaidRoomVO` |
+| `/api/game/raid/start/{roomCode}` | POST | 开始战局（房主调用） | — | `RaidStartVO` |
+| `/api/game/raid/seed` | GET | 获取地图种子 | `mapTemplateCode` | `{seed, mapTemplateCode}` |
 
 ### 5.5 热更新接口
 
@@ -430,35 +430,37 @@ ws://localhost:8080/ws/game?token={sa-token}
 }
 ```
 
-### 6.3 帧类型定义（GameTypeConstants）
+### 6.3 帧类型定义（GameMessageType / GameTypeConstants）
 
-#### 客户端 → 服务端
+#### 客户端 → 服务端帧类型
+
+> 协议字段统一使用 `*Code`（`userCode`/`roomCode`/`raidCode`/`entityCode`/`targetCode`/`extractPointCode` 等），禁止暴露数据库主键 `id` 与内部 `userId`；帧类型/状态/动作/错误码使用枚举或常量。完整字段与语义以 `docs/game-server-simulation-design.md` §5 为准。
 
 | 类型 | 说明 | data 结构 |
 |------|------|----------|
 | `ping` | 心跳 | `{}` |
-| `room.join` | 加入房间 | `{roomId}` |
-| `room.ready` | 准备就绪 | `{roomId, ready: true}` |
-| `room.leave` | 离开房间 | `{roomId}` |
-| `raid.input` | 玩家输入状态 | `{roomId, keys: ["w","a"], mouseAngle: 1.23, mouseButtons: [0]}` |
-| `raid.fire` | 开火事件 | `{roomId, weaponId, aimAngle, spread}` |
-| `raid.interact` | 交互事件 | `{roomId, targetId, action: "loot/open/door"}` |
-| `raid.reload` | 换弹 | `{roomId, weaponId}` |
-| `raid.extract` | 请求撤离 | `{roomId, extractPointId}` |
+| `room.join` | 加入房间 | `{mapTemplateCode?, mapMode?, mode}` |
+| `room.ready` | 准备就绪 | `{roomCode, ready: true}` |
+| `room.leave` | 离开房间 | `{roomCode}` |
+| `raid.input` | 玩家输入状态 | `{seq, keys, mouseAngle, mouseButtons}` |
+| `raid.fire` | 开火意图 | `{seq, weaponSlot, aimAngle}` |
+| `raid.interact` | 交互事件 | `{seq, targetCode, action}` |
+| `raid.reload` | 换弹 | `{seq, weaponSlot}` |
+| `raid.extract` | 请求撤离 | `{seq, extractPointCode}` |
 
-#### 服务端 → 客户端
+#### 服务端 → 客户端帧类型
 
 | 类型 | 说明 | data 结构 |
 |------|------|----------|
 | `pong` | 心跳响应 | `{serverTime}` |
-| `room.state` | 房间状态广播 | `{roomId, players: [{userId, username, isReady, isHost}], status}` |
-| `raid.start` | 战局开始 | `{roomId, mapId, mapSeed, startTime, duration}` |
-| `raid.state` | 状态同步（15-20Hz） | `{timestamp, players: [{userId, x, y, vx, vy, state, aimAngle}], projectiles: [...]}` |
-| `raid.entity` | 实体事件 | `{event: "spawn/despawn/damage/death", entityId, entityType, data}` |
-| `raid.hit` | 命中判定（服务端权威） | `{attackerId, targetId, limb, damage, penetration, armorDamage}` |
-| `raid.loot` | 物品变更 | `{containerId, items: [{id, itemId, count}]}` |
-| `raid.event` | 随机事件 | `{type: "airdrop/reinforcement/lockdown", position}` |
-| `raid.end` | 战局结束 | `{roomId, status, result: {survivors, loot, exp}}` |
+| `room.state` | 房间状态广播 | `{roomCode, status, players: [{userCode, entityCode, ready}]}` |
+| `raid.start` | 战局开始 | `{protocolVersion, roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, layoutHash, chunks, extractPoints, configVersion, startTick, tickRate, snapshotEveryTicks, durationSeconds, serverTime}` |
+| `raid.snapshot` | 状态同步（60Hz 模拟 / 20Hz 快照） | `{tick, serverTime, players: [{entityCode, userCode, x, y, vx, vy, state, seq}], ai, projectiles}` |
+| `raid.chunk` | 无尽模式增量区块 | `{chunkIndex, chunk}` |
+| `raid.event` | 可靠事件（命中/拾取/爆炸/狗牌抽卡等） | `{eventCode, tick, events: [{type, data}]}` |
+| `raid.hit` | 命中判定（服务端权威） | `{attackerCode, targetCode, limb, damage, ...}` |
+| `raid.loot` | 物品变更 | `{containerCode, items: [{itemInstanceCode, itemCode, count}]}` |
+| `raid.end` | 战局结束 | `{raidCode, status, result}` |
 | `error` | 错误帧 | `{code, message}` |
 | `kick` | 被踢出 | `{reason}` |
 

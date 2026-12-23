@@ -296,9 +296,13 @@
 │   ├── 建材（螺丝、金属、电路板）← 藏身处升级用
 │   ├── 火药、弹壳 ← 弹药制作
 │   └── 草药、化学试剂 ← 医疗制作
-└── 杂物/珍宝
-    ├── 金币、金条、古董 ← 纯卖钱
-    └── 情报文件、硬盘 ← 商人任务/高价值交易物
+├── 杂物/珍宝
+│   ├── 金币、金条、古董 ← 纯卖钱
+│   └── 情报文件、硬盘 ← 商人任务/高价值交易物
+└── 狗牌（肉鸽抽卡）
+    ├── Scav 狗牌 ← 击杀 Scav 普通抽卡掉落
+    ├── Boss 狗牌 ← 击杀 Boss 大抽（稀有/保底/可能带诅咒）
+    └── 绑定正/负面/烂梗词条，局内叠加属性，撤离后可带出收藏（详见 9.4）
 ```
 
 ### 6.2 武器改装（深度自定义）
@@ -415,6 +419,48 @@ Flee（逃跑）──→ 找到掩体后可能反击或继续逃跑
 - **增援**：局内时间过半后，地图刷新额外精英 AI 小队进入。
 - **空投**：地图中央随机降落高价值物资箱，吸引所有 AI 和玩家聚集。
 
+### 9.4 Scav 狗牌抽卡与 Boss 大抽（新方向）
+
+核心思路：把“击杀”直接转化为肉鸽抽卡与属性构筑，形成“杀 Scav 抽小卡、杀 Boss 抽大卡、攒狗牌叠属性”的正反馈。
+
+- **普通抽（Scav）**：击杀 Scav 按配置概率/保底触发一次普通抽卡，产出 Scav 狗牌；狗牌是物品实例，绑定 1~N 条随机词条；局内拾取后即时生效。
+- **大抽（Boss）**：击杀 Boss 触发一次“大抽”——多张狗牌/高稀有度保底/可能附带诅咒或双刃词条，提供强烈的击杀回报与构筑转折点。
+- **词条正负**：
+  - 正面词条：直接增益（伤害、移速、搜刮、耐力等）；
+  - 负面/诅咒词条：带 trade-off 或纯副作用，但可能伴随更高数值收益；
+  - 烂梗词条：风味文本 + 双刃机械效果，兼具节目效果与构筑取舍（见 9.6）。
+- **叠加与收藏（草案，待细化）**：
+  - 局内：狗牌词条通过 `StatEngine` 的 `DogTagProvider` 即时叠加，受槽位/叠加上限/互斥规则限制；
+  - 撤离：带出的狗牌可存入藏身处“狗牌墙/收藏”提供永久成长或解锁抽卡池；死亡/迷失丢失未带出的狗牌；
+  - 数值上限、重复叠加上限、是否赛季重置等待后续确认，避免永久属性无限膨胀。
+- **服务端权威**：抽卡结果由服务端确定性 RNG 子流（`gacha.scav.{killCode}` / `gacha.boss.{killCode}`）生成，客户端只做揭示动画，禁止伪造狗牌/词条。
+
+### 9.5 无尽地图 / 大世界持续推进（新方向）
+
+将“有限时长搜打撤”扩展为可选的 **无尽/深潜模式**，核心体验是“一直突突突、越深入越危险、见好就收还是继续赌”：
+
+- **地图模式**：`STANDARD`（10~20 分钟、有限区块、传统撤离）与 `ENDLESS`（按 `mapSeed + chunkIndex` 流式生成区块，可持续推进的大世界）。
+- **流式生成**：服务端按区块序号确定性生成并下发增量 `raid.chunk`；客户端动态加载/拼接，服务端维护活动窗口并回收远处区块与实体，控制内存。
+- **难度节奏**：随推进距离/区块序号提升威胁等级（AI 数量/装备/精度），周期刷精英/Boss/高价值区/随机事件；形成“高风险高回报”的连续战斗节奏。
+- **检查点与撤离**：每隔若干区块出现检查点/撤离点，玩家可选择带出当前收益撤离，或继续深入；死亡/迷失丢失本轮未带出收益。
+- **实现约束**：标准地图稳定后再接无尽模式；服务端负责区块/导航图/容器/狗牌抽卡权威逻辑，客户端只做渲染与表现；断线重连恢复当前区块及关键状态；后续再做地图预取/缓存与性能优化（性能问题后置，可加机器/优化）。
+
+### 9.6 烂梗/双刃词条池（方向示例）
+
+词条配置包含 `flavorText`（风味文本）+ 数值/条件效果，全部数据驱动、可热更新；以下数值仅为方向示意，实际由配置表调平：
+
+| 词条示例 | 类型 | 效果方向 |
+|---|---|---|
+| **斯拉夫经济学** | 双刃/烂梗 | 卢布越多，商人折扣/收益越高；但死亡/维修时卢布损耗增加（“有钱的烦恼”） |
+| **计划经济** | 双刃/烂梗 | 弹药/补给获取数量 +1；但换弹/购买等待时间变长（“排队”） |
+| **苏联笑话** | 双刃/烂梗 | 脱战后缓慢回复/士气增益；但制造额外噪音，AI 感知范围扩大（“笑太大声”） |
+| **排队买面包** | 双刃 | 搜刮速度提升；背包重量上限/移速小幅下降 |
+| **五年计划** | 条件增益 | 连续命中时伤害逐层提升；脱战/换弹后清零 |
+
+- 词条池按稀有度/区域/威胁等级/来源（Scav/Boss/芯片）配置权重、互斥组与叠加上限；
+- 正面/负面/诅咒/烂梗词条并存，保证“抽到烂梗也有节目效果和构筑价值”，同时核心数值始终可调；
+- 词条定义与风味文本走配置表，后续可批量扩充梗内容，不改模拟代码。
+
 ---
 
 ## 10. 多人联机预留架构（PvPvE）
@@ -425,16 +471,17 @@ Flee（逃跑）──→ 找到掩体后可能反击或继续逃跑
 
 ```typescript
 interface RaidRoom {
-  roomId: string;
-  mapTemplateId: string;      // 地图模板（如"废弃工厂"）
+  roomCode: string;           // 对外房间编码（内部 roomId 不暴露）
+  mapTemplateCode: string;    // 地图模板（如"废弃工厂"）
   mapSeed: string;            // 地图生成种子
+  mapMode: 'STANDARD' | 'ENDLESS';
   maxPlayers: number;         // 人类玩家上限（配置：4 或 6）
   aiRatio: number;            // AI 填充比例（如 0.7 = 7:3）
-  players: Player[];          // 当前人类玩家
+  players: Player[];          // 当前人类玩家（对外只用 userCode）
   aiCount: number;            // 当前 AI 数量（动态补充）
-  status: 'waiting' | 'in_progress' | 'ended';
+  status: RoomStatus;         // 枚举 wire value：WAITING / RUNNING / ENDED
   startTime: number;
-  timeLimit: number;          // 局内时间限制（如 30 分钟）
+  timeLimit: number;          // 标准模式局内时间限制（无尽模式由检查点/撤离规则控制）
 }
 ```
 
@@ -454,11 +501,12 @@ interface RaidRoom {
 
 | 数据类型 | 同步方式 | 说明 |
 |---------|---------|------|
-| **玩家位置/状态** | 状态同步（50~60Hz） | 横版坐标简单，(x, y, velocity, animState) |
-| **射击/命中** | 客户端预测 + 服务端校验 | 服务端做射线检测防外挂 |
+| **玩家位置/状态** | 服务端 60Hz 模拟 + 20Hz 快照插值 | 客户端 60Hz 输入/本地预测，服务端 `seq` 对账纠正；其他实体插值 |
+| **射击/命中** | 客户端意图 + 服务端权威判定 | 客户端只传开火角度/槽位，服务端做射速/弹道/遮挡校验，事件回传表现 |
 | **AI 状态** | 服务端权威计算 + 状态广播 | AI 全部由服务端驱动，客户端纯表现 |
-| **物品/搜刮** | 事件同步 | 容器状态服务端权威，拾取请求服务端仲裁 |
-| **地图生成** | 种子同步 | 服务端生成种子，客户端本地生成相同地图 |
+| **物品/搜刮/狗牌** | 事件同步 + 确定性 RNG | 容器/掉落/抽卡结果服务端权威，客户端只做展示/揭示动画 |
+| **地图生成** | 服务端生成区块列表/增量 chunk | 服务端按 `mapSeed + chunkIndex` 生成并下发，客户端按 `raid.start`/`raid.chunk` 加载拼接（不运行生成器） |
+| **无尽地图** | 区块流式生成 + 活动窗口回收 | 客户端动态加载/缓存区块，检查点/撤离选择由服务端裁决 |
 
 ### 10.4 匹配机制（预留）
 
@@ -583,12 +631,12 @@ backend/src/main/java/com/berry/backend/
 | `/api/game/trader/{traderId}/buy` | POST | 购买商品 | `{goodId, count}` | `BuyResultVO` |
 | `/api/game/trader/{traderId}/barter` | POST | 以物易物 | `{goodId, items: [{itemId, count}]}` | `BarterResultVO` |
 | **战局（联机预留）** | | | | |
-| `/api/game/raid/match` | POST | 匹配战局 | `{mapId, gameMode, squadSize}` | `RaidRoomVO` |
-| `/api/game/raid/create` | POST | 创建房间 | `{mapId, gameMode, squadSize}` | `RaidRoomVO` |
-| `/api/game/raid/join/{roomId}` | POST | 加入房间 | — | `RaidRoomVO` |
-| `/api/game/raid/ready/{roomId}` | POST | 准备就绪 | — | `RaidRoomVO` |
-| `/api/game/raid/start/{roomId}` | POST | 开始战局（房主调用） | — | `RaidStartVO` |
-| `/api/game/raid/seed` | GET | 获取地图种子 | `mapId` | `{seed, templateId}` |
+| `/api/game/raid/match` | POST | 匹配战局 | `{mapTemplateCode, gameMode, squadSize}` | `RaidRoomVO` |
+| `/api/game/raid/create` | POST | 创建房间 | `{mapTemplateCode, gameMode, squadSize, mapMode?}` | `RaidRoomVO` |
+| `/api/game/raid/join/{roomCode}` | POST | 加入房间 | — | `RaidRoomVO` |
+| `/api/game/raid/ready/{roomCode}` | POST | 准备就绪 | — | `RaidRoomVO` |
+| `/api/game/raid/start/{roomCode}` | POST | 开始战局（房主调用） | — | `RaidStartVO` |
+| `/api/game/raid/seed` | GET | 获取地图种子 | `mapTemplateCode` | `{seed, mapTemplateCode}` |
 | **热更新** | | | | |
 | `/api/game/version` | GET | 检查客户端版本 | `platform, currentVersion, channel` | `UpdateCheckVO` |
 
@@ -610,36 +658,38 @@ backend/src/main/java/com/berry/backend/
 **帧格式**（沿用现有 `{type, data}`）：
 
 ```json
-{ "type": "player.move", "data": { "roomId": "xxx", "x": 120, "y": 340 } }
+{ "type": "raid.input", "data": { "seq": 1, "keys": 2, "mouseAngle": 1.23, "mouseButtons": 1 } }
 ```
+
+> 协议字段统一使用 `*Code`（`userCode`/`roomCode`/`raidCode`/`entityCode`/`targetCode`/`extractPointCode` 等），禁止暴露数据库主键 `id` / 内部 `userId`；帧类型、状态、动作、错误码使用枚举/常量。
 
 **客户端 → 服务端帧类型**：
 
 | 类型 | 说明 | data |
 |------|------|------|
 | `ping` | 心跳 | `{}` |
-| `room.join` | 加入房间 | `{roomId}` |
-| `room.ready` | 准备就绪 | `{roomId, ready: true}` |
-| `room.leave` | 离开房间 | `{roomId}` |
-| `raid.input` | 玩家输入状态 | `{roomId, keys: ["w","a"], mouseAngle, mouseButtons}` |
-| `raid.fire` | 开火事件 | `{roomId, weaponId, aimAngle, spread}` |
-| `raid.interact` | 交互事件 | `{roomId, targetId, action}` |
-| `raid.reload` | 换弹 | `{roomId, weaponId}` |
-| `raid.extract` | 请求撤离 | `{roomId, extractPointId}` |
+| `room.join` | 加入房间 | `{mapTemplateCode?, mapMode?, mode}` |
+| `room.ready` | 准备就绪 | `{roomCode, ready: true}` |
+| `room.leave` | 离开房间 | `{roomCode}` |
+| `raid.input` | 玩家输入状态 | `{seq, keys, mouseAngle, mouseButtons}` |
+| `raid.fire` | 开火事件 | `{seq, weaponSlot, aimAngle}` |
+| `raid.interact` | 交互事件 | `{seq, targetCode, action}` |
+| `raid.reload` | 换弹 | `{seq, weaponSlot}` |
+| `raid.extract` | 请求撤离 | `{seq, extractPointCode}` |
 
 **服务端 → 客户端帧类型**：
 
 | 类型 | 说明 | data |
 |------|------|------|
 | `pong` | 心跳响应 | `{serverTime}` |
-| `room.state` | 房间状态广播 | `{roomId, players: [...], status}` |
-| `raid.start` | 战局开始 | `{roomId, mapId, mapSeed, startTime, duration}` |
-| `raid.state` | 状态同步（15-20Hz） | `{timestamp, players: [...], projectiles: [...]}` |
-| `raid.entity` | 实体事件 | `{event, entityId, entityType, data}` |
-| `raid.hit` | 命中判定（权威） | `{attackerId, targetId, limb, damage, ...}` |
-| `raid.loot` | 物品变更 | `{containerId, items: [...]}` |
-| `raid.event` | 随机事件 | `{type, position}` |
-| `raid.end` | 战局结束 | `{roomId, status, result}` |
+| `room.state` | 房间状态广播 | `{roomCode, status, players: [{userCode, entityCode, ready}]}` |
+| `raid.start` | 战局开始 | `{protocolVersion, roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, layoutHash, chunks, extractPoints, configVersion, startTick, tickRate, snapshotEveryTicks, durationSeconds, serverTime}` |
+| `raid.snapshot` | 状态同步（60Hz 模拟 / 20Hz 快照） | `{tick, serverTime, players: [{entityCode, userCode, x, y, vx, vy, state, seq}], ai, projectiles}` |
+| `raid.chunk` | 无尽模式增量区块 | `{chunkIndex, chunk}` |
+| `raid.event` | 可靠事件（命中/拾取/爆炸/狗牌抽卡等） | `{eventCode, tick, events: [{type, data}]}` |
+| `raid.hit` | 命中判定（权威，兼容事件） | `{attackerCode, targetCode, limb, damage, ...}` |
+| `raid.loot` | 物品变更 | `{containerCode, items: [{itemInstanceCode, itemCode, count}]}` |
+| `raid.end` | 战局结束 | `{raidCode, status, result}` |
 | `error` | 错误帧 | `{code, message}` |
 | `kick` | 被踢出 | `{reason}` |
 
@@ -888,10 +938,11 @@ CREATE TABLE t_game_config_version (
 | **MVP 0** | 核心循环跑通 | 藏身处仓库 + 装备台 + 1 张测试地图（固定）+ 基础射击 + 1 个撤离点 + 服务端存档同步 |
 | **MVP 1** | 搜打撤完整体验 | 随机物资分布 + 3 种 AI + 保险箱机制 + 死亡掉落 + 战后结算 |
 | **MVP 2** | 藏身处深度 | 武器改装系统 + 商人任务线 + 跳蚤市场 + 藏身处整体升级 |
-| **MVP 3** | 地图随机化 | 区块池系统 + 种子生成 + 2 张地图模板 |
-| **MVP 4** | 肉鸽调味 | 技能芯片 + 随机事件 + Boss 战 + 威胁等级动态调整 |
+| **MVP 3** | 地图随机化 | 区块池系统 + 种子生成 + 2 张地图模板（预留大世界/无尽流式区块扩展） |
+| **MVP 4** | 肉鸽调味 | 技能芯片 + 随机事件 + Boss 战 + 威胁等级动态调整 + **狗牌抽卡/烂梗词条** |
 | **MVP 5** | 联机准备 | 后端房间模型 + WebSocket 框架 + AI 填充逻辑（先 AI-only 测试） |
 | **MVP 6** | PvPvE | 真人玩家加入 + 匹配系统 + 反作弊基础（服务端射线校验） |
+| **MVP 7** | 无尽深潜（可选扩展） | 无尽地图/大世界区块流式生成 + 检查点撤离 + 狗牌收藏成长（玩法数值待细化） |
 
 ---
 
@@ -899,6 +950,8 @@ CREATE TABLE t_game_config_version (
 
 1. ~~**美术风格**：~~ **已确定：像素风为主，改枪界面使用高清模型展示，局内战斗使用精简像素模型。**
 2. ~~**视角**：~~ **已确定：纯横版侧视（如《合金弹头》）。**
-3. **单局时长**：目标 10~20 分钟，地图尺寸倾向于做大（性能允许前提下），提供充分探索空间。
+3. **单局时长**：标准模式目标 10~20 分钟，地图尺寸倾向于做大（性能允许前提下）；另有 **无尽/深潜模式** 作为大世界持续推进玩法（节奏/检查点撤离规则待细化）。
 4. ~~**经济模型**：~~ **已确定：允许商人以物易物 + 货币购买，高价值商品限量刷新。**
 5. ~~**SCAV 模式**：~~ **已确定：加入"流浪者模式"（SCAV 变体）。**
+6. **狗牌抽卡/永久成长**：方向已确定（杀 Scav 普通抽、杀 Boss 大抽、狗牌绑定正/负面/烂梗词条、攒狗牌叠属性）；局内生效/撤离收藏/永久成长比例/赛季重置/叠加上限待数值设计确认。
+7. **烂梗词条**：方向已确定（数据驱动的风味文本 + 双刃效果，如斯拉夫经济学/苏联笑话/计划经济等）；梗的密度、正负比例与数值平衡待配置表调优。

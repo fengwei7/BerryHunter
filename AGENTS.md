@@ -141,16 +141,18 @@ catch (GameException e) { ... }
 
 ## 六、常量与枚举
 
-- **禁止魔法字符串**。
-- 模块级非枚举常量放 `constant/XxxConstants.java`：`public final class` + `private` 构造器。
-- 类型/状态/角色等离散值语义放 `enums/` 包内枚举。
-- WebSocket 帧类型按模块拆分：通用类型在 `common/infra/ws/WsTypeConstants`，业务类型在 `modules/{module}/websocket/XxxTypeConstants`。
+- **禁止魔法字符串/魔法数字**。
+- 离散值/状态/类型/动作/错误码等**尽量使用枚举**（`enums/` 包），枚举携带稳定的 wire value（字符串/整数）并集中处理序列化/反序列化。
+- 模块级非枚举常量放 `constant/XxxConstants.java`：`public final class` + `private` 构造器；JSON 字段名、默认值、阈值等集中定义。
+- WebSocket 帧类型按模块拆分：通用类型在 `common/infra/ws/WsTypeConstants`，业务类型在 `modules/{module}/websocket/XxxTypeConstants`（优先枚举化）。
+- 新增协议字段/枚举 wire value 时前后端同步更新并覆盖契约测试。
 
 ## 七、用户标识约定
 
 - **客户端使用 `userCode`（UUID 字符串）**作为用户唯一标识。
-- **`userId`（Long）不暴露给客户端**，仅用于内部关联、数据库查询。
-- Controller/VO 中对外暴露 `code`，内部 Service/Repository 使用 `id`。
+- **数据库主键 `Long id`（含 `userId`）不暴露给客户端**，仅用于内部关联、数据库查询。
+- 所有对外标识统一使用 `*Code` 命名：`userCode`、`roomCode`、`raidCode`、`entityCode`、`mapTemplateCode`、`targetCode`、`extractPointCode`、`itemInstanceCode`、`containerCode`、`eventCode` 等；协议帧/DTO/VO 中禁止出现内部 `id`。
+- Controller/VO 中对外暴露 `code`/`*Code`，内部 Service/Repository 使用 `id`；Entity 与对外 DTO/VO 通过 MapStruct/协议转换层隔离。
 
 ## 八、WebSocket 规范
 
