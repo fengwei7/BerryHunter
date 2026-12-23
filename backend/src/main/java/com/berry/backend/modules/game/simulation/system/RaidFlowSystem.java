@@ -6,6 +6,7 @@ import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.component.ContainerComponent;
 import com.berry.backend.modules.game.simulation.component.HealthComponent;
+import com.berry.backend.modules.game.simulation.component.InputComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
@@ -113,6 +114,16 @@ public final class RaidFlowSystem implements System {
             return;
         }
         slot.setConnected(true);
+        // 新连接使用新的输入 seq 序列，重置基准并清空旧连接残留的移动/射击按键
+        slot.setLastProcessedSeq(0);
+        SimEntity playerEntity = ctx.world().getById(slot.getEntityId());
+        if (playerEntity != null) {
+            InputComponent input = playerEntity.get(InputComponent.class);
+            if (input != null) {
+                input.setKeys(0);
+                input.setMouseButtons(0);
+            }
+        }
         ctx.sendTo(slot.getUserCode(), GameMessageType.ROOM_STATE, buildRoomState(ctx));
         if (ctx.state() == RoomState.RUNNING) {
             ctx.sendTo(slot.getUserCode(), GameMessageType.RAID_START, buildRaidStart(ctx));

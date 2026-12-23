@@ -6,6 +6,7 @@ import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
+import com.berry.backend.modules.game.simulation.protocol.InputKeys;
 import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
 import org.junit.jupiter.api.Test;
 
@@ -56,9 +57,16 @@ class GameSimulationEngineTest {
                 && d.frame().type().equals(GameMessageType.RAID_START.wire())));
         assertTrue(deliveries.stream().anyMatch(d -> d.frame().type().equals(GameMessageType.RAID_SNAPSHOT.wire())));
 
+        // 先推进旧连接输入 seq，再重连：新连接 seq 应从 1 重新被接受
+        assertTrue(engine.submit("user-code-1", new GameCommand.Input(
+                "user-code-1", 5, InputKeys.RIGHT, 0.0, 0, 0)));
+        scheduler.runAll();
+        assertEquals(5, room.findPlayer("user-code-1").getLastProcessedSeq());
+
         // 重连已有房间：沿用原房间，重新下发 room.state / raid.start
         assertTrue(engine.reconnect("user-code-1"));
         scheduler.runAll();
+        assertEquals(0, room.findPlayer("user-code-1").getLastProcessedSeq());
         long startCount = deliveries.stream()
                 .filter(d -> d.userCode().equals("user-code-1")
                         && d.frame().type().equals(GameMessageType.RAID_START.wire()))
@@ -66,6 +74,10 @@ class GameSimulationEngineTest {
         assertEquals(2, startCount);
         assertTrue(deliveries.stream().anyMatch(d -> d.userCode().equals("user-code-1")
                 && d.frame().type().equals(GameMessageType.ROOM_STATE.wire())));
+        assertTrue(engine.submit("user-code-1", new GameCommand.Input(
+                "user-code-1", 1, InputKeys.LEFT, 0.0, 0, 0)));
+        scheduler.runAll();
+        assertEquals(1, room.findPlayer("user-code-1").getLastProcessedSeq());
 
         GameException duplicate = assertThrows(GameException.class, () ->
                 engine.createSoloRoom("user-code-1", "factory", MapGenerationMode.STANDARD,

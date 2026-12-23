@@ -234,6 +234,7 @@ export class GameScene extends Phaser.Scene {
   private retryEnterRaid(): void {
     if (this.started || this.returningToHideout) return;
     this.closePanels();
+    InputManager.clearState();
     this.hintText.setText('正在重新连接并进入战局...');
     // 给服务端一点时间清理上一局残留房间（服务端收到冲突时会主动投递离开命令）
     this.time.delayedCall(400, () => {
@@ -287,6 +288,8 @@ export class GameScene extends Phaser.Scene {
     this.mapWidthTiles = payload.mapGeometry.widthTiles;
     this.mapHeightTiles = payload.mapGeometry.heightTiles;
     this.mapTileSize = payload.mapGeometry.tileSize || 32;
+    // 重连时重新创建预测器，等待第一帧权威快照把自身位置对齐，避免沿用旧预测状态产生回退抽搐
+    this.predictor = new LocalPredictor();
     this.predictor.setMap(payload.mapGeometry);
     this.buildMapGraphics(payload);
     this.stateText.setText(`战局 ${payload.mapMode} / ${payload.mapSeed.slice(0, 8)}`);
