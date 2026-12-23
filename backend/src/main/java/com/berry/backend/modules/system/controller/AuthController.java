@@ -27,16 +27,16 @@ public class AuthController {
     private final SysUserService sysUserService;
     private final ApplicationEventPublisher eventPublisher;
 
-    @Debounce
+    @Debounce(intervalSeconds = 1)
     @PostMapping("/register")
-    @RateLimit(key = "ip", maxRequests = 10, windowSeconds = 3600, message = "注册过于频繁，请稍后再试")
+    @RateLimit(key = "ip", maxRequests = 10, windowSeconds = 600, message = "注册过于频繁，请稍后再试")
     public Result<UserVO> register(@Valid @RequestBody RegisterDTO dto) {
         return Result.success(sysUserService.register(dto));
     }
 
     @Debounce(intervalSeconds = 1)
     @PostMapping("/login")
-    @RateLimit(key = "ip", maxRequests = 5, windowSeconds = 300, message = "登录尝试过于频繁，请稍后再试")
+    @RateLimit(key = "ip", maxRequests = 10, windowSeconds = 300, message = "登录尝试过于频繁，请稍后再试")
     public Result<String> login(@Valid @RequestBody LoginDTO dto) {
         String token = sysUserService.login(dto);
         return Result.success(token);

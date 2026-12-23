@@ -32,6 +32,13 @@ mybatis-plus:
       logic-not-delete-value: 0
   mapper-locations: classpath*:/mapper/**/*.xml
 
+# 开发阶段默认关闭登录/注册防抖与限流，便于本地联调；上线建议设为 true
+security:
+  debounce:
+    enabled: ${SECURITY_DEBOUNCE_ENABLED:false}
+  rate-limit:
+    enabled: ${SECURITY_RATE_LIMIT_ENABLED:false}
+
 # Sa-Token
 sa-token:
   token-name: Token

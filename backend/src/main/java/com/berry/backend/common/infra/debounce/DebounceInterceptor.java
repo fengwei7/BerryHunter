@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.berry.backend.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -22,9 +23,12 @@ public class DebounceInterceptor implements HandlerInterceptor {
 
     private final DebounceStore debounceStore;
 
+    @Value("${security.debounce.enabled:true}")
+    private boolean enabled;
+
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        if (!(handler instanceof HandlerMethod)) {
+        if (!enabled || !(handler instanceof HandlerMethod)) {
             return true;
         }
         Method method = ((HandlerMethod) handler).getMethod();
