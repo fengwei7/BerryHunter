@@ -97,8 +97,18 @@ export class HideoutScene extends Phaser.Scene {
     });
 
     // 出发按钮
-    this.createPrimaryButton(width / 2, height - 100, '⚔️ DEPLOY (出发)', () => {
+    this.createPrimaryButton(width / 2, height - 130, '⚔️ DEPLOY (出发)', () => {
       this.openDeploy();
+    });
+
+    this.createFacilityButton(width / 2, height - 60, '👥 多人匹配 (2人测试)', () => {
+      GameManager.getInstance().switchScene(SceneKey.GAME, {
+        mapTemplateCode: 'factory',
+        mapSeed: `duo_${Date.now()}`,
+        durationSeconds: 1800,
+        matchmaking: true,
+        maxPlayers: 2,
+      });
     });
 
     // 绑定音频

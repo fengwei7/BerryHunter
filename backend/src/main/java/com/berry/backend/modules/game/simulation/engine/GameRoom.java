@@ -90,6 +90,7 @@ public final class GameRoom implements RoomContext {
     private final MapGenerationMode mapMode;
     private final String mapSeed;
     private final int durationSeconds;
+    private final int maxPlayers;
     private final ConfigSnapshot config;
     private final SimulationSettings settings;
     private final SimClock clock;
@@ -137,25 +138,40 @@ public final class GameRoom implements RoomContext {
     public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
                     MapGenerationMode mapMode, String mapSeed, int durationSeconds,
                     ConfigSnapshot config, SimulationSettings settings) {
+        this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings, 1);
+    }
+
+    public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
+                    MapGenerationMode mapMode, String mapSeed, int durationSeconds,
+                    ConfigSnapshot config, SimulationSettings settings, int maxPlayers) {
         this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
                 testArenaGeneratedMap(mapTemplateCode, mapSeed, mapMode),
-                defaultSystems(CombatConfig.defaults()));
+                defaultSystems(CombatConfig.defaults()), maxPlayers);
     }
 
     public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
                     MapGenerationMode mapMode, String mapSeed, int durationSeconds,
                     ConfigSnapshot config, SimulationSettings settings, GeneratedMap generatedMap) {
         this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
-                generatedMap, defaultSystems(CombatConfig.defaults()));
+                generatedMap, defaultSystems(CombatConfig.defaults()), 1);
+    }
+
+    public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
+                    MapGenerationMode mapMode, String mapSeed, int durationSeconds,
+                    ConfigSnapshot config, SimulationSettings settings, GeneratedMap generatedMap,
+                    int maxPlayers) {
+        this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
+                generatedMap, defaultSystems(CombatConfig.defaults()), maxPlayers);
     }
 
     private GameRoom(String roomCode, String raidCode, String mapTemplateCode,
                      MapGenerationMode mapMode, String mapSeed, int durationSeconds,
                      ConfigSnapshot config, SimulationSettings settings,
-                     GeneratedMap generatedMap, List<System> systems) {
+                     GeneratedMap generatedMap, List<System> systems, int maxPlayers) {
         this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
                 generatedMap.tileMap(), generatedMap.chunkPlacements(), generatedMap.extractPoints(),
-                generatedMap.layoutHash(), generatedMap.lootAnchors(), generatedMap.aiSpawns(), systems);
+                generatedMap.layoutHash(), generatedMap.lootAnchors(), generatedMap.aiSpawns(), systems,
+                maxPlayers);
     }
 
     private GameRoom(String roomCode, String raidCode, String mapTemplateCode,
@@ -163,13 +179,15 @@ public final class GameRoom implements RoomContext {
                      ConfigSnapshot config, SimulationSettings settings,
                      TileMap tileMap, List<ChunkPlacement> chunkPlacements,
                      List<ExtractPointInfo> extractPoints, String layoutHash,
-                     List<LootAnchor> lootAnchors, List<AiSpawnAnchor> aiSpawns, List<System> systems) {
+                     List<LootAnchor> lootAnchors, List<AiSpawnAnchor> aiSpawns, List<System> systems,
+                     int maxPlayers) {
         this.roomCode = roomCode;
         this.raidCode = raidCode;
         this.mapTemplateCode = mapTemplateCode;
         this.mapMode = mapMode;
         this.mapSeed = mapSeed;
         this.durationSeconds = durationSeconds;
+        this.maxPlayers = Math.max(1, maxPlayers);
         this.config = config == null ? ConfigSnapshot.empty() : config;
         this.settings = settings;
         this.clock = new SimClock(settings.tickRate());
@@ -419,6 +437,15 @@ public final class GameRoom implements RoomContext {
     }
 
     @Override
+    public int maxPlayers() {
+        return maxPlayers;
+    }
+
+    public int playerCount() {
+        return players.size();
+    }
+
+    @Override
     public void markRunning() {
         if (state == RoomState.WAITING) {
             state = RoomState.RUNNING;
@@ -437,7 +464,7 @@ public final class GameRoom implements RoomContext {
 
     @Override
     public boolean registerPlayer(String userCode) {
-        if (players.containsKey(userCode)) {
+        if (players.containsKey(userCode) || players.size() >= maxPlayers) {
             return false;
         }
         SimEntity entity = world.spawn(EntityType.PLAYER);
@@ -495,6 +522,19 @@ public final class GameRoom implements RoomContext {
         long eventCode = nextEventCode++;
         broadcast(GameMessageType.RAID_EVENT,
                 new RaidEventPayload(eventCode, clock.tick(), events));
+    }
+
+    @Override
+    public boolean removePlayer(String userCode) {
+        PlayerSlot slot = players.remove(userCode);
+        if (slot == null) {
+            return false;
+        }
+        SimEntity entity = world.getById(slot.getEntityId());
+        if (entity != null) {
+            world.remove(entity);
+        }
+        return true;
     }
 
     @Override

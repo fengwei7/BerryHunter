@@ -53,19 +53,32 @@ public final class RaidFlowSystem implements System {
     public void handleCommand(RoomContext ctx, GameCommand command) {
         if (command instanceof GameCommand.JoinRoom join) {
             handleJoin(ctx, join);
+        } else if (command instanceof GameCommand.JoinLobby joinLobby) {
+            handleJoinLobby(ctx, joinLobby);
+        } else if (command instanceof GameCommand.StartRaid startRaid) {
+            if (ctx.state() == RoomState.WAITING && isHost(ctx, startRaid.userCode())) {
+                startRaid(ctx);
+            }
         } else if (command instanceof GameCommand.ReadyRoom ready) {
             PlayerSlot slot = ctx.findPlayer(ready.userCode());
             if (slot != null) {
                 slot.setReady(ready.ready());
                 ctx.broadcast(GameMessageType.ROOM_STATE, buildRoomState(ctx));
+                if (ctx.state() == RoomState.WAITING && allReady(ctx)) {
+                    startRaid(ctx);
+                }
             }
         } else if (command instanceof GameCommand.Extract) {
             if (ctx.state() == RoomState.RUNNING) {
                 ctx.endRaid(RaidStatus.EXTRACTED);
             }
-        } else if (command instanceof GameCommand.LeaveRoom) {
-            if (ctx.state() == RoomState.RUNNING) {
-                ctx.endRaid(RaidStatus.ABORTED);
+        } else if (command instanceof GameCommand.LeaveRoom leaveRoom) {
+            if (ctx.removePlayer(leaveRoom.userCode())) {
+                if (ctx.players().isEmpty()) {
+                    ctx.endRaid(RaidStatus.ABORTED);
+                } else {
+                    ctx.broadcast(GameMessageType.ROOM_STATE, buildRoomState(ctx));
+                }
             }
         }
     }
@@ -90,10 +103,21 @@ public final class RaidFlowSystem implements System {
     }
 
     private void handleJoin(RoomContext ctx, GameCommand.JoinRoom join) {
-        if (ctx.state() != RoomState.WAITING) {
+        if (ctx.state() != RoomState.WAITING || !ctx.registerPlayer(join.userCode())) {
             return;
         }
-        if (!ctx.registerPlayer(join.userCode())) {
+        startRaid(ctx);
+    }
+
+    private void handleJoinLobby(RoomContext ctx, GameCommand.JoinLobby joinLobby) {
+        if (ctx.state() != RoomState.WAITING || !ctx.registerPlayer(joinLobby.userCode())) {
+            return;
+        }
+        ctx.broadcast(GameMessageType.ROOM_STATE, buildRoomState(ctx));
+    }
+
+    private void startRaid(RoomContext ctx) {
+        if (ctx.state() != RoomState.WAITING) {
             return;
         }
         spawnContainers(ctx);
@@ -101,6 +125,24 @@ public final class RaidFlowSystem implements System {
         ctx.markRunning();
         ctx.broadcast(GameMessageType.ROOM_STATE, buildRoomState(ctx));
         ctx.broadcast(GameMessageType.RAID_START, buildRaidStart(ctx));
+    }
+
+    private boolean isHost(RoomContext ctx, String userCode) {
+        for (PlayerSlot slot : ctx.players()) {
+            return slot.getUserCode().equals(userCode);
+        }
+        return false;
+    }
+
+    private boolean allReady(RoomContext ctx) {
+        boolean hasAny = false;
+        for (PlayerSlot slot : ctx.players()) {
+            hasAny = true;
+            if (!slot.isReady()) {
+                return false;
+            }
+        }
+        return hasAny;
     }
 
     private void spawnContainers(RoomContext ctx) {
@@ -126,7 +168,7 @@ public final class RaidFlowSystem implements System {
         for (PlayerSlot slot : ctx.players()) {
             playerInfos.add(new RoomPlayerInfo(slot.getUserCode(), slot.getEntityCode(), slot.isReady()));
         }
-        return new RoomStatePayload(ctx.roomCode(), ctx.state().wire(), playerInfos);
+        return new RoomStatePayload(ctx.roomCode(), ctx.state().wire(), ctx.maxPlayers(), playerInfos);
     }
 
     private RaidStartPayload buildRaidStart(RoomContext ctx) {

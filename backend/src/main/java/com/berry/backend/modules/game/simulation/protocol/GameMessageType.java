@@ -10,6 +10,8 @@ public enum GameMessageType {
 
     // 客户端 -> 服务端
     ROOM_JOIN("room.join"),
+    ROOM_MATCH("room.match"),
+    ROOM_START("room.start"),
     ROOM_READY("room.ready"),
     ROOM_LEAVE("room.leave"),
     RAID_INPUT("raid.input"),

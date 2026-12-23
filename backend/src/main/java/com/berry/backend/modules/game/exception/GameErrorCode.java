@@ -19,6 +19,9 @@ public enum GameErrorCode implements ErrorCode {
     // 战局相关
     RAID_IN_PROGRESS(409, "已有进行中的战局"),
     RAID_NOT_FOUND(404, "战局不存在"),
+    ROOM_NOT_FOUND(404, "房间不存在"),
+    ROOM_FULL(409, "房间已满员"),
+    ROOM_NOT_WAITING(409, "房间已开始或结束"),
 
     // 物品/经济相关
     INSUFFICIENT_FUNDS(400, "资金不足"),

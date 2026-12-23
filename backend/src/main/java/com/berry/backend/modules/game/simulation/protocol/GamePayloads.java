@@ -16,7 +16,8 @@ public final class GamePayloads {
     public record RoomPlayerInfo(String userCode, String entityCode, boolean ready) {
     }
 
-    public record RoomStatePayload(String roomCode, String status, List<RoomPlayerInfo> players) {
+    public record RoomStatePayload(String roomCode, String status, int maxPlayers,
+                                   List<RoomPlayerInfo> players) {
     }
 
     public record ChunkPlacement(String chunkCode, int x, int y) {

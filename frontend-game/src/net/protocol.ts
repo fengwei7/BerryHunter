@@ -12,6 +12,8 @@ export const DEFAULT_RAID_DURATION_SECONDS = 1800;
 export enum GameMessageType {
   // 客户端 -> 服务端
   RoomJoin = 'room.join',
+  RoomMatch = 'room.match',
+  RoomStart = 'room.start',
   RoomReady = 'room.ready',
   RoomLeave = 'room.leave',
   RaidInput = 'raid.input',
@@ -97,6 +99,7 @@ export interface RoomPlayerInfo {
 export interface RoomStatePayload {
   roomCode: string;
   status: string;
+  maxPlayers: number;
   players: RoomPlayerInfo[];
 }
 

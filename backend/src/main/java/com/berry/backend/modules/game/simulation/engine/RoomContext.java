@@ -68,6 +68,8 @@ public interface RoomContext {
 
     RoomState state();
 
+    int maxPlayers();
+
     void markRunning();
 
     PlayerSlot findPlayer(String userCode);
@@ -75,6 +77,8 @@ public interface RoomContext {
     Collection<PlayerSlot> players();
 
     boolean registerPlayer(String userCode);
+
+    boolean removePlayer(String userCode);
 
     void broadcast(GameMessageType type, Object data);
 

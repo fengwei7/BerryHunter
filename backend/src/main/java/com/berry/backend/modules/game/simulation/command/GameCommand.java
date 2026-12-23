@@ -7,6 +7,8 @@ import com.berry.backend.modules.game.simulation.protocol.InteractAction;
  */
 public sealed interface GameCommand permits
         GameCommand.JoinRoom,
+        GameCommand.JoinLobby,
+        GameCommand.StartRaid,
         GameCommand.LeaveRoom,
         GameCommand.ReadyRoom,
         GameCommand.Input,
@@ -19,6 +21,12 @@ public sealed interface GameCommand permits
         GameCommand.Ack {
 
     record JoinRoom(String userCode) implements GameCommand {
+    }
+
+    record JoinLobby(String userCode) implements GameCommand {
+    }
+
+    record StartRaid(String userCode) implements GameCommand {
     }
 
     record LeaveRoom(String userCode) implements GameCommand {

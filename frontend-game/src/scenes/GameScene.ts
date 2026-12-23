@@ -41,6 +41,10 @@ export class GameScene extends Phaser.Scene {
   private mapTemplateCode = 'factory';
   private mapSeed?: string;
   private durationSeconds?: number;
+  private matchmaking = false;
+  private maxPlayers?: number;
+  private roomCode?: string;
+  private readySent = false;
 
   private predictor = new LocalPredictor();
   private started = false;
@@ -84,10 +88,16 @@ export class GameScene extends Phaser.Scene {
     super({ key: SceneKey.GAME });
   }
 
-  init(data: { mapTemplateCode?: string; mapId?: string; mapSeed?: string; durationSeconds?: number }): void {
+  init(data: {
+    mapTemplateCode?: string; mapId?: string; mapSeed?: string;
+    durationSeconds?: number; matchmaking?: boolean; maxPlayers?: number; roomCode?: string;
+  }): void {
     this.mapTemplateCode = data?.mapTemplateCode || data?.mapId || 'factory';
     this.mapSeed = data?.mapSeed;
     this.durationSeconds = data?.durationSeconds;
+    this.matchmaking = !!data?.matchmaking;
+    this.maxPlayers = data?.maxPlayers;
+    this.roomCode = data?.roomCode;
   }
 
   create(): void {
@@ -127,11 +137,23 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.raidClient.connect();
-    this.raidClient.join(this.userCode, {
-      mapTemplateCode: this.mapTemplateCode,
-      mapSeed: this.mapSeed,
-      durationSeconds: this.durationSeconds,
-    });
+    if (this.matchmaking) {
+      this.raidClient.match(this.userCode, {
+        mapTemplateCode: this.mapTemplateCode,
+        mapSeed: this.mapSeed,
+        durationSeconds: this.durationSeconds,
+        maxPlayers: this.maxPlayers ?? 2,
+      });
+    } else {
+      this.raidClient.join(this.userCode, {
+        mapTemplateCode: this.mapTemplateCode,
+        mapSeed: this.mapSeed,
+        durationSeconds: this.durationSeconds,
+        roomCode: this.roomCode,
+        mode: this.roomCode ? 'multiplayer' : 'solo',
+        maxPlayers: this.maxPlayers,
+      });
+    }
   }
 
   private createHud(): void {
@@ -151,9 +173,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleRoomState(payload: RoomStatePayload): void {
-    this.stateText.setText(`房间: ${payload.status}`);
+    this.stateText.setText(`房间 ${payload.roomCode.slice(0, 12)}: ${payload.status} (${payload.players.length}/${payload.maxPlayers})`);
     const self = payload.players.find((p) => p.userCode === this.userCode);
     if (self) this.selfEntityCode = self.entityCode;
+    if (this.matchmaking && payload.status === 'waiting' && self && !self.ready && !this.readySent) {
+      this.readySent = true;
+      this.raidClient.setReady(true);
+    }
+    if (!this.started) {
+      this.hintText.setText(`等待房间开始... (${payload.players.length}/${payload.maxPlayers})`);
+    }
   }
 
   private handleStart(payload: RaidStartPayload): void {

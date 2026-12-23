@@ -58,7 +58,23 @@ public final class GameSimulationEngine implements AutoCloseable {
 
     public GameRoom createSoloRoom(String userCode, String mapTemplateCode, MapGenerationMode mapMode,
                                    String mapSeed, int durationSeconds, ConfigSnapshot config) {
-        String existingRoomCode = roomCodeByUser.get(userCode);
+        return createRoomInternal(userCode, mapTemplateCode, mapMode, mapSeed, durationSeconds,
+                config, 1, true);
+    }
+
+    /**
+     * 创建多人房间（WAITING 状态，等待其他玩家加入/准备；房主可 room.start 或全员 ready 开始）。
+     */
+    public GameRoom createRoom(String hostUserCode, String mapTemplateCode, MapGenerationMode mapMode,
+                               String mapSeed, int durationSeconds, ConfigSnapshot config, int maxPlayers) {
+        return createRoomInternal(hostUserCode, mapTemplateCode, mapMode, mapSeed, durationSeconds,
+                config, Math.max(1, maxPlayers), false);
+    }
+
+    private synchronized GameRoom createRoomInternal(String hostUserCode, String mapTemplateCode,
+                                        MapGenerationMode mapMode, String mapSeed, int durationSeconds,
+                                        ConfigSnapshot config, int maxPlayers, boolean autoStart) {
+        String existingRoomCode = roomCodeByUser.get(hostUserCode);
         if (existingRoomCode != null && roomsByCode.containsKey(existingRoomCode)) {
             throw new GameException(GameErrorCode.RAID_IN_PROGRESS);
         }
@@ -66,12 +82,59 @@ public final class GameSimulationEngine implements AutoCloseable {
         String raidCode = "raid-" + UUID.randomUUID();
         GeneratedMap generatedMap = mapGenerator.generate(mapTemplateCode, mapSeed, mapMode);
         GameRoom room = new GameRoom(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed,
-                durationSeconds, config, settings, generatedMap);
+                durationSeconds, config, settings, generatedMap, maxPlayers);
         roomsByCode.put(roomCode, room);
-        roomCodeByUser.put(userCode, roomCode);
-        room.submit(new GameCommand.JoinRoom(userCode));
+        roomCodeByUser.put(hostUserCode, roomCode);
+        room.submit(autoStart ? new GameCommand.JoinRoom(hostUserCode)
+                : new GameCommand.JoinLobby(hostUserCode));
         scheduleRoom(room);
         return room;
+    }
+
+    public synchronized boolean joinLobby(String userCode, String roomCode) {
+        GameRoom room = roomsByCode.get(roomCode);
+        if (room == null) {
+            throw new GameException(GameErrorCode.ROOM_NOT_FOUND);
+        }
+        if (room.getState() != RoomState.WAITING) {
+            throw new GameException(GameErrorCode.ROOM_NOT_WAITING);
+        }
+        if (room.playerCount() >= room.maxPlayers()) {
+            throw new GameException(GameErrorCode.ROOM_FULL);
+        }
+        String existing = roomCodeByUser.get(userCode);
+        if (existing != null && roomsByCode.containsKey(existing) && !existing.equals(roomCode)) {
+            throw new GameException(GameErrorCode.RAID_IN_PROGRESS);
+        }
+        roomCodeByUser.put(userCode, roomCode);
+        room.submit(new GameCommand.JoinLobby(userCode));
+        return true;
+    }
+
+    /**
+     * 匹配：加入已有未满的 WAITING 同模板房间，否则创建新房间并作为房主。
+     */
+    public synchronized GameRoom matchOrCreateRoom(String userCode, String mapTemplateCode, MapGenerationMode mapMode,
+                                      String mapSeed, int durationSeconds, ConfigSnapshot config,
+                                      int maxPlayers) {
+        int capacity = Math.max(1, maxPlayers);
+        String existingRoomCode = roomCodeByUser.get(userCode);
+        if (existingRoomCode != null && roomsByCode.containsKey(existingRoomCode)) {
+            throw new GameException(GameErrorCode.RAID_IN_PROGRESS);
+        }
+        List<GameRoom> candidates = roomsByCode.values().stream()
+                .filter(r -> r.getState() == RoomState.WAITING
+                        && r.mapTemplateCode().equals(mapTemplateCode)
+                        && r.maxPlayers() == capacity
+                        && r.playerCount() < r.maxPlayers())
+                .sorted(java.util.Comparator.comparing(GameRoom::roomCode))
+                .toList();
+        if (!candidates.isEmpty()) {
+            GameRoom room = candidates.get(0);
+            joinLobby(userCode, room.roomCode());
+            return room;
+        }
+        return createRoom(userCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, capacity);
     }
 
     public boolean submit(String userCode, GameCommand command) {

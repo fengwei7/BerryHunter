@@ -49,6 +49,8 @@ public class GameRaidServiceImpl implements GameRaidService {
             JsonNode data = frame.data();
             switch (type) {
                 case ROOM_JOIN -> handleJoin(userCode, data);
+                case ROOM_MATCH -> handleMatch(userCode, data);
+                case ROOM_START -> submitOrError(userCode, new GameCommand.StartRaid(userCode));
                 case ROOM_LEAVE -> submitOrError(userCode, new GameCommand.LeaveRoom(userCode));
                 case ROOM_READY -> submitOrError(userCode,
                         new GameCommand.ReadyRoom(userCode, readBoolean(data, GameFields.READY, false)));
@@ -121,31 +123,75 @@ public class GameRaidServiceImpl implements GameRaidService {
     }
 
     private void handleJoin(String userCode, JsonNode data) {
+        String roomCode = readText(data, GameFields.ROOM_CODE);
+        if (roomCode != null && !roomCode.isBlank()) {
+            simulationEngine.joinLobby(userCode, roomCode);
+            return;
+        }
         String templateCode = readTextOrDefault(data, GameFields.MAP_TEMPLATE_CODE,
                 GameDefaults.DEFAULT_MAP_TEMPLATE_CODE);
         String mode = readTextOrDefault(data, GameFields.MODE, GameDefaults.DEFAULT_ROOM_MODE);
-        if (!GameDefaults.DEFAULT_ROOM_MODE.equalsIgnoreCase(mode)) {
+        boolean multiplayer = GameDefaults.MULTIPLAYER_ROOM_MODE.equalsIgnoreCase(mode);
+        if (!multiplayer && !GameDefaults.DEFAULT_ROOM_MODE.equalsIgnoreCase(mode)) {
             throw new IllegalArgumentException("unsupported room mode");
         }
-        MapGenerationMode mapMode;
-        String mapModeWire = readText(data, GameFields.MAP_MODE);
-        if (mapModeWire == null || mapModeWire.isBlank()) {
-            mapMode = MapGenerationMode.STANDARD;
+        MapGenerationMode mapMode = readMapMode(data);
+        String mapSeed = readMapSeed(data);
+        int durationSeconds = readDuration(data);
+        ConfigSnapshot snapshot = gameConfigService.loadSnapshot();
+        if (multiplayer) {
+            int maxPlayers = readInt(data, GameFields.MAX_PLAYERS,
+                    GameDefaults.DEFAULT_MULTIPLAYER_MAX_PLAYERS);
+            if (maxPlayers <= 0) {
+                throw new IllegalArgumentException("maxPlayers must be positive");
+            }
+            simulationEngine.createRoom(userCode, templateCode, mapMode, mapSeed, durationSeconds,
+                    snapshot, maxPlayers);
         } else {
-            mapMode = MapGenerationMode.fromWire(mapModeWire)
-                    .orElseThrow(() -> new IllegalArgumentException("invalid map mode"));
+            simulationEngine.createSoloRoom(userCode, templateCode, mapMode, mapSeed, durationSeconds, snapshot);
         }
+    }
+
+    private void handleMatch(String userCode, JsonNode data) {
+        String templateCode = readTextOrDefault(data, GameFields.MAP_TEMPLATE_CODE,
+                GameDefaults.DEFAULT_MAP_TEMPLATE_CODE);
+        MapGenerationMode mapMode = readMapMode(data);
+        String mapSeed = readMapSeed(data);
+        int durationSeconds = readDuration(data);
+        int maxPlayers = readInt(data, GameFields.MAX_PLAYERS,
+                GameDefaults.DEFAULT_MULTIPLAYER_MAX_PLAYERS);
+        if (maxPlayers <= 0) {
+            throw new IllegalArgumentException("maxPlayers must be positive");
+        }
+        ConfigSnapshot snapshot = gameConfigService.loadSnapshot();
+        simulationEngine.matchOrCreateRoom(userCode, templateCode, mapMode, mapSeed,
+                durationSeconds, snapshot, maxPlayers);
+    }
+
+    private MapGenerationMode readMapMode(JsonNode data) {
+        String wire = readText(data, GameFields.MAP_MODE);
+        if (wire == null || wire.isBlank()) {
+            return MapGenerationMode.STANDARD;
+        }
+        return MapGenerationMode.fromWire(wire)
+                .orElseThrow(() -> new IllegalArgumentException("invalid map mode"));
+    }
+
+    private String readMapSeed(JsonNode data) {
         String mapSeed = readText(data, GameFields.MAP_SEED);
         if (mapSeed == null || mapSeed.isBlank()) {
             mapSeed = Long.toUnsignedString(ThreadLocalRandom.current().nextLong());
         }
+        return mapSeed;
+    }
+
+    private int readDuration(JsonNode data) {
         int durationSeconds = readInt(data, GameFields.DURATION_SECONDS,
                 GameDefaults.DEFAULT_RAID_DURATION_SECONDS);
         if (durationSeconds <= 0) {
             throw new IllegalArgumentException("durationSeconds must be positive");
         }
-        ConfigSnapshot snapshot = gameConfigService.loadSnapshot();
-        simulationEngine.createSoloRoom(userCode, templateCode, mapMode, mapSeed, durationSeconds, snapshot);
+        return durationSeconds;
     }
 
     private void submitOrError(String userCode, GameCommand command) {

@@ -82,6 +82,9 @@ export class RaidClient {
     mapMode?: MapGenerationMode;
     mapSeed?: string;
     durationSeconds?: number;
+    roomCode?: string;
+    mode?: 'solo' | 'multiplayer' | string;
+    maxPlayers?: number;
   }): void {
     this.localUserCode = userCode;
     this.inputSeq = 0;
@@ -94,8 +97,38 @@ export class RaidClient {
       mapMode: options?.mapMode,
       mapSeed: options?.mapSeed,
       durationSeconds: options?.durationSeconds,
-      mode: 'solo',
+      roomCode: options?.roomCode,
+      mode: options?.mode ?? 'solo',
+      maxPlayers: options?.maxPlayers,
     });
+  }
+
+  match(userCode: string, options?: {
+    mapTemplateCode?: string;
+    mapSeed?: string;
+    durationSeconds?: number;
+    maxPlayers?: number;
+  }): void {
+    this.localUserCode = userCode;
+    this.inputSeq = 0;
+    this.lastProcessedSeq = 0;
+    this.selfEntityCode = '';
+    this.interpolator.clear();
+    this.bindListeners();
+    this.network.wsSend(GameMessageType.RoomMatch, {
+      mapTemplateCode: options?.mapTemplateCode,
+      mapSeed: options?.mapSeed,
+      durationSeconds: options?.durationSeconds,
+      maxPlayers: options?.maxPlayers,
+    });
+  }
+
+  setReady(ready: boolean): void {
+    this.network.wsSend(GameMessageType.RoomReady, { ready });
+  }
+
+  startRaid(): void {
+    this.network.wsSend(GameMessageType.RoomStart, {});
   }
 
   /** 上报输入状态（建议每帧采样、按网络节流调用；seq 自动递增） */

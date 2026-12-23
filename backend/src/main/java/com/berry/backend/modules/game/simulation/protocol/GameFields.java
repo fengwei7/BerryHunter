@@ -26,6 +26,7 @@ public final class GameFields {
     public static final String PRESET_LOADOUT_CODE = "presetLoadoutCode";
     public static final String LAST_EVENT_CODE = "lastEventCode";
     public static final String ROOM_CODE = "roomCode";
+    public static final String MAX_PLAYERS = "maxPlayers";
     public static final String RAID_CODE = "raidCode";
     public static final String READY = "ready";
     public static final String PLAYERS = "players";

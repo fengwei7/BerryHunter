@@ -1,0 +1,125 @@
+package com.berry.backend.modules.game.simulation.engine;
+
+import com.berry.backend.modules.game.exception.GameErrorCode;
+import com.berry.backend.modules.game.exception.GameException;
+import com.berry.backend.modules.game.simulation.command.GameCommand;
+import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
+import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
+import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
+import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MultiplayerRoomTest {
+
+    private static final class ManualScheduler implements RoomScheduler {
+        final Map<String, Runnable> tasks = new ConcurrentHashMap<>();
+        @Override
+        public void schedule(String roomCode, Runnable task, long initialDelayNanos, long periodNanos) {
+            tasks.put(roomCode, task);
+        }
+        @Override
+        public void cancel(String roomCode) {
+            tasks.remove(roomCode);
+        }
+        @Override
+        public void shutdown() {
+            tasks.clear();
+        }
+        void runAll() {
+            new ArrayList<>(tasks.values()).forEach(Runnable::run);
+        }
+    }
+
+    @Test
+    void lobbyJoinReadyStartsRaidForAllPlayers() {
+        ManualScheduler scheduler = new ManualScheduler();
+        List<OutboundDelivery> deliveries = new ArrayList<>();
+        GameSimulationEngine engine = new GameSimulationEngine(scheduler, SimulationSettings.defaults(),
+                deliveries::add);
+        GameRoom room = engine.createRoom("host", "factory", MapGenerationMode.STANDARD,
+                "mp-seed", 600, ConfigSnapshot.empty(), 2);
+        scheduler.runAll();
+        assertEquals(RoomState.WAITING, room.getState());
+        assertEquals(1, room.playerCount());
+        assertTrue(deliveries.stream().anyMatch(d -> d.userCode().equals("host")
+                && d.frame().type().equals(GameMessageType.ROOM_STATE.wire())));
+
+        engine.joinLobby("guest", room.roomCode());
+        scheduler.runAll();
+        assertEquals(2, room.playerCount());
+        assertTrue(deliveries.stream().anyMatch(d -> d.userCode().equals("guest")
+                && d.frame().type().equals(GameMessageType.ROOM_STATE.wire())));
+
+        GameException full = assertThrows(GameException.class, () -> engine.joinLobby("third", room.roomCode()));
+        assertEquals(GameErrorCode.ROOM_FULL.getCode(), full.getCode());
+
+        deliveries.clear();
+        assertTrue(engine.submit("host", new GameCommand.ReadyRoom("host", true)));
+        scheduler.runAll();
+        assertEquals(RoomState.WAITING, room.getState());
+        assertTrue(engine.submit("guest", new GameCommand.ReadyRoom("guest", true)));
+        scheduler.runAll();
+        assertEquals(RoomState.RUNNING, room.getState());
+        assertEquals(2, room.world().entities().stream()
+                .filter(e -> e.getType() == com.berry.backend.modules.game.simulation.world.EntityType.PLAYER)
+                .count());
+        assertTrue(deliveries.stream().filter(d -> d.frame().type().equals(GameMessageType.RAID_START.wire()))
+                .anyMatch(d -> d.userCode().equals("host")));
+        assertTrue(deliveries.stream().filter(d -> d.frame().type().equals(GameMessageType.RAID_START.wire()))
+                .anyMatch(d -> d.userCode().equals("guest")));
+        assertTrue(deliveries.stream().filter(d -> d.frame().type().equals(GameMessageType.RAID_SNAPSHOT.wire()))
+                .anyMatch(d -> d.userCode().equals("guest")));
+    }
+
+    @Test
+    void hostCanStartEarly() {
+        ManualScheduler scheduler = new ManualScheduler();
+        List<OutboundDelivery> deliveries = new ArrayList<>();
+        GameSimulationEngine engine = new GameSimulationEngine(scheduler, SimulationSettings.defaults(),
+                deliveries::add);
+        GameRoom room = engine.createRoom("host", "factory", MapGenerationMode.STANDARD,
+                "mp-seed-2", 600, ConfigSnapshot.empty(), 3);
+        scheduler.runAll();
+        engine.joinLobby("guest", room.roomCode());
+        scheduler.runAll();
+        assertEquals(RoomState.WAITING, room.getState());
+        assertTrue(engine.submit("host", new GameCommand.StartRaid("host")));
+        scheduler.runAll();
+        assertEquals(RoomState.RUNNING, room.getState());
+        assertTrue(deliveries.stream().filter(d -> d.frame().type().equals(GameMessageType.RAID_START.wire()))
+                .anyMatch(d -> d.userCode().equals("guest")));
+    }
+
+    @Test
+    void matchmakingPairsPlayersIntoSameRoomAndCreatesNextWhenFull() {
+        ManualScheduler scheduler = new ManualScheduler();
+        List<OutboundDelivery> deliveries = new ArrayList<>();
+        GameSimulationEngine engine = new GameSimulationEngine(scheduler, SimulationSettings.defaults(),
+                deliveries::add);
+        GameRoom roomA = engine.matchOrCreateRoom("u1", "factory", MapGenerationMode.STANDARD,
+                "match-seed", 600, ConfigSnapshot.empty(), 2);
+        scheduler.runAll();
+        GameRoom roomA2 = engine.matchOrCreateRoom("u2", "factory", MapGenerationMode.STANDARD,
+                "match-seed-2", 600, ConfigSnapshot.empty(), 2);
+        scheduler.runAll();
+        assertEquals(roomA.roomCode(), roomA2.roomCode());
+        assertEquals(2, roomA.playerCount());
+        GameRoom roomB = engine.matchOrCreateRoom("u3", "factory", MapGenerationMode.STANDARD,
+                "match-seed-3", 600, ConfigSnapshot.empty(), 2);
+        scheduler.runAll();
+        assertNotNull(roomB);
+        assertTrue(!roomB.roomCode().equals(roomA.roomCode()));
+        assertEquals(1, roomB.playerCount());
+        assertEquals(2, engine.roomCount());
+    }
+}
