@@ -2,7 +2,7 @@
 
 > 状态：设计稿（待评审）
 > 适用阶段：MVP0 起搭建骨架，MVP5/MVP6 完整落地
-> 技术基线：Java 8 / Spring Boot 2.7.18（进程内模块化）；预留升级 JDK 17/21 与 Netty 独立部署
+> 技术基线：Java 25 / Spring Boot 4.2.1 + PostgreSQL 15/16 + Flyway（进程内模块化）；预留 Netty 独立部署
 
 ---
 
@@ -76,7 +76,7 @@
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │                    业务面 (现有 Spring Service/Repository)             │
 │  GameSaveService  GameConfigService  GameTraderService  RaidLog       │
-│  MySQL/SQLite: t_game_hideout / t_game_character / t_game_raid_log... │
+│  PostgreSQL: t_game_hideout / t_game_character / t_game_raid_log...   │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -192,7 +192,7 @@ drain CommandQueue (输入/交互/房间指令)
 ```
 
 - 防漂移：使用固定起始时间 + `nextTickTime` 推进；落后时追帧但设上限，超出阈值则跳帧并标记，避免雪崩。
-- Java 8 实现用 `ScheduledExecutorService` / 自研单线程循环；升级 JDK 21 后可评估虚拟线程，但房间串行语义不变。未来迁移 Netty 时，`RoomScheduler` 可直接替换为 `EventLoopGroup` 实现。
+- JDK 25 下可用 `ScheduledExecutorService` / 自研单线程循环；虚拟线程适合阻塞 I/O 并发，但**不替代房间串行 tick**（每个房间仍绑定单个执行器保证确定性）。未来迁移 Netty 时，`RoomScheduler` 可直接替换为 `EventLoopGroup` 实现。
 
 ### 3.3 ECS-like 模型
 
@@ -710,7 +710,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 - 多人房间管理（room.join/ready/leave、匹配接入 `GameRaidService`、AI 动态填充）、玩家离开/重连/中途加入策略、可见性/裁剪与快照增量优化。
 - 反作弊审计日志、异常指标、回放导出工具、房间监控指标（tick 耗时、房间数、队列深度、丢弃帧）。
 - 压测：无头模拟客户端批量建房（目标 500 房间、每房 10–12 单位、20Hz 快照）、p99 tick/GC 观测。
-- 若瓶颈在 Tomcat/JSON：实现 Netty 传输适配（保持 `GameCodec`/协议不变）；评估二进制编码/升级 JDK 17/21。
+- 若瓶颈在 Tomcat/JSON：实现 Netty 传输适配（保持 `GameCodec`/协议不变）；评估二进制编码、ZGC 与虚拟线程（当前基线已为 JDK 25 + Spring Boot 4.2.1）。
 
 **验收**：压测达到目标并发且 tick 预算内（如 33ms tick 中逻辑 p99 < 10ms）；客户端断线重连/慢消费策略生效；协议与业务层边界可替换的集成测试通过。
 
@@ -763,7 +763,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 1. **范围膨胀**：先定义 `GameSimulationEngine` 最小闭环（单人移动→地图→战斗→搜刮→结算），每个系统内部留扩展点，避免同时实现全部内容。
 2. **配置表碎片化**：建立统一配置发布校验与版本管理（`GameConfigService`），禁止业务代码散落常量（遵循 AGENTS.md）。
 3. **性能问题提前优化**：先用 30Hz/JSON/Tomcat 跑通，压测后再决定 Netty/二进制/JDK 升级；房间线程/配置快照/编解码边界已隔离。
-4. **Java 8 限制**：新模拟代码避免依赖高版本 API，但建议尽早规划 JDK 17/21 与 Spring Boot 3 升级；浮点计算涉及回放一致性的类标注/统一 `strictfp` 规则（JDK 17+ 默认严格浮点，更省心）。
+4. **JDK/框架基线**：已完成 JDK 25 + Spring Boot 4.2.1 升级，新模拟代码可直接使用 records、switch 表达式等现代语法；JDK 17+ 默认严格浮点，回放一致性重点统一运算顺序与 RNG 子流。
 5. **客户端与旧接口兼容**：`raid.start/snapshot/event` 新帧与旧 `/api/game/save/raidResult` 过渡开关并行，避免一次性推翻现有 MVP0 流程。
 
 ---

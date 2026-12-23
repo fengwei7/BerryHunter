@@ -16,19 +16,23 @@
 ```
 backend/                  # Spring Boot 后端
   src/main/java/com/berry/backend/
-    common/               # 基础能力：BaseEntity、Result、异常、缓存、常量、事件、BaseRepository
+    common/               # 基础能力：BaseEntity、Result、异常、缓存、常量、事件、BaseRepository、JsonbTypeHandler
     config/               # Sa-Token / MyBatis-Plus / CORS / WebSocket
-    modules/system/       # 用户、角色、权限、登录注册
+    modules/system/       # 用户、角色、权限、登录注册（含 domain 领域模型）
     modules/game/         # 游戏核心：存档、配置表、角色属性、藏身处
+  src/main/resources/
+    application.yml       # 公共配置（默认 profile: postgres）
+    application-postgres.yml  # PostgreSQL 数据源 / Druid / Flyway
+    db/migration/         # Flyway 数据库迁移脚本
+      V1__init_schema.sql # PostgreSQL 全量建表（JSONB + 审计/乐观锁字段）
 frontend-game/            # Phaser 游戏客户端
   src/scenes/             # BootScene / MenuScene / HideoutScene / GameScene
   src/core/               # GameManager / NetworkManager / SaveManager / InputManager
   src/stores/             # zustand vanilla 状态管理
 frontend-mng/             # Vue 3 管理后台
-  src/views/              # 用户/角色/权限页面
-backend/src/main/resources/db/migration/   # Flyway 数据库迁移脚本
-  V1__init_schema.sql     # PostgreSQL 全量建表
-Agent.md                  # 编码规范（分层、MapStruct、异常体系、Repository 规范等）
+  src/views/              # 用户/角色/权限等页面
+docs/                     # 设计文档（架构、模拟层、数据库迁移、技术选型等）
+AGENTS.md                 # 编码规范（分层、Entity/Domain 边界、MapStruct、异常、PostgreSQL 规范等）
 ```
 
 ## 快速开始
@@ -38,12 +42,16 @@ Agent.md                  # 编码规范（分层、MapStruct、异常体系、R
 ### 后端
 
 ```bash
+# 确保使用 JDK 25（本机已装 Homebrew OpenJDK 25 时示例）
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
+export PATH="$JAVA_HOME/bin:$PATH"
+
 # 1. 创建数据库（Flyway 会在启动时自动建表）
 createdb -U postgres berry
 
 # 2. 启动后端（默认连接 localhost:5432/berry，账号 postgres/postgres，可用环境变量覆盖）
 cd backend && mvn spring-boot:run
-# 默认 8080，PostgreSQL  profile
+# 默认 8080，PostgreSQL profile
 
 # 可用环境变量：DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASSWORD
 ```

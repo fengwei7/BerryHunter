@@ -478,7 +478,7 @@ interface RaidRoom {
 
 **所有存档统一由服务端管理**，前端仅作本地缓存，不保留权威数据。
 
-- **权威数据源**：服务端数据库（MySQL/SQLite）为唯一真相源。
+- **权威数据源**：服务端数据库（PostgreSQL）为唯一真相源。
 - **本地缓存**：IndexedDB 仅用于断网容错和加载加速，每次上线/战局前后强制同步服务端。
 - **离线限制**：无网络时无法进入战局（防作弊、防数据不一致），可浏览已缓存的藏身处数据（只读）。
 - **单机与联机一体化**：不存在"单机存档"和"联机存档"分离，所有成长数据共享，后续开放联机时直接沿用同一套角色数据。
@@ -510,32 +510,34 @@ Phaser 3 (TypeScript)
 
 | 技术 | 版本 | 用途 |
 |------|------|------|
-| Spring Boot | 2.7.18 | 基础框架 |
-| MyBatis-Plus | 3.5.3.2 | ORM + 分页 + 逻辑删除 |
-| Sa-Token | 1.40.0 | 认证/鉴权/会话管理 |
-| Druid | 1.2.24 | 连接池 + 监控 |
-| Spring WebSocket | starter-websocket | 实时通信（当前聊天用，后续复用） |
-| MapStruct | 1.5.5.Final | DTO/VO 转换 |
-| Fastjson2 | 2.0.65 | JSON 序列化 |
+| Java | 25 (LTS) | 运行时 / 编译基线 |
+| Spring Boot | 4.2.1 | 基础框架（Jakarta EE 11） |
+| MyBatis-Plus | 3.5.19（Boot 4 starter） | ORM + 分页 + 逻辑删除 |
+| Sa-Token | 1.46.0（Boot 4 starter） | 认证/鉴权/会话管理 |
+| Druid | 1.2.28（Boot 4 starter） | 连接池 + 监控 |
+| PostgreSQL + Flyway | 15/16 / 12.x | 主数据库 / schema 迁移 |
+| Spring WebSocket | starter-websocket | 实时通信（后续复用） |
+| MapStruct | 1.6.3 | DTO/VO 转换 |
+| Jackson | 3.x | JSON 序列化（`tools.jackson.databind.*`） |
+| Fastjson2 | 2.0.65 | 工具类 JSON 处理 |
 | Hutool | 5.8.48 | 工具库 |
 
 #### 后端模块结构
 
 ```
 backend/src/main/java/com/berry/backend/
-├── common/infra/ws/                 # 通用 WS 基础设施（由 chat 模块下沉）
-│   ├── WsEnvelope.java              # 帧格式 {type, data}
-│   ├── WebSocketSessionManager.java # 会话注册表（支持多端）
-│   ├── WsHandshakeInterceptor.java  # 握手鉴权（Sa-Token）
-│   └── WsHeartbeatScheduler.java    # 心跳调度
+├── common/
+│   ├── infra/ws/                    # 通用 WS 基础设施
+│   │   ├── WsEnvelope.java          # 帧格式 {type, data}
+│   │   ├── WebSocketSessionManager.java # 会话注册表（支持多端）
+│   │   ├── WsHandshakeInterceptor.java  # 握手鉴权（Sa-Token）
+│   │   └── WsTypeConstants.java     # 通用帧类型常量
+│   └── mybatis/JsonbTypeHandler.java # PostgreSQL JSONB 类型处理
 │
 ├── modules/
-│   ├── chat/                        # 保留聊天业务
-│   │   └── websocket/
-│   │       ├── ChatWebSocketHandler.java
-│   │       └── ChatTypeConstants.java
+│   ├── system/                      # 用户、角色、权限、登录注册
 │   │
-│   └── game/                        # 新增：游戏模块
+│   └── game/                        # 游戏模块
 │       ├── controller/
 │       │   ├── GameSaveController.java
 │       │   ├── GameConfigController.java

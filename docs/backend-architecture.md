@@ -2,19 +2,25 @@
 
 ## 1. 现有后端架构分析
 
-### 1.1 技术栈（保持不变）
+### 1.1 技术栈（已升级）
 
 | 技术 | 版本 | 用途 |
 |------|------|------|
-| Spring Boot | 2.7.18 | 基础框架 |
-| MyBatis-Plus | 3.5.3.2 | ORM + 分页 + 逻辑删除 |
-| Sa-Token | 1.40.0 | 认证/鉴权/会话管理 |
-| Druid | 1.2.24 | 连接池 + 监控 |
-| Spring WebSocket | starter-websocket | 实时通信（当前聊天用） |
-| MapStruct | 1.5.5.Final | DTO/VO 转换 |
-| Fastjson2 | 2.0.65 | JSON 序列化 |
+| Java | 25 (LTS) | 运行时 / 编译基线 |
+| Spring Boot | 4.2.1 | 基础框架（Jakarta EE 11） |
+| MyBatis-Plus | 3.5.19（Boot 4 starter） | ORM + 分页 + 逻辑删除 |
+| Sa-Token | 1.46.0（Boot 4 starter） | 认证/鉴权/会话管理 |
+| Druid | 1.2.28（Boot 4 starter） | 连接池 + 监控 |
+| PostgreSQL | 15/16 | 主数据库 |
+| Flyway | 12.x（Boot 管理） | 数据库 schema 迁移 |
+| Spring WebSocket | starter-websocket | 实时通信（游戏战局 / 通用 WS 基础设施） |
+| MapStruct | 1.6.3 | DTO/VO 转换 |
+| Jackson | 3.x | JSON 序列化（`tools.jackson.databind.*`） |
+| Fastjson2 | 2.0.65 | 工具类 JSON 处理 |
 | Hutool | 5.8.48 | 工具库 |
 | Lombok | — | 代码简化 |
+
+> 已移除文件上传模块与聊天业务模块；通用 WebSocket 能力保留在 `common/infra/ws/`（`WebSocketSessionManager`、`WsEnvelope`、`WsHandshakeInterceptor` 等）。数据库统一为 PostgreSQL，JSON 字段使用 `JSONB` + `JsonbTypeHandler`。
 
 ### 1.2 现有架构特点
 
@@ -30,20 +36,24 @@
 ### 1.3 现有 WS 基础设施（可复用）
 
 ```
-modules/chat/websocket/
-├── ChatWebSocketHandler.java      // TextWebSocketHandler，分发帧类型
-├── ChatHandshakeInterceptor.java  // 握手鉴权：token 查询参数 + Sa-Token 校验
+common/infra/ws/
 ├── WebSocketSessionManager.java   // 会话注册表：userId → sessions（支持多端）
 ├── WsEnvelope.java                // 帧格式：{type, data}
-├── WsTypeConstants.java           // 帧类型常量
-└── ChatSessionRevokedListener.java // 账号变更时踢出 WS
+├── WsHandshakeInterceptor.java    // 通用握手鉴权：token 查询参数 + Sa-Token 校验
+├── WsTypeConstants.java           // 通用帧类型常量
+└── KickPayload.java               // 踢下线负载
+modules/game/websocket/
+├── GameWebSocketHandler.java      // 战局帧分发（MVP0/1 骨架）
+└── GameTypeConstants.java         // 游戏帧类型常量
 ```
 
 > **核心复用点**：`WebSocketSessionManager`、`WsEnvelope`、`HandshakeInterceptor` 的鉴权模式、空闲清理机制，全部可直接迁移到游戏 WS 模块。
 
 ---
 
-## 2. 聊天模块改造方案（chat → ws 通用模块）
+## 2. 聊天模块改造方案（历史记录：chat → ws 通用模块）
+
+> **现状说明**：聊天业务模块与文件上传模块已清理，通用 WS 基础设施已落地到 `common/infra/ws/`，`/ws/game` 由 `GameWebSocketHandler` 承载。本节保留为改造背景与设计参考，实际结构以 §1.3 为准。
 
 ### 2.1 改造原则
 

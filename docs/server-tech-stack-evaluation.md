@@ -1,7 +1,8 @@
 # Berry Hunt 游戏服务器技术栈评估：Java 的必要性与 Rust / TS 替代方案
 
 > 评估日期：2026-12-23
-> 评估范围：现有 `backend/`（Java 8 + Spring Boot 2.7.18）是否适合继续承担游戏服务器，以及是否应替换为 Rust 或 TypeScript。
+> 评估基线：`backend/`（Java 8 + Spring Boot 2.7.18 时期）；**后续已完成升级：JDK 25 + Spring Boot 4.2.1 + PostgreSQL 15/16 + Flyway**，本文结论（继续 Java、不换 Rust/TS）仍然成立，§3.4 中旧版短板已通过升级解决。
+> 评估范围：现有 `backend/` 是否适合继续承担游戏服务器，以及是否应替换为 Rust 或 TypeScript。
 
 ---
 
@@ -12,10 +13,10 @@
 | 层 | 现状 | 关键事实 |
 |---|---|---|
 | 游戏客户端 | Phaser 3.80 + TypeScript + Vite | 藏身处、战斗逻辑目前**全部在客户端本地运行**（GameScene 约 320 行） |
-| 业务后端 | Java 8 + Spring Boot 2.7.18 + MyBatis-Plus + Sa-Token | 已承载用户/RBAC/角色/权限/登录注册/文件、聊天、游戏存档、配置表、管理后台接口 |
+| 业务后端 | Java 25 + Spring Boot 4.2.1 + MyBatis-Plus + Sa-Token | 已承载用户/RBAC/角色/权限/登录注册、游戏存档、配置表、管理后台接口（文件上传/聊天业务模块已清理） |
 | 游戏 WS | `GameWebSocketHandler` | **骨架/占位实现**：`room.join` 只回 `room.state` + `raid.start`；`raid.input/fire/interact/reload` 均为空实现；`raid.extract` 直接回 `raid.end` |
 | 实时模拟 | 尚未存在 | 文档规划为 MVP5/MVP6 才引入服务端权威模拟（AI、物理、射线命中校验、房间广播） |
-| 持久层 | SQLite（开发）/ MySQL 8（生产） | 存档采用全量拉取 + 增量同步 + 乐观锁 |
+| 持久层 | PostgreSQL 15/16 + Flyway | 存档采用全量拉取 + 增量同步 + 乐观锁，JSON 字段使用 JSONB |
 
 ### 1.2 结论先行
 
@@ -59,7 +60,7 @@
 |---|---|---|---|
 | 业务层复用 | ★★★★★ 现成 | ★☆☆☆☆ 需重写全部 auth/RBAC/存档/管理后台 | ★☆☆☆☆ 需重写全部业务 |
 | 实时 tick 性能 | ★★★★☆ 足够 | ★★★☆☆ 单线程事件循环，需 worker 隔离房间 | ★★★★★ 最优，无 GC 停顿 |
-| 尾延迟/抖动 | ★★★★☆（JDK17+ ZGC 更好；JDK8 一般） | ★★★☆☆ GC + 单线程阻塞风险 | ★★★★★ |
+| 尾延迟/抖动 | ★★★★★（JDK 25 + ZGC，虚拟线程可用） | ★★★☆☆ GC + 单线程阻塞风险 | ★★★★★ |
 | 与前端共享代码/类型 | ★☆☆☆☆ 需代码生成或 schema | ★★★★★ 可直接共享 `shared` 包（类型、配置、数学、地图生成、模拟） | ★★☆☆☆ 可通过 WASM/代码生成部分共享 |
 | 并发模型 | ★★★★★ Netty/虚拟线程/JVM 生态成熟 | ★★★☆☆ worker_threads 多进程/多线程，复杂度上升 | ★★★★★ tokio 成熟但陡峭 |
 | 游戏/物理库 | ★★★☆☆ JBox2D/dyn4j，横版多自写 AABB | ★★★☆☆ planck-js/matter-js | ★★★★★ rapier2d/parry，但 2D 横版也多为自写 |
@@ -79,7 +80,7 @@
 **风险**：
 - 现有 Java 后端的用户、权限、存档、配置表、聊天、管理后台都要用 TS 重写（NestJS/Fastify + Prisma/Drizzle），成本远大于"只写实时模拟层"。
 - Node 主线程是单线程：一旦某个房间 tick 里出现复杂 AI/寻路，会阻塞同进程其他房间；必须按房间分 worker 或分进程，调度与内存管理复杂度上升。Bun 性能更好但生态/稳定性仍需评估。
-- 高频 tick + GC 的尾延迟不如 Rust，但优于或接近未调优的 JDK8；若只做 20Hz、12 单位，Node worker 完全可承受。
+- 高频 tick + GC 的尾延迟不如 Rust，但与 JDK 25 + ZGC 的 JVM 相比优势有限；若只做 20Hz、12 单位，Node worker 完全可承受。
 - 只替换"实时层"为 TS 并不能自动共享前端 Phaser 代码（Phaser 依赖浏览器 DOM/Canvas），需要把纯逻辑抽成无引擎依赖的 `game-core`，这本身是一次前端重构。
 
 ### 3.3 Rust 方案的真正价值与风险
@@ -96,10 +97,10 @@
 
 ### 3.4 Java 方案的真实短板（注意：不是"Java 不行"）
 
-- **JDK 8** 才是主要短板：GC（Parallel/Concise）停顿、无 ZGC/G1 调优优势、Spring Boot 2.7 已停止维护。升级到 **JDK 17/21 LTS** 后，GC 停顿、吞吐、虚拟线程（21）都会明显改善。
-- **Tomcat + Spring `TextWebSocketHandler`** 每帧均有 Spring/Tomcat 封装开销，且基于 TCP、无二进制协议支持；高频房间场景需要按文档计划迁移到 **Netty**（Netty 正是 Java 生态中成熟的高性能网络层）。
+- ~~JDK 8 才是主要短板~~ **已解决**：现已升级到 **JDK 25 + Spring Boot 4.2.1**，获得 ZGC/G1 低停顿、虚拟线程、records/switch 表达式等能力，并摆脱 Spring Boot 2.7 停止维护的问题。
+- **Tomcat + Spring `TextWebSocketHandler`** 每帧仍有 Spring/Tomcat 封装开销，且基于 TCP、无二进制协议支持；高频房间场景需要按文档计划迁移到 **Netty**（Netty 仍是 Java 生态中成熟的高性能网络层）。
 - 与前端无法直接共享代码：可通过 **JSON Schema / OpenAPI / Protobuf 代码生成 TS 类型** 缓解，无法共享"模拟实现"本身。
-- 如果业务层和模拟层放同一 Spring 进程，需要小心 GC 与线程隔离（Netty EventLoop / 独立线程池 / 独立部署模拟服务）。
+- 如果业务层和模拟层放同一 Spring 进程，需要小心 GC 与线程隔离（Netty EventLoop / 独立线程池 / 独立部署模拟服务）；虚拟线程适合阻塞 I/O，不替代房间串行 tick 调度。
 
 ---
 
@@ -115,7 +116,7 @@
 1. 先确定同步频率（建议服务端 tick **20–30Hz**，客户端 60Hz 渲染插值；设计文档 60Hz 改为渲染帧率表述）。
 2. 把协议类型收敛为单一契约源（JSON Schema 或 TS 定义 + 生成后端 DTO），避免前后端帧格式漂移。
 3. 在 Java 内定义清晰的 `GameSimulationEngine` 接口（输入队列 → tick → 输出事件），与 Spring 业务层解耦，为后续替换语言留出接缝。
-4. 规划 JDK 升级（17/21）和 Netty 预留，不必急着在 JDK8 上做微优化。
+4. ~~规划 JDK 升级和 Netty 预留~~ **JDK 25 + Spring Boot 4.2.1 已升级完成**；保持 Netty 预留即可。
 
 ### 阶段 B：MVP5（联机/服务端权威模拟）
 
@@ -157,4 +158,4 @@
 1. 同步频率基线：服务端 20Hz 还是 30Hz/60Hz？（文档内当前不一致）
 2. 团队/个人对 Rust、Node 的熟悉度与长期维护意愿。
 3. 是否接受多服务部署（控制面 Java + 模拟层 Rust/TS），还是坚持单体单进程。
-4. JDK 升级到 17/21 与 Spring Boot 3 的迁移窗口。
+4. ~~JDK 升级与 Spring Boot 3 迁移窗口~~ **已完成：JDK 25 + Spring Boot 4.2.1**。

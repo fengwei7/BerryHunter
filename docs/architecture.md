@@ -582,24 +582,27 @@ SaveManager.debounceSync(changes) ──→ 3秒无操作后调用 POST /save/sy
 
 ### 8.0 后端架构概述
 
-后端基于现有 Spring Boot 2.7.18 扩展，复用现有基础设施（Sa-Token 鉴权、MyBatis-Plus ORM、Druid 连接池、Result<T> 统一返回、BusinessException + ErrorCode 异常体系）。
+后端基于现有 Spring Boot 4.2.1（Java 25）扩展，复用现有基础设施（Sa-Token 鉴权、MyBatis-Plus ORM、PostgreSQL + Flyway、Druid 连接池、Result<T> 统一返回、BusinessException + ErrorCode 异常体系）。
 
 #### 后端模块结构
 
 ```
 backend/src/main/java/com/berry/backend/
-├── common/infra/ws/                 # 通用 WS 基础设施（由 chat 模块下沉）
-│   ├── WsEnvelope.java              # 帧格式 {type, data}
-│   ├── WebSocketSessionManager.java # 会话注册表（支持多端在线）
-│   ├── WsHandshakeInterceptor.java  # 握手鉴权（Sa-Token）
-│   └── WsHeartbeatScheduler.java    # 心跳调度
+├── common/
+│   ├── infra/ws/                    # 通用 WS 基础设施
+│   │   ├── WsEnvelope.java          # 帧格式 {type, data}
+│   │   ├── WebSocketSessionManager.java # 会话注册表（支持多端在线）
+│   │   ├── WsHandshakeInterceptor.java  # 握手鉴权（Sa-Token）
+│   │   └── WsTypeConstants.java     # 通用帧类型常量
+│   └── mybatis/JsonbTypeHandler.java # PostgreSQL JSONB 类型处理
 │
 ├── modules/
-│   ├── chat/                        # 保留聊天业务
-│   └── game/                        # 新增：游戏模块
+│   ├── system/                      # 用户、角色、权限、登录注册
+│   └── game/                        # 游戏模块
 │       ├── controller/              # REST API
 │       ├── service/                 # 业务逻辑
-│       ├── repository/              # MyBatis-Plus Mapper
+│       ├── repository/              # 仓储（封装 Mapper）
+│       ├── mapper/                  # MyBatis-Plus Mapper
 │       ├── entity/                  # 数据库实体
 │       ├── dto/                     # 入参 DTO
 │       ├── vo/                      # 出参 VO
@@ -682,7 +685,7 @@ interface ApiResponse<T> {
 
 **连接地址**：`ws://host:8080/ws/game?token={sa-token}`
 
-后端复用现有 Spring WebSocket 基础设施（`WebSocketSessionManager`、`WsEnvelope`、`HandshakeInterceptor`），同时注册 `/ws/chat` 和 `/ws/game` 两个 Handler。
+后端复用现有 Spring WebSocket 基础设施（`WebSocketSessionManager`、`WsEnvelope`、`WsHandshakeInterceptor`），当前注册 `/ws/game` Handler（聊天业务模块已清理）。
 
 #### 帧格式
 

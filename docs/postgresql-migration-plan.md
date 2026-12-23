@@ -1,21 +1,22 @@
 # Berry Hunt 数据库迁移到 PostgreSQL 方案 & ORM 选型评估
 
-> 状态：设计稿（待评审）
-> 现状：SQLite（开发默认）/ MySQL 8（生产脚本）双脚本；MyBatis-Plus 3.5.3.2；Java 8 / Spring Boot 2.7.18
+> 状态：**已实施**（2026-12-23）
+> 当前基线：Java 25 / Spring Boot 4.2.1 / MyBatis-Plus 3.5.19（Boot 4 starter）/ Sa-Token 1.46.0 / Druid 1.2.28 / PostgreSQL 15/16 / Flyway 12.x
+> 说明：本文档保留迁移决策与实施步骤；已移除 SQLite/MySQL 驱动、profile 与建表脚本，统一使用 PostgreSQL + Flyway。
 
 ---
 
 ## 1. 结论摘要
 
-1. **目标库建议统一为 PostgreSQL 15/16**（开发 + 测试 + 生产同方言），放弃 SQLite/MySQL 双轨，减少方言漂移。
-2. **MyBatis-Plus 完全可以胜任 PostgreSQL**：现有 `BaseRepository`、Lambda Wrapper、分页、乐观锁、逻辑删除、自动填充都能直接工作，只需：
+1. **目标库统一为 PostgreSQL 15/16**（开发 + 测试 + 生产同方言），已放弃 SQLite/MySQL 双轨，减少方言漂移。
+2. **MyBatis-Plus 可以胜任 PostgreSQL**：现有 `BaseRepository`、Lambda Wrapper、分页、乐观锁、逻辑删除、自动填充都能直接工作，实际落地包括：
    - 增加 PG 驱动与 `application-postgres.yml`；
-   - 分页插件 `DbType.MYSQL` 改为可配置并支持 `DbType.POSTGRE_SQL`；
-   - JSON 字段从 `TEXT` 升级为 `JSONB` + 自定义 `JsonbTypeHandler`；
-   - 修正现有实体与表结构的两处不一致（见 §3.4）。
-3. **不需要引入 Spring Data JPA / Spring Data JDBC**，更不要双 ORM 并存。当前分层规范已明确使用 MyBatis-Plus；需要复杂 SQL 时用 Mapper XML/`@Select`（AGENTS.md 允许复杂场景），批量导入用 `JdbcTemplate`/`CopyManager` 即可。
-4. **建议新增 Flyway** 做 schema 版本管理，替代手工执行 `db_init_*.sql`。
-5. 项目处于 MVP0，若无生产数据，**推荐直接建新 PG 库 + Flyway 初始化**；已有 SQLite/MySQL 数据用一次性迁移脚本导入并校验。
+   - 分页插件方言改为配置项 `mybatis-plus.pagination.db-type`，默认 `DbType.POSTGRE_SQL`；
+   - JSON 字段从 `TEXT` 升级为 `JSONB` + 自定义 `JsonbTypeHandler`（`@TableName(autoResultMap = true)` + `@TableField(typeHandler = JsonbTypeHandler.class)`）；
+   - 修正实体与表结构不一致（`t_game_config_version` 列名 `config_version` 与 BaseEntity 审计/逻辑删除/乐观锁字段，见 §3.4）。
+3. **不引入 Spring Data JPA / Spring Data JDBC**，不双 ORM 并存。当前分层规范已明确使用 MyBatis-Plus；需要复杂 SQL 时用 Mapper XML/`@Select`（AGENTS.md 允许复杂场景），批量导入用 `JdbcTemplate`/`CopyManager` 即可。
+4. **新增 Flyway 12.x** 做 schema 版本管理，替代手工执行建表脚本；迁移脚本位于 `backend/src/main/resources/db/migration/`。
+5. 项目处于 MVP0，无生产数据，**直接采用新 PG 库 + Flyway 初始化**；历史 SQLite/MySQL 数据仅保留迁移参考步骤。
 
 ---
 
@@ -26,7 +27,7 @@
 系统域：`t_sys_permission`、`t_sys_role`、`t_sys_role_permission`、`t_sys_user`、`t_sys_user_role`
 游戏域：`t_game_hideout`、`t_game_character`、`t_game_raid_log`、`t_game_trader_goods`、`t_game_trader_quest`、`t_game_player_quest`、`t_game_config_version`
 
-### 2.2 技术栈现状
+### 2.2 迁移前技术栈（历史背景）
 
 - 连接池：Druid 1.2.24，`validation-query: SELECT 1`
 - ORM：MyBatis-Plus 3.5.3.2（`mybatis-plus-boot-starter`）
@@ -34,6 +35,8 @@
 - 自定义 SQL：仅 `countByXxx` 的 `@Select` 与 `.last("LIMIT ...")` / `LIMIT x OFFSET y`，均兼容 PG
 - 分页：`PaginationInnerInterceptor(DbType.MYSQL)` 写死为 MySQL
 - JSON 字段：全部用 `TEXT/LONGTEXT` 存字符串，实体为 `String`
+
+> 当前实现已升级为 Spring Boot 4.2.1 + MyBatis-Plus 3.5.19 + Druid 1.2.28 + Flyway 12.x，详见 §4 与 §7.4。
 
 ---
 
@@ -140,65 +143,43 @@ public class PlayerHideout extends BaseEntity {
 ### 4.1 依赖（`pom.xml`）
 
 ```xml
+<!-- 版本由 Spring Boot 4.2.1 BOM 管理 -->
 <dependency>
     <groupId>org.postgresql</groupId>
     <artifactId>postgresql</artifactId>
-    <scope>runtime</scope>
-    <!-- 版本由 Spring Boot 2.7 BOM 管理；如需显式指定，选择支持 Java 8 的 42.x -->
 </dependency>
 
-<!-- 推荐：schema 版本管理 -->
+<!-- schema 版本管理（Flyway 12.x 由 Boot BOM 管理，需要 PostgreSQL 支持模块） -->
 <dependency>
     <groupId>org.flywaydb</groupId>
     <artifactId>flyway-core</artifactId>
 </dependency>
+<dependency>
+    <groupId>org.flywaydb</groupId>
+    <artifactId>flyway-database-postgresql</artifactId>
+</dependency>
 ```
 
-> Spring Boot 2.7 + Java 8 下注意 Flyway 版本：Boot 2.7 默认 Flyway 8.5.x（`flyway-core`），若使用 PG 16 建议验证或显式使用兼容 Java 8 的 Flyway 9.x；不要引入需要 Java 17 的 Flyway 10+。
-> 不再需要 MySQL/SQLite 驱动后可从 `pom.xml` 删除（过渡期可保留）。
+> 已移除 MySQL/SQLite 驱动与 profile。MyBatis-Plus / Sa-Token / Druid 均使用 Spring Boot 4 专用 starter：
+> `mybatis-plus-spring-boot4-starter`、`mybatis-plus-jsqlparser`、`sa-token-spring-boot4-starter`、`druid-spring-boot-4-starter`。
 
 ### 4.2 `application.yml` 与 `application-postgres.yml`
 
-`application.yml`：
+`application.yml`（实际实现）：
 
 ```yaml
 spring:
   profiles:
-    active: postgres   # 统一使用 PG；过渡期可保留 sqlite/mysql 配置
-```
-
-`application-postgres.yml`：
-
-```yaml
-spring:
-  datasource:
-    type: com.alibaba.druid.pool.DruidDataSource
-    driver-class-name: org.postgresql.Driver
-    # 生产通过环境变量注入，不写死密码
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:berry}?currentSchema=public&reWriteBatchedInserts=true&stringtype=unspecified
-    username: ${DB_USER:berry}
-    password: ${DB_PASSWORD:berry}
-    druid:
-      initial-size: 5
-      min-idle: 5
-      max-active: 20
-      max-wait: 60000
-      test-while-idle: true
-      validation-query: SELECT 1
-      # 监控页面按环境开启
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-    baseline-on-migrate: true       # 仅接入已有库时使用；全新库可去掉
-    baseline-version: 1
-  jackson:
-    date-format: yyyy-MM-dd HH:mm:ss
-    time-zone: Asia/Shanghai
+    active: postgres
+  application:
+    name: berry-backend
 
 mybatis-plus:
+  pagination:
+    db-type: POSTGRE_SQL
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl   # 生产关闭
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
   global-config:
     db-config:
       id-type: assign_id
@@ -206,6 +187,31 @@ mybatis-plus:
       logic-delete-value: 1
       logic-not-delete-value: 0
   mapper-locations: classpath*:/mapper/**/*.xml
+```
+
+`application-postgres.yml`（实际实现）：
+
+```yaml
+spring:
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:berry}?reWriteBatchedInserts=true
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+    druid:
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+      max-wait: 60000
+      test-on-borrow: false
+      test-while-idle: true
+      validation-query: SELECT 1
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 1
 ```
 
 ### 4.3 分页方言配置
@@ -234,7 +240,7 @@ public class MybatisPlusConfig {
 ### 4.4 其他代码注意点
 
 - 新增 JSONB `JsonbTypeHandler`（见 §3.2），给所有 JSON 字段加 `@TableField(typeHandler = JsonbTypeHandler.class)` 与类上 `@TableName(autoResultMap = true)`；
-- 检查 `SysFileRepository.findByCreateTimeBefore` 的 `.last("LIMIT " + size + " OFFSET " + ...)` 参数拼接（当前为服务端内部整型，风险低，但建议改 Wrapper/Page 防注入）；
+- `SysFileRepository` 已随文件上传模块清理移除；其余 `.last("LIMIT 1")` 均兼容 PG；
 - `SysUserService` 中按 email/phone 的唯一性校验 SQL 是标准 SQL，无需改；
 - 生产关闭 SQL 日志（`StdOutImpl` 性能/脱敏）；
 - 时区：JDBC 连接建议设置 `TimeZone.setDefault`/JVM `-Duser.timezone=Asia/Shanghai`，与 DB `TIMESTAMP` 语义对齐。
@@ -247,7 +253,7 @@ public class MybatisPlusConfig {
 
 ```
 backend/src/main/resources/db/migration/
-├── V1__init_schema.sql       # 对应 db/db_init_postgresql.sql
+├── V1__init_schema.sql       # PostgreSQL 全量建表（已落地）
 ├── V2__seed_rbac.sql         # 初始角色权限（可选，或由启动初始化逻辑处理）
 ├── V3__...                   # 后续游戏表扩展（词条/战局日志字段等）
 ```
@@ -341,38 +347,40 @@ GRANT ALL PRIVILEGES ON DATABASE berry TO berry;
   - 必要时 **Spring JDBC `JdbcTemplate` / PG COPY** 做批量/ETL（不替代 ORM）；
   - 新模块继续遵循 AGENTS.md 的 Controller → Service → Repository → Mapper 分层。
 
-### 7.4 版本与 JDK 提醒
+### 7.4 版本与 JDK（已升级）
 
-- MyBatis-Plus 3.5.3.2 + PG JDBC 42.x 在 Java 8 / Spring Boot 2.7 下可用；
-- 若未来升级 Spring Boot 3 + JDK 17/21：改用 `mybatis-plus-spring-boot3-starter`，`javax.*` 迁移 `jakarta.*`，同时可启用 Flyway 10+，这是独立升级项，不与本次 PG 迁移耦合。
+- 当前已落地为 **JDK 25 + Spring Boot 4.2.1**：MyBatis-Plus 3.5.19（`mybatis-plus-spring-boot4-starter` + `mybatis-plus-jsqlparser`）、Sa-Token 1.46.0（`sa-token-spring-boot4-starter`）、Druid 1.2.28（`druid-spring-boot-4-starter`）、Flyway 12.x、Jackson 3（`tools.jackson.databind.*`）、Jakarta 命名空间（`jakarta.*`）。
+- MyBatis-Plus 3.5.19 中 `IService` / `ServiceImpl` 位于 `com.baomidou.mybatisplus.spring.service.*`；数据源接口与分页仍使用 `PaginationInnerInterceptor` + `mybatis-plus-jsqlparser`。
+- 后续升级 Spring Boot 大版本时，继续使用对应 Boot 专属 starter，不要混用旧版 starter。
 
 ---
 
-## 8. 落地任务清单（建议 1–2 人日）
+## 8. 落地任务清单（已完成）
 
-| 步骤 | 内容 | 产出/验收 |
+| 步骤 | 状态 | 说明 |
 |---|---|---|
-| 1 | 新建 PG 开发环境（docker-compose：`postgres:15-alpine` + volume） | 本地 5432 可连 |
-| 2 | 生成 `db/db_init_postgresql.sql` 并加入 Flyway `V1__init_schema.sql` | 空库启动自动建全部表 |
-| 3 | 修正实体/表不一致（`GameConfigVersion` 列名与 Base 字段） | 配置表接口可正常读写 |
-| 4 | 添加 PG 驱动、`application-postgres.yml`、可配置分页方言 | PG profile 启动成功，分页/CRUD 正常 |
-| 5 | 实现 `JsonbTypeHandler`，JSON 字段改 `@TableField` + `autoResultMap` | 存档/配置/战局 JSON 读写正确 |
-| 6 | 若有旧数据：执行迁移脚本 + 校验；无数据：跳过 | 行数/关键数据一致 |
-| 7 | 回归测试：现有单元测试 + 接口冒烟 + 乐观锁/逻辑删除/分页/导出 | 全部通过 |
-| 8 | 清理旧 MySQL/SQLite profile（或降级为临时可选） | 单一 PG 方言维护 |
+| 1 | ✅ | 本地 PostgreSQL 16 安装并创建 `berry` 库 |
+| 2 | ✅ | Flyway `V1__init_schema.sql` 空库自动建全部表（13 张） |
+| 3 | ✅ | 修正 `GameConfigVersion` 列名与 Base 字段，配置表接口读写正常 |
+| 4 | ✅ | 添加 PG 驱动、`application-postgres.yml`、分页方言配置化（`POSTGRE_SQL`） |
+| 5 | ✅ | `JsonbTypeHandler` + JSONB + `autoResultMap`，存档/配置 JSON 读写正常 |
+| 6 | ✅ | 当前无旧数据，直接空库重建；历史库迁移步骤保留在 §6 备查 |
+| 7 | ✅ | `mvn test` + 本地 PG 启动冒烟（注册/登录/存档/同步/配置）通过 |
+| 8 | ✅ | 移除旧 MySQL/SQLite 驱动、profile 与脚本，统一 PG |
+| 9 | ✅ | 已同步升级 JDK 25 + Spring Boot 4.2.1 及 Boot 4 对应 starter |
 
 ### 测试环境建议
 
-- 集成测试使用 Testcontainers PostgreSQL（选择支持 Java 8 的版本，如 1.19.x）或本地 docker PG；
+- 集成测试可使用 Testcontainers PostgreSQL 或本地 PostgreSQL（JDK 25 已不再受 Java 8 版本限制）；
 - 测试启动时 Flyway 自动建表，每个测试用独立 schema/容器或事务回滚；
 - 补充针对 JSONB 读写、分页 SQL、乐观锁冲突（`@Version`）、逻辑删除后重复插入唯一约束的用例。
 
 ---
 
-## 9. 待确认事项
+## 9. 已确认事项
 
-1. PostgreSQL 版本选择：建议 **PG 15 或 16**（与 Flyway 版本兼容性一并确认）。
-2. 是否需要保留 SQLite 作为无 Docker 的离线开发模式？若保留，需维护 JSON 处理分支与分页方言配置；**推荐不保留**，统一 PG。
-3. 是否已有需要迁移的 MySQL/SQLite 业务数据（决定用 §6.1 的哪条路线）。
-4. 时间字段是否现在就采用 `TIMESTAMPTZ` + `OffsetDateTime`，还是先用 `TIMESTAMP(3)` + `LocalDateTime` 保持零改造（本文档推荐后者）。
-5. `t_game_trader_goods` / `t_game_player_quest` 等缺少 `BaseEntity` 基础列的表，是否借迁移统一补齐（建议后续按需补）。
+1. 数据库版本：统一 PostgreSQL 15/16，已用 PG 16 验证。
+2. 不再保留 SQLite 开发模式，开发/测试/生产统一 PostgreSQL。
+3. 无生产数据迁移需求；历史 SQLite/MySQL 迁移步骤仅作参考。
+4. 时间字段采用 `TIMESTAMP(3)` + `LocalDateTime`；后续如需跨时区再评估 `TIMESTAMPTZ` + `OffsetDateTime`。
+5. `t_game_trader_goods` / `t_game_player_quest` 等缺 `BaseEntity` 基础列的表，后续按业务需要新增 Flyway 迁移补齐。

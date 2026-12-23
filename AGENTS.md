@@ -2,11 +2,17 @@
 
 ## 一、技术栈
 
-- Java 8 (Zulu)
-- Spring Boot 2.7.18
-- MyBatis-Plus 3.5.3.2
-- Sa-Token 1.40.0
-- 数据库：SQLite（开发）/ MySQL（生产）
+- Java 25（LTS）
+- Spring Boot 4.2.1（Jakarta EE 11）
+- MyBatis-Plus 3.5.19（`mybatis-plus-spring-boot4-starter` + `mybatis-plus-jsqlparser`）
+- Sa-Token 1.46.0（`sa-token-spring-boot4-starter`）
+- 数据库：PostgreSQL 15/16，Flyway 管理 schema（`backend/src/main/resources/db/migration/`）
+- 连接池：Druid 1.2.28（`druid-spring-boot-4-starter`）
+- JSON：Jackson 3（`tools.jackson.databind.*`）
+- DTO/VO 转换：MapStruct 1.6.3
+- 校验/Web API：Jakarta（`jakarta.validation.*`、`jakarta.servlet.*`）
+- 日志：Log4j2
+- 包路径注意：MyBatis-Plus 3.5.19 的 `IService` / `ServiceImpl` 位于 `com.baomidou.mybatisplus.spring.service.*` / `com.baomidou.mybatisplus.spring.service.impl.*`
 
 ## 二、分层规范
 
@@ -41,6 +47,7 @@ Mapper（DAO）
 
 - Service 定义接口，ServiceImpl 实现。
 - **能用 `IService<T>` 就不要自己写 Service**。只有需要自定义业务方法时，才手写 `Service` + `ServiceImpl`。
+  - 当前 MyBatis-Plus 3.5.19 的 `IService<T>` 从 `com.baomidou.mybatisplus.spring.service.IService` 引入，`ServiceImpl` 从 `com.baomidou.mybatisplus.spring.service.impl.ServiceImpl` 引入。
 - ServiceImpl 注入 Repository，不直接注入 Mapper。
 - 业务校验抛 `BusinessException`（含 `ErrorCode` 枚举），Controller 不 try-catch，由 `GlobalExceptionHandler` 统一处理。
 - 写操作标注 `@Transactional(rollbackFor = Exception.class)`。
@@ -58,10 +65,11 @@ Mapper（DAO）
 
 | 类型 | 用途 | 位置 | 约束 |
 |------|------|------|------|
-| **Entity** | 数据库实体 | `entity/` | 只映射表字段，不加业务逻辑 |
-| **DTO** | 接口入参 | `dto/` | 用于 `@RequestBody`，可配 `@Valid` |
+| **Entity** | 数据库实体 | `entity/` | 只映射表字段，**不加业务方法/领域行为**（如 enable/disable/remove/isBuiltIn 等状态方法） |
+| **Domain** | 领域模型 | `domain/` | 承载充血领域行为与业务规则校验（如 `User`、`Role`、`Permission`），通过 `UserDomainAssembler` 与 Entity 转换 |
+| **DTO** | 接口入参 | `dto/` | 用于 `@RequestBody`，可配 `@Valid`（`jakarta.validation`） |
 | **VO** | 接口出参 | `vo/` | 扁平化、按需组装，不暴露内部 ID |
-| **Convert** | Entity → VO / DTO 转换 | `convert/` | MapStruct `@Mapper(componentModel = "spring")` |
+| **Convert** | Entity/DTO → VO 转换 | `convert/` | MapStruct `@Mapper(componentModel = "spring")` |
 
 - **禁止**在 Controller 中定义内部类 DTO/VO。
 - **禁止**在 VO/Entity/DTO 中手写 `static from()` 转换方法。
@@ -91,7 +99,7 @@ public interface GameConvert {
 
 复杂场景（如需要批量查询关联数据、条件注入、JSON 解析）拆分为两步：
 
-1. **Service 层**：批量预取所有关联数据（users、files、conversations 等），组装成 Map。
+1. **Service 层**：批量预取所有关联数据（users、roles 等），组装成 Map。
 2. **MapStruct Mapper**：只做纯字段映射；如需外部数据，通过参数传入，不在 Mapper 中直接调 Repository。
 
 ```java
@@ -99,7 +107,7 @@ public interface GameConvert {
 Map<Long, SysUser> users = sysUserRepository.findByIds(userIds).stream()...
 
 // Convert：纯映射
-MemberVO vo = chatCommonMapper.toMemberVO(member, users.get(member.getUserId()));
+UserVO vo = sysUserConvert.toVO(user);
 ```
 
 ## 五、异常体系
@@ -121,15 +129,14 @@ MemberVO vo = chatCommonMapper.toMemberVO(member, users.get(member.getUserId()))
 - 错误消息支持 `String.format` 占位符。
 
 ```java
-// game 模块：按领域抛对应子异常
-throw new GameSaveException(GameErrorCode.SAVE_VERSION_CONFLICT);
-throw new GameRaidException(GameErrorCode.RAID_IN_PROGRESS);
-throw new GameConfigException(GameErrorCode.CONFIG_NOT_FOUND);
+// game 模块：当前统一使用模块根异常 + 错误码枚举
+throw new GameException(GameErrorCode.SAVE_VERSION_CONFLICT);
+throw new GameException(GameErrorCode.RAID_IN_PROGRESS);
+throw new GameException(GameErrorCode.CONFIG_NOT_FOUND);
 
 // 可按模块维度统一捕获
 catch (GameException e) { ... }
-// 或按子领域精确捕获
-catch (GameSaveException e) { ... }
+// 后续领域细分时可扩展子异常（如 GameSaveException extends GameException）再精确捕获
 ```
 
 ## 六、常量与枚举
@@ -151,7 +158,21 @@ catch (GameSaveException e) { ... }
 - 模块级 Handler 仅做帧路由，业务逻辑委托给 Service。
 - JSON 字段名、默认值、前缀等**全部提取为常量**，禁止硬编码字符串。
 
-## 九、通用约定
+## 九、数据库与 SQL 规范（PostgreSQL）
+
+- **数据库统一 PostgreSQL 15/16**，禁止引入 SQLite/MySQL 方言依赖或 profile。
+- **schema 变更走 Flyway**：在 `backend/src/main/resources/db/migration/` 下新增 `V{n}__说明.sql`，禁止手工改库或修改已发布的 V1 脚本；实体字段变更必须同步新增迁移脚本。
+- **JSON 字段**：数据库使用 `JSONB`；实体字段使用 `String`，并配置：
+  - 类上 `@TableName(value = "表名", autoResultMap = true)`
+  - 字段上 `@TableField(typeHandler = JsonbTypeHandler.class)`
+  - `JsonbTypeHandler` 位于 `common/mybatis/JsonbTypeHandler.java`
+- **继承 `BaseEntity` 的实体表必须包含完整基础列**：`create_by`、`create_time`、`update_by`、`update_time`、`deleted`、`version`；若表不使用某列，应显式调整实体而非让映射悬空。
+- 时间字段：`TIMESTAMP(3)` 对应 `LocalDateTime`；标识符全部小写下划线，不加双引号/反引号；主键 `BIGINT` + 应用侧 `ASSIGN_ID` 雪花 ID。
+- 分页方言由 `mybatis-plus.pagination.db-type` 配置，默认 `POSTGRE_SQL`。
+- 自定义 SQL 允许 PostgreSQL 原生语法（如 JSONB 查询 `->>` / `@>`、`ON CONFLICT`），但仅限复杂场景，常规 CRUD 仍使用 `Wrappers.lambdaQuery()`。
+- 查询/写入后注意逻辑删除（`@TableLogic`）与乐观锁（`@Version`）语义；表结构变更后需在本地 PostgreSQL 上实际执行 Flyway + 接口冒烟。
+
+## 十、通用约定
 
 - 统一返回 `Result<T>`，`Result.success(data)` / `Result.error(code, message)`。
 - 乐观锁：`BaseEntity` 已含 `@Version Integer version`，业务层无需手动处理版本号。
@@ -159,8 +180,11 @@ catch (GameSaveException e) { ... }
 - 依赖注入统一使用 `@RequiredArgsConstructor`（Lombok），禁止字段 `@Autowired`。
 - 日志使用 `@Slf4j`。
 - 类注释说明职责，复杂逻辑加行注释说明意图。
+- 模块依赖使用 Spring Boot 4 对应 starter：`spring-boot-starter-aspectj`、`mybatis-plus-spring-boot4-starter`、`sa-token-spring-boot4-starter`、`druid-spring-boot-4-starter`；不要混入 Boot 2/3 的旧 starter。
+- 新代码使用 Jakarta 命名空间（`jakarta.validation.*`、`jakarta.servlet.*`）和 Jackson 3（`tools.jackson.databind.*`），禁止再引入 `javax.validation` / `javax.servlet`。
+- 如使用新语言特性，可直接使用 JDK 25（records、switch 表达式、文本块、虚拟线程等）；注意项目编译与运行统一使用 JDK 25。
 
-## 十、目录结构模板
+## 十一、目录结构模板
 
 ```
 modules/{module}/
@@ -173,13 +197,14 @@ modules/{module}/
   dto/
   vo/
   convert/
+  domain/            # 领域模型与装配器
   constant/
   enums/
   exception/
   websocket/
 ```
 
-## 十一、典型反例（已修正）
+## 十二、典型反例（已修正）
 
 | 反例 | 正确做法 |
 |------|---------|
@@ -191,3 +216,7 @@ modules/{module}/
 | 多个 Repository 重复 `save`/`findById` | 提取 `BaseRepository` 基类 |
 | VO 中手写 `static from()` 方法 | 使用 MapStruct `@Mapper` 接口 |
 | 手动逐字段 `setXxx()` 做 Entity→VO 转换 | 使用 MapStruct 自动生成映射 |
+| 在 Entity 中写 enable/disable/remove 等领域方法 | 领域行为放 `domain/` 领域模型，Entity 只映射字段 |
+| 使用 `javax.validation` / `javax.servlet` | 使用 `jakarta.validation` / `jakarta.servlet` |
+| JSON 字段用 `TEXT` / 手写 PGobject 转换 | PostgreSQL `JSONB` + `JsonbTypeHandler` + `autoResultMap = true` |
+| 手工执行建表 SQL 或修改历史迁移脚本 | 新增 Flyway `V{n}__xxx.sql` 版本脚本 |
