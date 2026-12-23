@@ -170,6 +170,18 @@ public final class TileMap {
         return extractPointY;
     }
 
+    public java.util.List<String> encodedRows() {
+        java.util.List<String> rows = new java.util.ArrayList<>(height);
+        for (int y = 0; y < height; y++) {
+            StringBuilder row = new StringBuilder(width);
+            for (int x = 0; x < width; x++) {
+                row.append(tiles[y][x].code());
+            }
+            rows.add(row.toString());
+        }
+        return java.util.List.copyOf(rows);
+    }
+
     /**
      * 地图布局稳定哈希（仅用于协议/layoutHash 校验与测试）。
      */

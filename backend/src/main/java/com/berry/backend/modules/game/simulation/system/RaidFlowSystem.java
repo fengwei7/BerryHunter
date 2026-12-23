@@ -14,9 +14,11 @@ import com.berry.backend.modules.game.simulation.protocol.GameDefaults;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ChunkPlacement;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExtractPointInfo;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.MapGeometryPayload;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidStartPayload;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RoomPlayerInfo;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RoomStatePayload;
+import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
 import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap;
 import com.berry.backend.modules.game.simulation.world.EntityType;
@@ -128,6 +130,9 @@ public final class RaidFlowSystem implements System {
     }
 
     private RaidStartPayload buildRaidStart(RoomContext ctx) {
+        TileMap tileMap = ctx.tileMap();
+        MapGeometryPayload geometry = new MapGeometryPayload(
+                tileMap.width(), tileMap.height(), PhysicsConstants.TILE_SIZE, tileMap.encodedRows());
         return new RaidStartPayload(
                 GameDefaults.PROTOCOL_VERSION,
                 ctx.roomCode(),
@@ -138,6 +143,7 @@ public final class RaidFlowSystem implements System {
                 ctx.layoutHash(),
                 ctx.chunkPlacements(),
                 ctx.extractPoints(),
+                geometry,
                 ctx.config().version(),
                 ctx.currentTick(),
                 ctx.settings().tickRate(),

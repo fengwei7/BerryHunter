@@ -25,6 +25,9 @@ public final class GamePayloads {
     public record ExtractPointInfo(String code, int x, int y, String type) {
     }
 
+    public record MapGeometryPayload(int widthTiles, int heightTiles, int tileSize, List<String> rows) {
+    }
+
     public record RaidStartPayload(
             int protocolVersion,
             String roomCode,
@@ -35,6 +38,7 @@ public final class GamePayloads {
             String layoutHash,
             List<ChunkPlacement> chunks,
             List<ExtractPointInfo> extractPoints,
+            MapGeometryPayload mapGeometry,
             String configVersion,
             long startTick,
             int tickRate,
@@ -52,7 +56,8 @@ public final class GamePayloads {
             double vy,
             String state,
             boolean onGround,
-            long lastProcessedSeq) {
+            long lastProcessedSeq,
+            int health) {
     }
 
     public record EntitySnapshot(

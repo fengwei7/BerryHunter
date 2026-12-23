@@ -48,6 +48,7 @@ public final class SnapshotSystem implements System {
             TransformComponent transform = entity.get(TransformComponent.class);
             VelocityComponent velocity = entity.get(VelocityComponent.class);
             PlayerStateComponent state = entity.get(PlayerStateComponent.class);
+            HealthComponent health = entity.get(HealthComponent.class);
             if (transform == null || velocity == null || state == null) {
                 continue;
             }
@@ -60,7 +61,8 @@ public final class SnapshotSystem implements System {
                     velocity.getVy(),
                     state.getState().wire(),
                     state.isOnGround(),
-                    slot.getLastProcessedSeq()));
+                    slot.getLastProcessedSeq(),
+                    health == null ? 0 : health.getCurrent()));
         }
         List<EntitySnapshot> aiSnapshots = new ArrayList<>();
         for (SimEntity entity : ctx.world().entities()) {
