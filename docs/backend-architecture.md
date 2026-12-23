@@ -44,7 +44,7 @@ common/infra/ws/
 └── KickPayload.java               // 踢下线负载
 modules/game/websocket/
 ├── GameWebSocketHandler.java      // 战局帧分发（MVP0/1 骨架）
-└── GameTypeConstants.java         // 游戏帧类型常量
+└── GameMessageType.java            // 游戏帧类型枚举
 ```
 
 > **核心复用点**：`WebSocketSessionManager`、`WsEnvelope`、`HandshakeInterceptor` 的鉴权模式、空闲清理机制，全部可直接迁移到游戏 WS 模块。
@@ -82,7 +82,7 @@ backend/src/main/java/com/berry/backend/
 │   └── game/                        // 新增：游戏模块
 │       ├── websocket/
 │       │   ├── GameWebSocketHandler.java    // 战局帧分发
-│       │   └── GameTypeConstants.java       // 游戏专属帧类型
+│       │   └── GameMessageType.java         // 游戏专属帧类型枚举
 │       ├── controller/              // REST API
 │       ├── service/                 // 业务逻辑
 │       ├── repository/              // MyBatis-Plus Mapper
@@ -192,7 +192,7 @@ modules/game/
 │
 ├── websocket/
 │   ├── GameWebSocketHandler.java    // 战局 WS 入口
-│   ├── GameTypeConstants.java       // 游戏帧类型
+│   ├── GameMessageType.java         // 游戏帧类型枚举
 │   ├── GameRoomManager.java         // 房间管理（单/多人）
 │   ├── GameRoom.java                // 房间实体（内存中）
 │   └── GameStateBroadcaster.java    // 状态广播器
@@ -430,7 +430,7 @@ ws://localhost:8080/ws/game?token={sa-token}
 }
 ```
 
-### 6.3 帧类型定义（GameMessageType / GameTypeConstants）
+### 6.3 帧类型定义（GameMessageType / GameFields）
 
 #### 客户端 → 服务端帧类型
 

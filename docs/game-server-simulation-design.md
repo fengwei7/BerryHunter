@@ -115,8 +115,7 @@ backend/src/main/java/com/berry/backend/modules/game/
 ├── repository/ mapper/ entity/ dto/ vo/ convert/ exception/   # 现有约定
 ├── websocket/
 │   ├── GameWebSocketHandler.java   # 仅路由/鉴权/转发
-│   ├── GameTypeConstants.java
-│   └── GameCodec.java              # 帧编解码接口 + JSON 实现
+│   └── GameCodec.java              # 帧编解码接口 + JSON 实现（帧类型/字段名走枚举/常量）
 ├── simulation/                     # 核心：不依赖 Spring Web/MyBatis
 │   ├── engine/
 │   │   ├── GameSimulationEngine.java
@@ -554,7 +553,7 @@ RaidResult {
   - 普通 Scav：概率掉落/抽取 1 张狗牌；
   - Boss：触发一次“大抽”（多抽/保底稀有/可能附带诅咒词条）；
   - 抽卡使用独立确定性 RNG 子流：`gacha.scav.{killCode}`、`gacha.boss.{killCode}`，保证回放可复现。
-- 狗牌是物品实例（`ItemCategory.DOG_TAG`）并绑定词条/属性修正（`DogTagAffix`）；属性效果统一通过 `StatEngine` 的 `DogTagProvider` 注入，支持正面/负面/烂梗双刃词条；叠加规则、槽位上限、是否可带出保留/永久收藏由配置与存档模型决定（建议局内即时生效 + 撤离后带出收藏，分别配置）。
+- 狗牌是物品实例（`ItemCategory.DOG_TAG`）并绑定词条/属性修正（`DogTagAffix`）；属性效果统一通过 `StatEngine` 的 `DogTagProvider` 注入，支持正面/负面/烂梗双刃词条；局内即时生效，带出后仅进入“狗牌墙/纪念收藏”（展示与纪念，**无永久属性成长**，永久成长由技能等独立系统负责）；叠加上限/槽位/互斥规则待词条设计阶段统一确定，暂不做赛季重置。
 - 需要新增配置表：`dog_tag_pools`（抽卡池/权重/保底）、`dog_tags`/`affixes`（词条与数值范围、风味文本）；持久化狗牌实例沿用物品实例 JSONB 存储。
 
 **无尽地图（Endless Map）**
@@ -685,7 +684,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
 ### 7.4 数据库补充（最小化）
 
-现有表已覆盖大部分；建议通过 Flyway V2 给 `t_game_raid_log` 增加 `config_version`、`layout_hash`、`map_layout`（JSONB，可选）、`map_mode`、`raid_code`/状态映射，用于回放/无尽模式排查；狗牌与物品实例随存档/战局日志 JSONB 持久化，后续需要独立查询时再拆表。长期需要"进行中战局恢复"时再加临时表/Redis；MVP 阶段需明确结算幂等失败重试策略（建议同步事务成功后再释放房间，或落 pending 结果记录）。角色 `stats` JSON 中扩展 `threatLevel`、狗牌收藏等字段，避免频繁改表。
+现有表已覆盖大部分；建议通过 Flyway V2 给 `t_game_raid_log` 增加 `config_version`、`layout_hash`、`map_layout`（JSONB，可选）、`map_mode`、`raid_code`/状态映射，用于回放/无尽模式排查；狗牌与物品实例随存档/战局日志 JSONB 持久化（带出狗牌只作纪念收藏，不参与永久属性成长），后续需要独立查询时再拆表。长期需要"进行中战局恢复"时再加临时表/Redis；MVP 阶段需明确结算幂等失败重试策略（建议同步事务成功后再释放房间，或落 pending 结果记录）。角色 `stats` JSON 中扩展 `threatLevel`、狗牌收藏等字段，避免频繁改表。
 
 ---
 
@@ -869,4 +868,4 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 4. **地图区块格式**：Tiled 导出 JSON → 配置表/静态资源；导航节点由工具生成 + 校验器检查；客户端按 `raid.start` 区块列表拼接，不运行生成器。
 5. **配置表存储**：继续沿用 `t_game_config_version` JSONB + 版本快照；后续若文件变大/需 CI 管理再拆分为静态资源文件 + 版本表。
 6. **客户端预测**：从 M1 起对自身移动做本地预测 + 服务端 `seq` 对账纠正；其他实体按 20Hz 快照插值。
-7. **玩法新方向（草案，待细化数值/节奏）**：击杀 Scav 抽狗牌（普通抽）、击杀 Boss 大抽；狗牌绑定正/负面/烂梗词条并通过 StatEngine 叠加；支持大世界/无尽地图流式区块与难度递增；详见 `design.md` §9。
+7. **玩法新方向（已定方向，数值/节奏待细化）**：击杀 Scav 抽狗牌（普通抽）、击杀 Boss 大抽；狗牌绑定正/负面/烂梗词条并通过 StatEngine 局内叠加；带出后仅作纪念收藏（无永久属性成长）；叠加上限等词条设计阶段统一确定，暂不做赛季重置；支持大世界/无尽地图流式区块与难度递增；详见 `design.md` §9。

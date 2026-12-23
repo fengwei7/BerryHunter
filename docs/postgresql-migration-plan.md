@@ -151,8 +151,8 @@ public class PlayerHideout extends BaseEntity {
 
 <!-- schema 版本管理（Flyway 12.x 由 Boot BOM 管理，需要 PostgreSQL 支持模块） -->
 <dependency>
-    <groupId>org.flywaydb</groupId>
-    <artifactId>flyway-core</artifactId>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-flyway</artifactId>
 </dependency>
 <dependency>
     <groupId>org.flywaydb</groupId>
@@ -210,8 +210,6 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
-    baseline-on-migrate: true
-    baseline-version: 1
 ```
 
 ### 4.3 分页方言配置
