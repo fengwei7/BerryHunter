@@ -176,6 +176,10 @@ export class RaidClient {
     return this.interpolator.sample(renderServerTime);
   }
 
+  sampleAi(renderServerTime = Date.now() + this.network.serverTimeDelta) {
+    return this.interpolator.sampleAi(renderServerTime);
+  }
+
   private bindListeners(): void {
     if (this.bound) return;
     this.bound = true;

@@ -168,9 +168,9 @@ export class HideoutScene extends Phaser.Scene {
   private openDeploy(): void {
     console.log('[HideoutScene] Open deploy');
     GameManager.getInstance().switchScene(SceneKey.GAME, {
-      mapId: 'test_factory',
-      mapSeed: 'mvp_test',
-      gameMode: 'PMC',
+      mapTemplateCode: 'factory',
+      mapSeed: `mvp_${Date.now()}`,
+      durationSeconds: 1800,
     });
   }
 

@@ -113,6 +113,13 @@ export interface ExtractPointInfo {
   type: string;
 }
 
+export interface MapGeometryPayload {
+  widthTiles: number;
+  heightTiles: number;
+  tileSize: number;
+  rows: string[];
+}
+
 export interface RaidStartPayload {
   protocolVersion: number;
   roomCode: string;
@@ -123,6 +130,7 @@ export interface RaidStartPayload {
   layoutHash: string;
   chunks: ChunkPlacement[];
   extractPoints: ExtractPointInfo[];
+  mapGeometry: MapGeometryPayload;
   configVersion: string;
   startTick: number;
   tickRate: number;
@@ -141,6 +149,7 @@ export interface PlayerSnapshot {
   state: PlayerState | string;
   onGround: boolean;
   lastProcessedSeq: number;
+  health: number;
 }
 
 export interface EntitySnapshot {

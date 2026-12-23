@@ -1,4 +1,16 @@
-import type {PlayerSnapshot, RaidSnapshotPayload} from './protocol';
+import type {EntitySnapshot, PlayerSnapshot, RaidSnapshotPayload} from './protocol';
+
+export interface SampledEntity {
+  entityCode: string;
+  entityType: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  state: string;
+  onGround: boolean;
+  health: number;
+}
 
 interface SampledPlayer {
   entityCode: string;
@@ -88,6 +100,65 @@ export class SnapshotInterpolator {
       }
     }
     return result;
+  }
+
+  sampleAi(renderServerTimeMs: number): Map<string, SampledEntity> {
+    const result = new Map<string, SampledEntity>();
+    if (this.snapshots.length === 0) return result;
+    const renderTime = renderServerTimeMs - this.delayMs;
+    let older: RaidSnapshotPayload | null = null;
+    let newer: RaidSnapshotPayload | null = null;
+    for (const snapshot of this.snapshots) {
+      if (snapshot.serverTime <= renderTime) {
+        older = snapshot;
+      } else if (!newer) {
+        newer = snapshot;
+        break;
+      }
+    }
+    const base = older ?? newer ?? this.snapshots[this.snapshots.length - 1];
+    const baseAi = base.ai ?? [];
+    if (!newer || base === newer) {
+      for (const e of baseAi) result.set(e.entityCode, this.toSampledEntity(e));
+      return result;
+    }
+    const newerAi = newer.ai ?? [];
+    const span = Math.max(1, newer.serverTime - base.serverTime);
+    const alpha = Math.min(1, Math.max(0, (renderTime - base.serverTime) / span));
+    const newerByCode = new Map(newerAi.map((e) => [e.entityCode, e]));
+    for (const from of baseAi) {
+      const to = newerByCode.get(from.entityCode);
+      if (!to) {
+        result.set(from.entityCode, this.toSampledEntity(from));
+        continue;
+      }
+      result.set(from.entityCode, {
+        entityCode: from.entityCode,
+        entityType: from.entityType,
+        x: from.x + (to.x - from.x) * alpha,
+        y: from.y + (to.y - from.y) * alpha,
+        vx: from.vx + (to.vx - from.vx) * alpha,
+        vy: from.vy + (to.vy - from.vy) * alpha,
+        state: to.state,
+        onGround: to.onGround,
+        health: to.health,
+      });
+    }
+    return result;
+  }
+
+  private toSampledEntity(e: EntitySnapshot): SampledEntity {
+    return {
+      entityCode: e.entityCode,
+      entityType: e.entityType,
+      x: e.x,
+      y: e.y,
+      vx: e.vx,
+      vy: e.vy,
+      state: e.state,
+      onGround: e.onGround,
+      health: e.health,
+    };
   }
 
   private putAll(target: Map<string, SampledPlayer>, players: PlayerSnapshot[]): void {

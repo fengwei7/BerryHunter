@@ -3,318 +3,394 @@ import {GameManager, SceneKey} from '../core/GameManager';
 import {InputAction, InputManager} from '../core/InputManager';
 import {AudioManager} from '../core/AudioManager';
 import {SaveManager} from '../core/SaveManager';
-import {COMBAT, PHYSICS} from '../config/constants';
+import {NetworkManager} from '../core/NetworkManager';
+import {RaidClient} from '../net/RaidClient';
+import {LocalPredictor} from '../net/LocalPredictor';
+import {
+  GameMessageType,
+  InputKeys,
+  type ExtractPointInfo,
+  type RaidEndPayload,
+  type RaidEventPayload,
+  type RaidSnapshotPayload,
+  type RaidStartPayload,
+  type RoomStatePayload,
+} from '../net/protocol';
+import {authStore} from '../stores/auth.store';
+import {AuthAPI} from '../api/auth.api';
 
 /**
- * GameScene — 战斗场景
+ * GameScene — 服务端权威战斗场景（C1/C2）
  *
- * MVP 阶段职责：
- * 1. 加载固定测试地图（简单平台）
- * 2. 玩家基础移动（WASD/左右、跳跃、蹲伏）
- * 3. 基础射击（鼠标瞄准、左键开火）
- * 4. 撤离点触发
- * 5. 局内 HUD（血量、弹药、倒计时）
- *
- * 后续扩展：AI 生成、搜刮系统、完整弹道、地图随机化
+ * 服务端负责地图/物理/AI/弹道/搜刮/结算；客户端负责：
+ * 1. 采集输入并上报意图（InputKeys 位掩码 + 瞄准角）
+ * 2. 自身移动本地预测 + 服务端快照对账
+ * 3. 渲染服务端下发的地图几何、玩家/AI 插值、事件表现
+ * 4. 接收 raid.start/snapshot/event/end
  */
-
 export class GameScene extends Phaser.Scene {
-  private player!: Phaser.Physics.Arcade.Sprite;
-  private platforms!: Phaser.Physics.Arcade.StaticGroup;
-  private bullets!: Phaser.Physics.Arcade.Group;
-  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private readonly raidClient = RaidClient.getInstance();
+  private readonly network = NetworkManager.getInstance();
 
-  // 玩家状态
-  private playerHP = 100;
-  private ammoCurrent = 30;
-  private ammoReserve = 90;
-  private isADS = false;
-  private isCrouch = false;
-  private isReloading = false;
+  private userCode = '';
+  private mapTemplateCode = 'factory';
+  private mapSeed?: string;
+  private durationSeconds?: number;
 
-  // HUD
+  private predictor = new LocalPredictor();
+  private started = false;
+  private ended = false;
+
+  private startPayload: RaidStartPayload | null = null;
+  private extractPoints: ExtractPointInfo[] = [];
+  private latestSnapshot: RaidSnapshotPayload | null = null;
+  private selfEntityCode = '';
+  private selfHealth = 100;
+  private raidStartedAt = 0;
+
+  private selfRect!: Phaser.GameObjects.Rectangle;
+  private remoteRects = new Map<string, Phaser.GameObjects.Rectangle>();
+  private aiRects = new Map<string, Phaser.GameObjects.Rectangle>();
+  private effectLayer!: Phaser.GameObjects.Container;
+  private hudLayer!: Phaser.GameObjects.Container;
   private hpText!: Phaser.GameObjects.Text;
-  private ammoText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
-  private raidTime = 30 * 60; // 30 分钟
-  private timerEvent!: Phaser.Time.TimerEvent;
+  private stateText!: Phaser.GameObjects.Text;
+  private hintText!: Phaser.GameObjects.Text;
 
-  // 地图数据
-  private mapId!: string;
-  private mapSeed!: string;
-  private gameMode!: string;
+  private lastSentKeys = -1;
+  private lastInputSentAt = 0;
+  private lastFireSentAt = 0;
+  private frameCounter = 0;
 
   constructor() {
     super({ key: SceneKey.GAME });
   }
 
-  init(data: { mapId: string; mapSeed: string; gameMode: string }): void {
-    this.mapId = data.mapId;
-    this.mapSeed = data.mapSeed;
-    this.gameMode = data.gameMode;
+  init(data: { mapTemplateCode?: string; mapId?: string; mapSeed?: string; durationSeconds?: number }): void {
+    this.mapTemplateCode = data?.mapTemplateCode || data?.mapId || 'factory';
+    this.mapSeed = data?.mapSeed;
+    this.durationSeconds = data?.durationSeconds;
   }
 
   create(): void {
-    const { width, height } = this.scale;
-
-    // 绑定音频
     AudioManager.setScene(this);
-
-    // ===== 创建测试地图 =====
-    this.platforms = this.physics.add.staticGroup();
-
-    // 地面
-    this.platforms.create(width / 2, height - 20, '').setDisplaySize(width, 40).refreshBody();
-    // 平台（临时用 Graphics 绘制，后续替换为 tilemap）
-    this.createPlatform(200, height - 120, 150, 20);
-    this.createPlatform(500, height - 220, 150, 20);
-    this.createPlatform(800, height - 160, 200, 20);
-    this.createPlatform(1000, height - 280, 150, 20);
-
-    // 撤离点区域
-    const extractZone = this.add.rectangle(width - 80, height - 80, 80, 80, 0x4ad94a, 0.3);
-    this.add.text(width - 80, height - 80, 'EXTRACT', {
-      fontSize: '12px',
-      fontFamily: 'monospace',
-      color: '#4ad94a',
-    }).setOrigin(0.5);
-
-    // ===== 创建玩家 =====
-    this.player = this.physics.add.sprite(100, height - 100, '');
-    this.player.setDisplaySize(32, 48);
-    this.player.setTint(0x4a90d9);
-    this.player.setCollideWorldBounds(true);
-    this.player.setBounce(0);
-    this.player.setDragX(PHYSICS.FRICTION * 1000);
-
-    // 玩家碰撞
-    this.physics.add.collider(this.player, this.platforms);
-
-    // ===== 子弹组 =====
-    this.bullets = this.physics.add.group({
-      defaultKey: null,
-      maxSize: 50,
+    this.cameras.main.setBackgroundColor('#101010');
+    this.effectLayer = this.add.container(0, 0);
+    this.selfRect = this.add.rectangle(0, 0, 24, 48, 0x4a90d9).setOrigin(0, 0).setVisible(false);
+    this.createHud();
+    this.raidClient.setHandlers({
+      onRoomState: (payload) => this.handleRoomState(payload),
+      onStart: (payload) => this.handleStart(payload),
+      onSnapshot: (payload) => this.handleSnapshot(payload),
+      onEvent: (payload) => this.handleEvent(payload),
+      onEnd: (payload) => this.handleEnd(payload),
+      onError: (payload) => {
+        console.warn('[GameScene] Server error', payload);
+        this.hintText.setText(`错误: ${payload.message}`);
+      },
     });
-
-    // ===== 输入 =====
-    this.cursors = this.input.keyboard!.createCursorKeys();
-
-    // ===== HUD =====
-    this.createHUD();
-
-    // ===== 倒计时 =====
-    this.timerEvent = this.time.addEvent({
-      delay: 1000,
-      callback: this.onTimerTick,
-      callbackScope: this,
-      loop: true,
-    });
-
-    console.log(`[GameScene] Raid started: ${this.mapId} (${this.mapSeed}), mode: ${this.gameMode}`);
+    void this.bootstrap();
   }
 
-  private createPlatform(x: number, y: number, w: number, h: number): void {
-    const gfx = this.add.graphics();
-    gfx.fillStyle(0x3a3a3a, 1);
-    gfx.fillRect(x - w / 2, y - h / 2, w, h);
-    const platform = this.platforms.create(x, y, '').setDisplaySize(w, h).refreshBody();
-    platform.setVisible(false); // 隐藏默认 sprite，用 gfx 显示
-  }
-
-  private createHUD(): void {
-    const { width } = this.scale;
-
-    // 血量
-    this.hpText = this.add.text(20, 20, `HP: ${this.playerHP}`, {
-      fontSize: '18px',
-      fontFamily: 'monospace',
-      color: '#4ad94a',
-    });
-
-    // 弹药
-    this.ammoText = this.add.text(width - 150, 20, `${this.ammoCurrent} / ${this.ammoReserve}`, {
-      fontSize: '18px',
-      fontFamily: 'monospace',
-      color: '#eeeeee',
-    });
-
-    // 倒计时
-    this.timerText = this.add.text(width / 2, 20, this.formatTime(this.raidTime), {
-      fontSize: '18px',
-      fontFamily: 'monospace',
-      color: '#eeeeee',
-    }).setOrigin(0.5, 0);
-  }
-
-  update(_time: number, _delta: number): void {
-    if (!this.player || !this.player.body) return;
-
-    const input = InputManager;
-
-    // 蹲伏
-    this.isCrouch = input.isDown(InputAction.CROUCH);
-
-    // 移动
-    let speed: number = this.isCrouch ? PHYSICS.PLAYER_SPEED_CROUCH : PHYSICS.PLAYER_SPEED_WALK;
-    if (input.isDown(InputAction.SPRINT) && !this.isCrouch) {
-      speed = PHYSICS.PLAYER_SPEED_RUN;
-    }
-
-    const velocityX = (input.isDown(InputAction.MOVE_RIGHT) ? 1 : 0) -
-                      (input.isDown(InputAction.MOVE_LEFT) ? 1 : 0);
-
-    this.player.setVelocityX(velocityX * speed);
-
-    // 跳跃
-    if (input.isPressed(InputAction.JUMP) && this.player.body.blocked.down) {
-      this.player.setVelocityY(PHYSICS.PLAYER_JUMP_VELOCITY);
-    }
-
-    // 蹲下时降低碰撞盒（简化：缩小显示尺寸）
-    if (this.isCrouch) {
-      this.player.setDisplaySize(32, 32);
-    } else {
-      this.player.setDisplaySize(32, 48);
-    }
-
-    // 瞄准（右键）
-    this.isADS = input.isDown(InputAction.ADS);
-
-    // 开火
-    if (input.isDown(InputAction.FIRE) && !this.isReloading) {
-      this.fireBullet();
-    }
-
-    // 换弹
-    if (input.isPressed(InputAction.RELOAD) && !this.isReloading && this.ammoCurrent < 30) {
-      this.reload();
-    }
-
-    // 更新子弹（超出边界销毁）
-    this.bullets.children.iterate((bullet: Phaser.GameObjects.GameObject) => {
-      const b = bullet as Phaser.Physics.Arcade.Image;
-      if (!b.active) return false;
-      if (b.x < 0 || b.x > this.scale.width || b.y < 0 || b.y > this.scale.height) {
-        this.bullets.killAndHide(b);
+  private async bootstrap(): Promise<void> {
+    const auth = authStore.getState();
+    this.userCode = auth.userCode || '';
+    if (!this.userCode) {
+      try {
+        const info = await AuthAPI.info();
+        const token = localStorage.getItem('access_token') || '';
+        authStore.getState().login(token, info);
+        this.userCode = info.code;
+      } catch (e) {
+        this.hintText.setText('登录状态失效，请重新登录');
+        console.error('[GameScene] Load user info failed', e);
+        return;
       }
-      return false;
+    }
+    this.raidClient.connect();
+    this.raidClient.join(this.userCode, {
+      mapTemplateCode: this.mapTemplateCode,
+      mapSeed: this.mapSeed,
+      durationSeconds: this.durationSeconds,
     });
+  }
 
-    // 帧结束：清空 justPressed/justReleased（必须在所有 isPressed 查询之后）
+  private createHud(): void {
+    const width = this.scale.width;
+    this.hpText = this.add.text(24, 20, 'HP: --', {
+      fontSize: '22px', fontFamily: 'monospace', color: '#4ad94a',
+    }).setScrollFactor(0).setDepth(100);
+    this.timerText = this.add.text(width / 2, 20, '00:00', {
+      fontSize: '22px', fontFamily: 'monospace', color: '#eeeeee',
+    }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(100);
+    this.stateText = this.add.text(width - 24, 20, '等待服务端...', {
+      fontSize: '16px', fontFamily: 'monospace', color: '#888888',
+    }).setOrigin(1, 0).setScrollFactor(0).setDepth(100);
+    this.hintText = this.add.text(width / 2, this.scale.height - 40, '按 F 在撤离点撤离', {
+      fontSize: '16px', fontFamily: 'monospace', color: '#888888',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
+  }
+
+  private handleRoomState(payload: RoomStatePayload): void {
+    this.stateText.setText(`房间: ${payload.status}`);
+    const self = payload.players.find((p) => p.userCode === this.userCode);
+    if (self) this.selfEntityCode = self.entityCode;
+  }
+
+  private handleStart(payload: RaidStartPayload): void {
+    this.startPayload = payload;
+    this.extractPoints = payload.extractPoints ?? [];
+    this.raidStartedAt = Date.now();
+    this.started = true;
+    this.ended = false;
+    this.predictor.setMap(payload.mapGeometry);
+    this.buildMapGraphics(payload);
+    this.stateText.setText(`战局 ${payload.mapMode} / ${payload.mapSeed.slice(0, 8)}`);
+    this.selfRect.setVisible(true);
+    console.log('[GameScene] Raid started', payload.mapTemplateCode, payload.chunks.length, 'chunks');
+  }
+
+  private buildMapGraphics(payload: RaidStartPayload): void {
+    const map = payload.mapGeometry;
+    if (!map) return;
+    const tile = map.tileSize || 32;
+    const worldWidth = map.widthTiles * tile;
+    const worldHeight = map.heightTiles * tile;
+    this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
+    this.physics?.world?.setBounds(0, 0, worldWidth, worldHeight);
+    const g = this.add.graphics().setDepth(-10);
+    for (let y = 0; y < map.rows.length; y++) {
+      const row = map.rows[y];
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x];
+        if (ch === '#') {
+          g.fillStyle(0x3a3a3a, 1);
+          g.fillRect(x * tile, y * tile, tile, tile);
+        } else if (ch === '=') {
+          g.fillStyle(0x8a6a3a, 1);
+          g.fillRect(x * tile, y * tile, tile, 8);
+        } else if (ch === 'L') {
+          g.fillStyle(0x8a7a20, 0.9);
+          g.fillRect(x * tile + tile / 2 - 3, y * tile, 6, tile);
+        }
+      }
+    }
+    for (const extract of this.extractPoints) {
+      this.add.rectangle(extract.x, extract.y, 80, 96, 0x4ad94a, 0.25)
+        .setOrigin(0, 0).setDepth(-5);
+      this.add.text(extract.x + 40, extract.y - 8, extract.code, {
+        fontSize: '12px', fontFamily: 'monospace', color: '#4ad94a',
+      }).setOrigin(0.5, 1).setDepth(50);
+    }
+  }
+
+  private handleSnapshot(payload: RaidSnapshotPayload): void {
+    this.latestSnapshot = payload;
+    const self = payload.players.find((p) => p.userCode === this.userCode);
+    if (self) {
+      this.selfEntityCode = self.entityCode;
+      this.selfHealth = self.health ?? this.selfHealth;
+      if (!this.predictor.isInitialized()) {
+        this.predictor.reset(self.x, self.y, self.vx, self.vy, self.onGround);
+      } else {
+        this.predictor.reconcile(self.x, self.y, self.vx, self.vy, self.onGround);
+      }
+      this.hpText.setText(`HP: ${self.health ?? '--'} / 100`);
+    }
+    this.renderOtherEntities();
+  }
+
+  private renderOtherEntities(): void {
+    if (!this.started) return;
+    const renderTime = Date.now() + this.network.serverTimeDelta;
+    const players = this.raidClient.samplePlayers(renderTime);
+    const selfCode = this.selfEntityCode;
+    const seenPlayers = new Set<string>();
+    for (const [entityCode, p] of players) {
+      if (entityCode === selfCode || p.userCode === this.userCode) continue;
+      seenPlayers.add(entityCode);
+      let rect = this.remoteRects.get(entityCode);
+      if (!rect) {
+        rect = this.add.rectangle(0, 0, 24, 48, 0xd9b04a).setOrigin(0, 0).setDepth(5);
+        this.remoteRects.set(entityCode, rect);
+      }
+      rect.setPosition(p.x, p.y);
+    }
+    for (const [code, rect] of this.remoteRects) {
+      if (!seenPlayers.has(code)) {
+        rect.destroy();
+        this.remoteRects.delete(code);
+      }
+    }
+    const aiEntities = this.raidClient.sampleAi(renderTime);
+    const seenAi = new Set<string>();
+    for (const [code, e] of aiEntities) {
+      seenAi.add(code);
+      let rect = this.aiRects.get(code);
+      if (!rect) {
+        rect = this.add.rectangle(0, 0, 24, 48, 0xd94a4a).setOrigin(0, 0).setDepth(4);
+        this.aiRects.set(code, rect);
+      }
+      rect.setPosition(e.x, e.y);
+      rect.setAlpha(e.health > 0 ? 1 : 0.25);
+    }
+    for (const [code, rect] of this.aiRects) {
+      if (!seenAi.has(code)) {
+        rect.destroy();
+        this.aiRects.delete(code);
+      }
+    }
+  }
+
+  private handleEvent(payload: RaidEventPayload): void {
+    for (const event of payload.events) {
+      if (event.type === 'explosion') {
+        const data = event.data as { x: number; y: number; radius: number };
+        const circle = this.add.circle(data.x, data.y, 10, 0xffaa33, 0.5).setDepth(6);
+        this.tweens.add({
+          targets: circle,
+          radius: data.radius,
+          alpha: 0,
+          duration: 350,
+          onComplete: () => circle.destroy(),
+        });
+      } else if (event.type === 'hit') {
+        const data = event.data as { x: number; y: number; damage: number };
+        const text = this.add.text(data.x, data.y, `-${data.damage}`, {
+          fontSize: '16px', fontFamily: 'monospace', color: '#ff6666',
+        }).setOrigin(0.5).setDepth(60);
+        this.tweens.add({
+          targets: text,
+          y: data.y - 30,
+          alpha: 0,
+          duration: 500,
+          onComplete: () => text.destroy(),
+        });
+      } else if (event.type === 'dog_tag_drawn') {
+        const data = event.data as { itemId: string; userCode?: string };
+        if (data.userCode === this.userCode) {
+          const text = this.add.text(this.scale.width / 2, 140, `获得狗牌: ${data.itemId}`, {
+            fontSize: '20px', fontFamily: 'monospace', color: '#ffd34a',
+          }).setOrigin(0.5).setScrollFactor(0).setDepth(120);
+          this.time.delayedCall(1800, () => text.destroy());
+        }
+      }
+    }
+  }
+
+  private handleEnd(payload: RaidEndPayload): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.stateText.setText(`战局结束: ${payload.status}`);
+    const overlay = this.add.text(this.scale.width / 2, this.scale.height / 2, `RAID END\n${payload.status}`, {
+      fontSize: '48px', fontFamily: 'monospace', color: '#eeeeee', align: 'center',
+      backgroundColor: '#000000cc', padding: { x: 30, y: 20 },
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(200);
+    void overlay;
+    this.time.delayedCall(1500, () => {
+      void this.returnToHideout();
+    });
+  }
+
+  private async returnToHideout(): Promise<void> {
+    try {
+      await SaveManager.loadSave();
+    } catch (e) {
+      console.warn('[GameScene] Reload save failed after raid end', e);
+    }
+    this.raidClient.disconnect();
+    await GameManager.getInstance().switchScene(SceneKey.HIDEOUT);
+  }
+
+  update(time: number, delta: number): void {
+    const input = InputManager;
+    if (this.started && !this.ended) {
+      this.frameCounter++;
+      const keys = this.buildInputKeys();
+      const dt = Math.min(delta / 1000, 0.1);
+      if (this.selfRect.visible) {
+        this.predictor.applyInput(keys, dt);
+      }
+      const pointer = this.input.activePointer;
+      const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      const aimAngle = Math.atan2(worldPoint.y - this.predictor.centerY, worldPoint.x - this.predictor.centerX);
+      const mouseButtons = (pointer.leftButtonDown() ? 1 : 0) | (pointer.rightButtonDown() ? 2 : 0);
+
+      if (keys !== this.lastSentKeys || time - this.lastInputSentAt >= 33) {
+        this.raidClient.sendInput(keys, aimAngle, mouseButtons, Math.floor(time / 16.67));
+        this.lastSentKeys = keys;
+        this.lastInputSentAt = time;
+      }
+      if (input.isDown(InputAction.FIRE) && time - this.lastFireSentAt >= 90) {
+        this.raidClient.sendFire(0, aimAngle);
+        this.lastFireSentAt = time;
+      }
+      if (input.isPressed(InputAction.RELOAD)) {
+        this.raidClient.sendReload(0);
+      }
+      if (input.isPressed(InputAction.INTERACT)) {
+        const extract = this.findNearbyExtract();
+        if (extract) {
+          this.raidClient.sendExtract(extract.code);
+        }
+      }
+
+      this.selfRect.setPosition(this.predictor.x, this.predictor.y);
+      this.cameras.main.scrollX = Phaser.Math.Clamp(
+        this.predictor.centerX - this.scale.width / 2, 0,
+        Math.max(0, (this.startPayload?.mapGeometry.widthTiles ?? 100) * 32 - this.scale.width));
+      this.cameras.main.scrollY = Phaser.Math.Clamp(
+        this.predictor.centerY - this.scale.height / 2, 0,
+        Math.max(0, (this.startPayload?.mapGeometry.heightTiles ?? 24) * 32 - this.scale.height));
+      this.updateTimer();
+    }
     input.update();
   }
 
-  private fireBullet(): void {
-    if (this.ammoCurrent <= 0) {
-      this.reload();
-      return;
+  private buildInputKeys(): number {
+    const input = InputManager;
+    let keys = 0;
+    if (input.isDown(InputAction.MOVE_LEFT)) keys |= InputKeys.Left;
+    if (input.isDown(InputAction.MOVE_RIGHT)) keys |= InputKeys.Right;
+    if (input.isDown(InputAction.MOVE_UP)) keys |= InputKeys.Up;
+    if (input.isDown(InputAction.MOVE_DOWN)) keys |= InputKeys.Down;
+    if (input.isDown(InputAction.JUMP)) keys |= InputKeys.Jump;
+    if (input.isDown(InputAction.CROUCH)) keys |= InputKeys.Crouch;
+    if (input.isDown(InputAction.SPRINT)) keys |= InputKeys.Sprint;
+    return keys;
+  }
+
+  private findNearbyExtract(): ExtractPointInfo | null {
+    for (const extract of this.extractPoints) {
+      const dist = Math.hypot(extract.x + 40 - this.predictor.centerX, extract.y + 48 - this.predictor.centerY);
+      if (dist <= 90) return extract;
     }
-
-    const bullet = this.bullets.get(this.player.x, this.player.y - 10) as Phaser.Physics.Arcade.Image;
-    if (!bullet) return;
-
-    bullet.setActive(true).setVisible(true);
-    bullet.setDisplaySize(8, 3);
-    bullet.setTint(0xffff00);
-
-    // 计算射击方向（朝向鼠标）
-    const pointer = this.input.activePointer;
-    const angle = Phaser.Math.Angle.Between(this.player.x, this.player.y, pointer.worldX, pointer.worldY);
-
-    // 散布计算（简化）
-    const spread = this.isADS ? COMBAT.SPREAD_BASE * COMBAT.SPREAD_ADS_MULTIPLIER : COMBAT.SPREAD_BASE;
-    const finalAngle = angle + (Math.random() - 0.5) * spread;
-
-    const velocity = this.physics.velocityFromRotation(finalAngle, COMBAT.BULLET_VELOCITY);
-    bullet.setVelocity(velocity.x, velocity.y);
-    bullet.setRotation(finalAngle);
-
-    this.ammoCurrent--;
-    this.updateAmmoText();
-
-    // 后坐力（简化：给玩家一个微小向上的速度）
-    if (this.isADS) {
-      this.player.setVelocityY(this.player.body!.velocity.y - 5);
-    }
-
-    // 音效
-    // AudioManager.playSFX('gunshot');
+    return null;
   }
 
-  private reload(): void {
-    if (this.ammoReserve <= 0) return;
-
-    this.isReloading = true;
-    console.log('[GameScene] Reloading...');
-
-    // 简化换弹：1.5 秒后直接填满
-    this.time.delayedCall(1500, () => {
-      const needed = 30 - this.ammoCurrent;
-      const toLoad = Math.min(needed, this.ammoReserve);
-      this.ammoCurrent += toLoad;
-      this.ammoReserve -= toLoad;
-      this.isReloading = false;
-      this.updateAmmoText();
-      console.log('[GameScene] Reload complete');
-    });
+  private updateTimer(): void {
+    if (!this.startPayload) return;
+    const elapsed = Math.max(0, (Date.now() + this.network.serverTimeDelta - this.startPayload.serverTime) / 1000);
+    const remaining = Math.max(0, Math.floor(this.startPayload.durationSeconds - elapsed));
+    const m = Math.floor(remaining / 60);
+    const s = remaining % 60;
+    this.timerText.setText(`${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`);
+    const nearExtract = this.findNearbyExtract();
+    this.hintText.setText(nearExtract ? `按 F 撤离 (${nearExtract.code})` : '接近撤离点后按 F 撤离');
   }
 
-  private onTimerTick(): void {
-    this.raidTime--;
-    this.timerText.setText(this.formatTime(this.raidTime));
-
-    if (this.raidTime <= 0) {
-      this.timerEvent.remove();
-      this.endRaid('missing');
-    }
-  }
-
-  private formatTime(seconds: number): string {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  }
-
-  private updateAmmoText(): void {
-    this.ammoText.setText(`${this.ammoCurrent} / ${this.ammoReserve}`);
-  }
-
-  /**
-   * 结束战局
-   */
-  private async endRaid(status: 'extracted' | 'died' | 'missing'): Promise<void> {
-    console.log(`[GameScene] Raid ended: ${status}`);
-    this.timerEvent.remove();
-
-    // 上传结算
-    try {
-      await SaveManager.syncRaidResult({
-        raidId: `raid_${Date.now()}`,
-        mapId: this.mapId,
-        mapSeed: this.mapSeed,
-        status,
-        duration: 30 * 60 - this.raidTime,
-        lootItems: [],
-        lostItems: [],
-        killsAi: 0,
-        expGained: {},
-      });
-    } catch (e) {
-      console.error('[GameScene] Failed to sync raid result', e);
-    }
-
-    // 返回藏身处
-    GameManager.getInstance().switchScene(SceneKey.HIDEOUT);
-  }
-
-  /**
-   * Scene 离开时的清理
-   */
   async onLeave(): Promise<void> {
-    this.timerEvent?.remove();
-    // 如果战局还在进行，视为迷失
-    if (this.raidTime > 0) {
-      await this.endRaid('missing');
+    if (!this.ended && this.started) {
+      this.raidClient.leaveRoom();
     }
+    this.raidClient.disconnect();
+    this.remoteRects.forEach((r) => r.destroy());
+    this.aiRects.forEach((r) => r.destroy());
+    this.remoteRects.clear();
+    this.aiRects.clear();
   }
 }
+
+// 保留类型引用，防止未使用告警（EventBus/GameMessageType 供后续事件扩展）
+void GameMessageType;
