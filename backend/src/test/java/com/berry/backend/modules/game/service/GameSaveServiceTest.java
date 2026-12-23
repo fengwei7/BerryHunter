@@ -15,6 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,30 +45,26 @@ class GameSaveServiceTest {
         assertTrue(created.getStashItems().contains("starter-ak74m-2"));
         assertTrue(created.getStashItems().contains("starter-pm-1"));
         assertTrue(created.getStashItems().contains("starter-bandage-1"));
-        assertEquals(1, created.getInitialGearVersion());
         verify(hideoutRepository).save(created);
     }
 
     @Test
-    void existingAccountWithoutInitialGear_getsStarterGearOnce() {
+    void existingHideout_doesNotRegrantStarterGear() {
         PlayerHideout hideout = new PlayerHideout();
         hideout.setId(1L);
         hideout.setUserId(3L);
         hideout.setStashItems("[]");
-        hideout.setInitialGearVersion(0);
         when(hideoutRepository.findByUserId(3L)).thenReturn(hideout);
 
         PlayerHideout result = service.loadOrCreateHideout(3L);
 
-        assertTrue(result.getStashItems().contains("starter-ak74m-1"));
-        assertEquals(1, result.getInitialGearVersion());
-        verify(hideoutRepository).save(hideout);
+        assertTrue(result.getStashItems().equals("[]"));
+        verify(hideoutRepository, never()).save(hideout);
     }
 
     @Test
     void loadDeploymentLoadout_picksAkThenPmFromStash() {
         PlayerHideout hideout = new PlayerHideout();
-        hideout.setInitialGearVersion(1);
         hideout.setStashItems("[{\"itemInstanceCode\":\"a1\",\"itemId\":\"ak74m\"},"
                 + "{\"itemInstanceCode\":\"a2\",\"itemId\":\"ak74m\"},"
                 + "{\"itemInstanceCode\":\"p1\",\"itemId\":\"pm\"},"
@@ -86,7 +83,6 @@ class GameSaveServiceTest {
     @Test
     void loadDeploymentLoadout_emptyWhenStashHasNoWeapon() {
         PlayerHideout hideout = new PlayerHideout();
-        hideout.setInitialGearVersion(1);
         hideout.setStashItems("[{\"itemInstanceCode\":\"b1\",\"itemId\":\"bandage\"}]");
         when(hideoutRepository.findByUserId(4L)).thenReturn(hideout);
 

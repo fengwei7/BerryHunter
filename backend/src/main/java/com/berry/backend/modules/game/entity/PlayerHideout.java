@@ -40,7 +40,4 @@ public class PlayerHideout extends BaseEntity {
     /** 装备预设 JSON */
     @TableField(typeHandler = JsonbTypeHandler.class)
     private String loadoutPresets;
-
-    /** 初始装备发放版本（0=未发放，1=已发放一次） */
-    private Integer initialGearVersion;
 }

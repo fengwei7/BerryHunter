@@ -32,7 +32,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class GameSaveServiceImpl implements GameSaveService {
 
-    private static final int INITIAL_GEAR_VERSION = 1;
     private static final int MAX_DEPLOYED_WEAPONS = 2;
     private static final String EMPTY_ARRAY = "[]";
 
@@ -53,16 +52,9 @@ public class GameSaveServiceImpl implements GameSaveService {
             hideout.setFacilityLevels("{}");
             hideout.setStashItems(writeJson(starterItems()));
             hideout.setLoadoutPresets("[]");
-            hideout.setInitialGearVersion(INITIAL_GEAR_VERSION);
             hideoutRepository.save(hideout);
             log.info("Created new hideout with starter gear for userId={}", userId);
             return hideout;
-        }
-        if (hideout.getInitialGearVersion() == null || hideout.getInitialGearVersion() < INITIAL_GEAR_VERSION) {
-            hideout.setStashItems(appendItems(hideout.getStashItems(), starterItems()));
-            hideout.setInitialGearVersion(INITIAL_GEAR_VERSION);
-            hideoutRepository.save(hideout);
-            log.info("Granted starter gear once to existing hideout userId={}", userId);
         }
         return hideout;
     }
@@ -167,21 +159,6 @@ public class GameSaveServiceImpl implements GameSaveService {
             code = item.path("id").asText("");
         }
         return code;
-    }
-
-    private String appendItems(String existingJson, List<ItemInstance> items) {
-        ArrayNode array;
-        try {
-            JsonNode node = existingJson == null || existingJson.isBlank()
-                    ? objectMapper.readTree(EMPTY_ARRAY) : objectMapper.readTree(existingJson);
-            array = node instanceof ArrayNode existingArray ? existingArray : objectMapper.createArrayNode();
-        } catch (Exception e) {
-            array = objectMapper.createArrayNode();
-        }
-        for (ItemInstance item : items) {
-            array.add(objectMapper.valueToTree(item));
-        }
-        return writeJson(array);
     }
 
     private String writeJson(Object value) {
