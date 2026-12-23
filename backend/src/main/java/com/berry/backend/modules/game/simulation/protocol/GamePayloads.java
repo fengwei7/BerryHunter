@@ -64,7 +64,11 @@ public final class GamePayloads {
             int health,
             List<ItemInstance> inventory,
             int activeWeaponSlot,
-            List<WeaponSnapshot> weapons) {
+            List<WeaponSnapshot> weapons,
+            double walkSpeed,
+            double sprintSpeed,
+            double crouchSpeed,
+            double jumpSpeed) {
     }
 
     public record EntitySnapshot(

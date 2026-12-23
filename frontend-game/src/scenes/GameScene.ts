@@ -368,6 +368,7 @@ export class GameScene extends Phaser.Scene {
     if (self) {
       this.selfEntityCode = self.entityCode;
       this.selfHealth = self.health ?? this.selfHealth;
+      this.predictor.setMoveStats(self.walkSpeed, self.sprintSpeed, self.crouchSpeed, self.jumpSpeed);
       if (!this.predictor.isInitialized()) {
         this.predictor.reset(self.x, self.y, self.vx, self.vy, self.onGround);
       } else {

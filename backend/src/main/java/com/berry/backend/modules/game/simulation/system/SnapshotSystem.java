@@ -6,6 +6,7 @@ import com.berry.backend.modules.game.simulation.component.ContainerState;
 import com.berry.backend.modules.game.simulation.component.HealthComponent;
 import com.berry.backend.modules.game.simulation.component.InventoryComponent;
 import com.berry.backend.modules.game.simulation.component.PlayerStateComponent;
+import com.berry.backend.modules.game.simulation.component.StatComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.component.VelocityComponent;
 import com.berry.backend.modules.game.simulation.component.WeaponHolderComponent;
@@ -20,6 +21,7 @@ import com.berry.backend.modules.game.simulation.protocol.GamePayloads.PlayerSna
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidSnapshotPayload;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.WeaponSnapshot;
 import com.berry.backend.modules.game.simulation.item.ItemInstance;
+import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
 import com.berry.backend.modules.game.simulation.world.EntityType;
 import com.berry.backend.modules.game.simulation.world.SimEntity;
 import com.berry.backend.modules.game.simulation.world.System;
@@ -70,6 +72,11 @@ public final class SnapshotSystem implements System {
             InventoryComponent inventory = entity.get(InventoryComponent.class);
             List<ItemInstance> inventoryItems = inventory == null ? List.of()
                     : List.copyOf(inventory.getItems());
+            StatComponent stat = entity.get(StatComponent.class);
+            double walkSpeed = stat == null ? PhysicsConstants.WALK_SPEED : stat.getWalkSpeed();
+            double sprintSpeed = stat == null ? PhysicsConstants.SPRINT_SPEED : stat.getSprintSpeed();
+            double crouchSpeed = stat == null ? PhysicsConstants.CROUCH_SPEED : stat.getCrouchSpeed();
+            double jumpSpeed = stat == null ? PhysicsConstants.JUMP_SPEED : stat.getJumpSpeed();
             WeaponHolderComponent weaponHolder = entity.get(WeaponHolderComponent.class);
             int activeWeaponSlot = weaponHolder == null ? 0 : weaponHolder.getActiveSlot();
             List<WeaponSnapshot> weapons = new ArrayList<>();
@@ -93,7 +100,11 @@ public final class SnapshotSystem implements System {
                     health == null ? 0 : health.getCurrent(),
                     inventoryItems,
                     activeWeaponSlot,
-                    weapons));
+                    weapons,
+                    walkSpeed,
+                    sprintSpeed,
+                    crouchSpeed,
+                    jumpSpeed));
         }
         List<EntitySnapshot> aiSnapshots = new ArrayList<>();
         for (SimEntity entity : ctx.world().entities()) {

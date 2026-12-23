@@ -193,6 +193,8 @@ class CombatSimulationTest {
         assertEquals("AK-74M", snapshot.weapons().get(0).name());
         assertEquals(30, snapshot.weapons().get(0).ammoInMag());
         assertEquals("PM 手枪", snapshot.weapons().get(1).name());
+        assertEquals(180.0, snapshot.walkSpeed(), 1e-6);
+        assertEquals(300.0, snapshot.sprintSpeed(), 1e-6);
     }
 
     @Test

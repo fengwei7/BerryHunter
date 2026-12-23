@@ -37,6 +37,18 @@ export class LocalPredictor {
   private prevKeys = 0;
   private jumpRequested = false;
   private initialized = false;
+  private walkSpeed = WALK_SPEED;
+  private sprintSpeed = SPRINT_SPEED;
+  private crouchSpeed = CROUCH_SPEED;
+  private jumpSpeed = JUMP_SPEED;
+
+  /** 同步服务端最终移动属性（词条/狗牌可能改变移速、跳跃速度） */
+  setMoveStats(walkSpeed?: number, sprintSpeed?: number, crouchSpeed?: number, jumpSpeed?: number): void {
+    if (walkSpeed != null && Number.isFinite(walkSpeed) && walkSpeed > 0) this.walkSpeed = walkSpeed;
+    if (sprintSpeed != null && Number.isFinite(sprintSpeed) && sprintSpeed > 0) this.sprintSpeed = sprintSpeed;
+    if (crouchSpeed != null && Number.isFinite(crouchSpeed) && crouchSpeed > 0) this.crouchSpeed = crouchSpeed;
+    if (jumpSpeed != null && Number.isFinite(jumpSpeed) && jumpSpeed > 0) this.jumpSpeed = jumpSpeed;
+  }
 
   setMap(map: MapGeometryPayload): void {
     this.grid = {
@@ -114,7 +126,7 @@ export class LocalPredictor {
       this.vx = approach(this.vx, 0, GROUND_FRICTION * dt);
       this.vy = (up ? -1 : 1) * LADDER_SPEED;
     } else {
-      const maxSpeed = crouch ? CROUCH_SPEED : (sprint && axis !== 0 ? SPRINT_SPEED : WALK_SPEED);
+      const maxSpeed = crouch ? this.crouchSpeed : (sprint && axis !== 0 ? this.sprintSpeed : this.walkSpeed);
       const targetVx = axis * maxSpeed;
       const accel = this.onGround ? GROUND_ACCEL : AIR_ACCEL;
       const friction = this.onGround ? GROUND_FRICTION : AIR_FRICTION;
@@ -124,7 +136,7 @@ export class LocalPredictor {
         this.vx = approach(this.vx, 0, friction * dt);
       }
       if (this.jumpRequested && this.onGround) {
-        this.vy = -JUMP_SPEED;
+        this.vy = -this.jumpSpeed;
         this.onGround = false;
       }
       this.vy = Math.min(this.vy + GRAVITY * dt, MAX_FALL_SPEED);

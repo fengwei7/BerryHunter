@@ -163,6 +163,10 @@ export interface PlayerSnapshot {
   inventory: ItemInstance[];
   activeWeaponSlot: number;
   weapons: WeaponSnapshot[];
+  walkSpeed: number;
+  sprintSpeed: number;
+  crouchSpeed: number;
+  jumpSpeed: number;
 }
 
 export interface EntitySnapshot {
