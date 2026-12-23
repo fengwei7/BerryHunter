@@ -1,6 +1,6 @@
 package com.berry.backend.modules.game.service.impl;
 
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.berry.backend.modules.game.entity.GameConfigVersion;
 import com.berry.backend.modules.game.exception.GameErrorCode;
 import com.berry.backend.modules.game.exception.GameException;

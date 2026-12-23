@@ -6,7 +6,7 @@
 
 | 层 | 技术 |
 |---|---|
-| 后端 | Java 8、Spring Boot 2.7.18、MyBatis-Plus 3.5.3.2、Sa-Token 1.40.0、MapStruct 1.5.5.Final、Lombok、Log4j2 |
+| 后端 | Java 25、Spring Boot 4.2.1、MyBatis-Plus 3.5.19、Sa-Token 1.46.0、MapStruct 1.6.3、Lombok、Log4j2 |
 | 游戏前端 | Phaser 3.80.1、TypeScript、Vite、zustand(vanilla) |
 | 管理后台 | Vue 3.5 + TypeScript + Vite + Naive UI + Pinia |
 | 数据库 | PostgreSQL 15/16（Flyway 管理 schema，迁移脚本在 `backend/src/main/resources/db/migration/`） |
@@ -18,14 +18,14 @@ backend/                  # Spring Boot 后端
   src/main/java/com/berry/backend/
     common/               # 基础能力：BaseEntity、Result、异常、缓存、常量、事件、BaseRepository
     config/               # Sa-Token / MyBatis-Plus / CORS / WebSocket
-    modules/system/       # 用户、角色、权限、登录注册、文件管理
+    modules/system/       # 用户、角色、权限、登录注册
     modules/game/         # 游戏核心：存档、配置表、角色属性、藏身处
 frontend-game/            # Phaser 游戏客户端
   src/scenes/             # BootScene / MenuScene / HideoutScene / GameScene
   src/core/               # GameManager / NetworkManager / SaveManager / InputManager
   src/stores/             # zustand vanilla 状态管理
 frontend-mng/             # Vue 3 管理后台
-  src/views/              # 用户/角色/权限/文件管理页面
+  src/views/              # 用户/角色/权限页面
 backend/src/main/resources/db/migration/   # Flyway 数据库迁移脚本
   V1__init_schema.sql     # PostgreSQL 全量建表
 Agent.md                  # 编码规范（分层、MapStruct、异常体系、Repository 规范等）
@@ -33,7 +33,7 @@ Agent.md                  # 编码规范（分层、MapStruct、异常体系、R
 
 ## 快速开始
 
-前置要求：JDK 8、Maven、Node.js ≥ 22、PostgreSQL 15/16。
+前置要求：JDK 25、Maven、Node.js ≥ 22、PostgreSQL 15/16。
 
 ### 后端
 

@@ -1,6 +1,6 @@
 package com.berry.backend.modules.game.service;
 
-import com.baomidou.mybatisplus.extension.service.IService;
+import com.baomidou.mybatisplus.spring.service.IService;
 import com.berry.backend.modules.game.entity.GameConfigVersion;
 
 import java.util.Map;

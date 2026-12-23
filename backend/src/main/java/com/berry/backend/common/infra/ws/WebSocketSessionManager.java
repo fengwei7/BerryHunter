@@ -1,6 +1,6 @@
 package com.berry.backend.common.infra.ws;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -81,7 +81,7 @@ public class WebSocketSessionManager {
         }
         try {
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(envelope)));
-        } catch (IOException | IllegalStateException e) {
+        } catch (Exception e) {
             log.warn("WS send failed, closing: session={}, err={}", session.getId(), e.getMessage());
             closeQuietly(session);
         }
@@ -95,7 +95,7 @@ public class WebSocketSessionManager {
         String payload;
         try {
             payload = objectMapper.writeValueAsString(envelope);
-        } catch (IOException e) {
+        } catch (Exception e) {
             log.error("WS envelope serialize failed: type={}", envelope.getType(), e);
             return;
         }

@@ -2,7 +2,7 @@ package com.berry.backend.modules.system.dto;
 
 import lombok.Data;
 
-import javax.validation.constraints.*;
+import jakarta.validation.constraints.*;
 
 @Data
 public class UserDTO {
