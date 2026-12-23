@@ -72,6 +72,7 @@ export class GameScene extends Phaser.Scene {
   private inventoryOpen = false;
   private settlementTimer: Phaser.Time.TimerEvent | null = null;
   private returningToHideout = false;
+  private uiClickSuppressFire = false;
 
   private selfRect!: Phaser.GameObjects.Rectangle;
   private remoteRects = new Map<string, Phaser.GameObjects.Rectangle>();
@@ -128,6 +129,7 @@ export class GameScene extends Phaser.Scene {
     this.inventoryOpen = false;
     this.settlementTimer = null;
     this.returningToHideout = false;
+    this.uiClickSuppressFire = false;
     this.lastSentKeys = -1;
     this.lastInputSentAt = 0;
     this.lastFireSentAt = 0;
@@ -414,7 +416,10 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(originX, originY).setScrollFactor(0).setDepth(210);
     if (onClick) {
       t.setInteractive({ useHandCursor: true });
-      t.on('pointerdown', onClick);
+      t.on('pointerdown', () => {
+        this.uiClickSuppressFire = true;
+        onClick();
+      });
     }
     this.panelObjects.push(t);
     return t;
@@ -744,7 +749,16 @@ export class GameScene extends Phaser.Scene {
       }
       if (input.isPressed(InputAction.QUICK_SLOT_1)) this.requestSwitchSlot(0);
       if (input.isPressed(InputAction.QUICK_SLOT_2)) this.requestSwitchSlot(1);
-      if (input.isDown(InputAction.FIRE) && time - this.lastFireSentAt >= 90) {
+      // 打开搜刮/背包面板或点击面板 UI 时，左键点击不应触发射击；松开鼠标后才恢复开火
+      const panelOpen = this.lootContainerCode !== null || this.inventoryOpen;
+      if (panelOpen && input.isMouseDown(0)) {
+        this.uiClickSuppressFire = true;
+      }
+      if (!input.isMouseDown(0)) {
+        this.uiClickSuppressFire = false;
+      }
+      if (!panelOpen && !this.uiClickSuppressFire && input.isDown(InputAction.FIRE)
+        && time - this.lastFireSentAt >= 90) {
         this.raidClient.sendFire(this.activeWeaponSlot, aimAngle);
         this.lastFireSentAt = time;
       }
