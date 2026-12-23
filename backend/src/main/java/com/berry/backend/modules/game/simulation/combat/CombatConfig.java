@@ -41,7 +41,7 @@ public final class CombatConfig {
 
     public static CombatConfig defaults() {
         WeaponConfig ak74m = new WeaponConfig(AK74M, "AK-74M", 36, 650.0, 30, 90, 90,
-                0.0, 0.35, 4.0, 0.4, 3.2, 35, AMMO_545);
+                0.0, 0.12, 1.2, 0.5, 4.0, 35, AMMO_545);
         WeaponConfig pm = new WeaponConfig(PM, "PM 手枪", 18, 300.0, 8, 24, 60,
                 0.25, 0.45, 3.0, 0.3, 1.8, 30, AMMO_918);
         AmmoConfig ammo545 = new AmmoConfig(AMMO_545, 900.0, 40.0, 1.0, 25.0, 15.0,
