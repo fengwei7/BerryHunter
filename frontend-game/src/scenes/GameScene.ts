@@ -17,6 +17,7 @@ import {
   type RaidChunkPayload,
   type RaidEventPayload,
   type RaidSnapshotPayload,
+  RaidStatus,
   type RaidStartPayload,
   type RoomStatePayload,
 } from '../net/protocol';
@@ -61,6 +62,8 @@ export class GameScene extends Phaser.Scene {
   private panelObjects: Phaser.GameObjects.GameObject[] = [];
   private lootContainerCode: string | null = null;
   private inventoryOpen = false;
+  private settlementTimer: Phaser.Time.TimerEvent | null = null;
+  private returningToHideout = false;
 
   private selfRect!: Phaser.GameObjects.Rectangle;
   private remoteRects = new Map<string, Phaser.GameObjects.Rectangle>();
@@ -471,17 +474,73 @@ export class GameScene extends Phaser.Scene {
     this.ended = true;
     this.closePanels();
     this.stateText.setText(`战局结束: ${payload.status}`);
-    const overlay = this.add.text(this.scale.width / 2, this.scale.height / 2, `RAID END\n${payload.status}`, {
-      fontSize: '48px', fontFamily: 'monospace', color: '#eeeeee', align: 'center',
-      backgroundColor: '#000000cc', padding: { x: 30, y: 20 },
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(200);
-    void overlay;
-    this.time.delayedCall(1500, () => {
+    this.showSettlementPanel(payload);
+  }
+
+  private showSettlementPanel(payload: RaidEndPayload): void {
+    const result = payload.result;
+    const statusLabel = payload.status === RaidStatus.Extracted ? '撤离成功'
+      : payload.status === RaidStatus.Died ? '阵亡'
+      : payload.status === RaidStatus.Missing ? '迷失'
+      : '中止';
+    const panelW = 680;
+    const panelH = 500;
+    const x = (this.scale.width - panelW) / 2;
+    const y = (this.scale.height - panelH) / 2;
+    this.panelRect(x, y, panelW, panelH);
+    this.panelText(x + 24, y + 18, `战局结算 — ${statusLabel}`, '#4a90d9', '24px');
+    this.panelText(x + 24, y + 58,
+      `战局编码: ${payload.raidCode}`, '#888888', '13px');
+    this.panelText(x + 24, y + 80,
+      `时长: ${formatDuration(result?.durationSeconds ?? 0)}   击杀 AI: ${result?.killsAi ?? 0}`,
+      '#eeeeee', '15px');
+    const extracted = result?.extractedItems ?? [];
+    const lost = result?.lostItems ?? [];
+    const dogTags = result?.dogTags ?? [];
+    let lineY = y + 112;
+    if (extracted.length > 0) {
+      this.panelText(x + 24, lineY, `带出物品 (${extracted.length})`, '#4ad94a', '16px');
+      lineY += 22;
+      for (const item of extracted.slice(0, 6)) {
+        const affixNames = item.affixes?.map((a) => a.name).join(' / ') || '无词条';
+        this.panelText(x + 34, lineY,
+          `${item.category === 'DOG_TAG' ? '[狗牌] ' : ''}${item.name}  [${affixNames}]`,
+          item.category === 'DOG_TAG' ? '#ffd34a' : '#eeeeee', '13px');
+        lineY += 19;
+      }
+      if (extracted.length > 6) {
+        this.panelText(x + 34, lineY, `... 共 ${extracted.length} 件`, '#888888', '12px');
+        lineY += 19;
+      }
+    } else {
+      this.panelText(x + 24, lineY, '带出物品: 无', '#888888', '14px');
+      lineY += 22;
+    }
+    if (dogTags.length > 0) {
+      this.panelText(x + 24, lineY, `狗牌纪念收藏: ${dogTags.length} 张（不提供永久属性成长）`, '#ffd34a', '14px');
+      lineY += 24;
+    }
+    if (lost.length > 0) {
+      this.panelText(x + 24, lineY, `遗失物品 (${lost.length})`, '#d94a4a', '16px');
+      lineY += 22;
+      for (const item of lost.slice(0, 5)) {
+        this.panelText(x + 34, lineY, `${item.name}`, '#bbbbbb', '13px');
+        lineY += 18;
+      }
+    }
+    this.panelText(x + panelW / 2, y + panelH - 48, '[ 返回藏身处 ]', '#4ad94a', '20px', () => {
       void this.returnToHideout();
+    }).setOrigin(0.5, 0);
+    this.settlementTimer = this.time.delayedCall(10_000, () => {
+      if (!this.returningToHideout) void this.returnToHideout();
     });
   }
 
   private async returnToHideout(): Promise<void> {
+    if (this.returningToHideout) return;
+    this.returningToHideout = true;
+    this.settlementTimer?.remove();
+    this.settlementTimer = null;
     try {
       await SaveManager.loadSave();
     } catch (e) {
@@ -597,6 +656,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   async onLeave(): Promise<void> {
+    this.settlementTimer?.remove();
+    this.settlementTimer = null;
     if (!this.ended && this.started) {
       this.raidClient.leaveRoom();
     }
@@ -609,6 +670,12 @@ export class GameScene extends Phaser.Scene {
     this.containerRects.clear();
     this.closePanels();
   }
+}
+
+function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 }
 
 // 保留类型引用，防止未使用告警（EventBus/GameMessageType 供后续事件扩展）
