@@ -65,6 +65,8 @@ public interface RoomContext {
 
     long currentTick();
 
+    long raidStartEpochMillis();
+
     long durationTicks();
 
     RoomState state();

@@ -12,6 +12,7 @@ public sealed interface GameCommand permits
         GameCommand.StartRaid,
         GameCommand.LeaveRoom,
         GameCommand.ReadyRoom,
+        GameCommand.Reconnect,
         GameCommand.Input,
         GameCommand.Fire,
         GameCommand.Reload,
@@ -40,6 +41,10 @@ public sealed interface GameCommand permits
     }
 
     record ReadyRoom(String userCode, boolean ready) implements GameCommand {
+    }
+
+    /** 断线重连：沿用原房间/原实体，向该玩家重新下发房间状态与战局初始化 */
+    record Reconnect(String userCode) implements GameCommand {
     }
 
     record Input(String userCode, long seq, int keys, double mouseAngle, int mouseButtons, int clientTick)

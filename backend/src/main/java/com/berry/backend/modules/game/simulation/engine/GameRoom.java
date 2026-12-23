@@ -117,6 +117,7 @@ public final class GameRoom implements RoomContext {
     private long nextItemSequence = 1L;
     private int nextEndlessChunkIndex;
     private RoomState state = RoomState.WAITING;
+    private long raidStartEpochMillis;
     private RoomEndedEvent lastRoomEndedEvent;
 
     public static List<System> defaultSystems(CombatConfig combatConfig) {
@@ -427,6 +428,11 @@ public final class GameRoom implements RoomContext {
     }
 
     @Override
+    public long raidStartEpochMillis() {
+        return raidStartEpochMillis;
+    }
+
+    @Override
     public long durationTicks() {
         return durationTicks;
     }
@@ -453,6 +459,9 @@ public final class GameRoom implements RoomContext {
     public void markRunning() {
         if (state == RoomState.WAITING) {
             state = RoomState.RUNNING;
+            if (raidStartEpochMillis == 0L) {
+                raidStartEpochMillis = java.lang.System.currentTimeMillis();
+            }
         }
     }
 

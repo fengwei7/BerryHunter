@@ -37,6 +37,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         sessionManager.register(userId, userCode, session);
+        gameRaidService.handleSessionConnected(userId, userCode, session.getId());
         log.debug("Game WS connected: userCode={}, session={}", userCode, session.getId());
     }
 

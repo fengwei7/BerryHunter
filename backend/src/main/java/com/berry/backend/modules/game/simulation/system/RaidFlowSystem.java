@@ -59,6 +59,8 @@ public final class RaidFlowSystem implements System {
             if (ctx.state() == RoomState.WAITING && isHost(ctx, startRaid.userCode())) {
                 startRaid(ctx);
             }
+        } else if (command instanceof GameCommand.Reconnect reconnect) {
+            handleReconnect(ctx, reconnect);
         } else if (command instanceof GameCommand.ReadyRoom ready) {
             PlayerSlot slot = ctx.findPlayer(ready.userCode());
             if (slot != null) {
@@ -99,6 +101,21 @@ public final class RaidFlowSystem implements System {
                 ctx.endRaid(RaidStatus.DIED);
                 return;
             }
+        }
+    }
+
+    private void handleReconnect(RoomContext ctx, GameCommand.Reconnect reconnect) {
+        if (ctx.state().isTerminal()) {
+            return;
+        }
+        PlayerSlot slot = ctx.findPlayer(reconnect.userCode());
+        if (slot == null) {
+            return;
+        }
+        slot.setConnected(true);
+        ctx.sendTo(slot.getUserCode(), GameMessageType.ROOM_STATE, buildRoomState(ctx));
+        if (ctx.state() == RoomState.RUNNING) {
+            ctx.sendTo(slot.getUserCode(), GameMessageType.RAID_START, buildRaidStart(ctx));
         }
     }
 
@@ -191,6 +208,7 @@ public final class RaidFlowSystem implements System {
                 ctx.settings().tickRate(),
                 ctx.settings().snapshotEveryTicks(),
                 ctx.durationSeconds(),
-                java.lang.System.currentTimeMillis());
+                ctx.raidStartEpochMillis() > 0L ? ctx.raidStartEpochMillis()
+                        : java.lang.System.currentTimeMillis());
     }
 }

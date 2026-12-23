@@ -20,13 +20,20 @@ import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ErrorPayl
 import com.berry.backend.modules.game.simulation.protocol.InteractAction;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
 import com.berry.backend.modules.game.websocket.GameFrame;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 游戏战局服务实现：解析客户端帧为模拟命令，转发到纯 Java 模拟引擎，并统一发送错误帧。
@@ -36,10 +43,25 @@ import java.util.concurrent.ThreadLocalRandom;
 @RequiredArgsConstructor
 public class GameRaidServiceImpl implements GameRaidService {
 
+    /** 断线后保留原房间等待重连的宽限期（秒） */
+    private static final long RECONNECT_GRACE_SECONDS = 30L;
+
     private final WebSocketSessionManager sessionManager;
     private final GameSimulationEngine simulationEngine;
     private final GameConfigService gameConfigService;
     private final GameSaveService gameSaveService;
+
+    private final ScheduledExecutorService disconnectScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "berry-raid-disconnect-grace");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final Map<String, ScheduledFuture<?>> pendingLeaves = new ConcurrentHashMap<>();
+
+    @PreDestroy
+    public void shutdownDisconnectScheduler() {
+        disconnectScheduler.shutdownNow();
+    }
 
     @Override
     public void handleFrame(Long userId, String userCode, String sessionId, GameFrame frame) {
@@ -122,11 +144,33 @@ public class GameRaidServiceImpl implements GameRaidService {
         if (sessionManager.getSessionCount(userId) > 0) {
             return;
         }
-        simulationEngine.findRoomByUser(userCode).ifPresent(room ->
-                simulationEngine.submit(userCode, new GameCommand.LeaveRoom(userCode)));
+        // 不立即销毁房间：给网络重连/刷新留宽限时间，期间重连可回到同一战局
+        cancelPendingLeave(userCode);
+        ScheduledFuture<?> future = disconnectScheduler.schedule(() -> {
+            pendingLeaves.remove(userCode);
+            simulationEngine.findRoomByUser(userCode).ifPresent(room ->
+                    simulationEngine.submit(userCode, new GameCommand.LeaveRoom(userCode)));
+        }, RECONNECT_GRACE_SECONDS, TimeUnit.SECONDS);
+        pendingLeaves.put(userCode, future);
+    }
+
+    @Override
+    public void handleSessionConnected(Long userId, String userCode, String sessionId) {
+        cancelPendingLeave(userCode);
+    }
+
+    private void cancelPendingLeave(String userCode) {
+        ScheduledFuture<?> pending = pendingLeaves.remove(userCode);
+        if (pending != null) {
+            pending.cancel(false);
+        }
     }
 
     private void handleJoin(Long userId, String userCode, JsonNode data) {
+        cancelPendingLeave(userCode);
+        if (simulationEngine.reconnect(userCode)) {
+            return;
+        }
         PlayerLoadout loadout = requireDeploymentLoadout(userId);
         String roomCode = readText(data, GameFields.ROOM_CODE);
         if (roomCode != null && !roomCode.isBlank()) {
@@ -174,6 +218,10 @@ public class GameRaidServiceImpl implements GameRaidService {
     }
 
     private void handleMatch(Long userId, String userCode, JsonNode data) {
+        cancelPendingLeave(userCode);
+        if (simulationEngine.reconnect(userCode)) {
+            return;
+        }
         PlayerLoadout loadout = requireDeploymentLoadout(userId);
         String templateCode = readTextOrDefault(data, GameFields.MAP_TEMPLATE_CODE,
                 GameDefaults.DEFAULT_MAP_TEMPLATE_CODE);

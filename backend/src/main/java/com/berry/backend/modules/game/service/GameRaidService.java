@@ -10,4 +10,7 @@ public interface GameRaidService {
     void handleFrame(Long userId, String userCode, String sessionId, GameFrame frame);
 
     void handleDisconnect(Long userId, String userCode, String sessionId);
+
+    /** 新 WS 会话建立：取消该用户待执行的断线清理，保留原房间等待重连 */
+    void handleSessionConnected(Long userId, String userCode, String sessionId);
 }

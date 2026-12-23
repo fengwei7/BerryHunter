@@ -108,6 +108,22 @@ public final class GameSimulationEngine implements AutoCloseable {
         return room;
     }
 
+    /**
+     * 重连已有房间：不创建新房间，向原房间投递 Reconnect，沿用原实体与战局进度。
+     * 房间不存在或已结束时返回 false（调用方可走正常建房流程）。
+     */
+    public boolean reconnect(String userCode) {
+        Optional<GameRoom> roomOptional = findRoomByUser(userCode);
+        if (roomOptional.isEmpty()) {
+            return false;
+        }
+        GameRoom room = roomOptional.get();
+        if (room.getState().isTerminal()) {
+            return false;
+        }
+        return room.submit(new GameCommand.Reconnect(userCode));
+    }
+
     public synchronized boolean joinLobby(String userCode, String roomCode) {
         return joinLobby(userCode, roomCode, PlayerLoadout.defaultTest());
     }

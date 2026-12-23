@@ -56,6 +56,17 @@ class GameSimulationEngineTest {
                 && d.frame().type().equals(GameMessageType.RAID_START.wire())));
         assertTrue(deliveries.stream().anyMatch(d -> d.frame().type().equals(GameMessageType.RAID_SNAPSHOT.wire())));
 
+        // 重连已有房间：沿用原房间，重新下发 room.state / raid.start
+        assertTrue(engine.reconnect("user-code-1"));
+        scheduler.runAll();
+        long startCount = deliveries.stream()
+                .filter(d -> d.userCode().equals("user-code-1")
+                        && d.frame().type().equals(GameMessageType.RAID_START.wire()))
+                .count();
+        assertEquals(2, startCount);
+        assertTrue(deliveries.stream().anyMatch(d -> d.userCode().equals("user-code-1")
+                && d.frame().type().equals(GameMessageType.ROOM_STATE.wire())));
+
         GameException duplicate = assertThrows(GameException.class, () ->
                 engine.createSoloRoom("user-code-1", "factory", MapGenerationMode.STANDARD,
                         "seed-2", 60, ConfigSnapshot.empty()));
