@@ -52,6 +52,8 @@ const DEFAULT_KEY_MAP: KeyMap = {
   [InputAction.QUICK_SLOT_5]: ['Digit5'],
 };
 
+const GAME_KEY_CODES = new Set(Object.values(DEFAULT_KEY_MAP).flat());
+
 class InputManagerClass {
   private static instance: InputManagerClass;
   private keyMap: KeyMap = { ...DEFAULT_KEY_MAP };
@@ -75,6 +77,11 @@ class InputManagerClass {
 
   private setupListeners(): void {
     window.addEventListener('keydown', (e) => {
+      if (this.isEditableTarget(e.target)) return;
+      // 阻止 Tab/Space/方向键触发浏览器焦点切换、页面滚动等默认行为
+      if (GAME_KEY_CODES.has(e.code)) {
+        e.preventDefault();
+      }
       if (!this.pressedKeys.has(e.code)) {
         this.justPressedKeys.add(e.code);
       }
@@ -84,6 +91,13 @@ class InputManagerClass {
     window.addEventListener('keyup', (e) => {
       this.pressedKeys.delete(e.code);
       this.justReleasedKeys.add(e.code);
+    });
+
+    // 切后台、失焦时浏览器可能丢失 keyup，必须主动清空按键状态，避免“卡键”持续移动
+    window.addEventListener('blur', () => this.clearState());
+    window.addEventListener('pagehide', () => this.clearState());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.clearState();
     });
 
     window.addEventListener('mousemove', (e) => {
@@ -107,6 +121,20 @@ class InputManagerClass {
 
     // 禁用右键菜单
     window.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  private isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  }
+
+  /** 清空所有按键/鼠标按下状态（失焦、切后台、切换场景时调用） */
+  clearState(): void {
+    this.pressedKeys.clear();
+    this.justPressedKeys.clear();
+    this.justReleasedKeys.clear();
+    this.mouseButtons = {};
   }
 
   /**

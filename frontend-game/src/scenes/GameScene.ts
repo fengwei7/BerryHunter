@@ -98,6 +98,7 @@ export class GameScene extends Phaser.Scene {
     mapTemplateCode?: string; mapId?: string; mapSeed?: string;
     durationSeconds?: number; matchmaking?: boolean; maxPlayers?: number; roomCode?: string;
   }): void {
+    InputManager.clearState();
     this.mapTemplateCode = data?.mapTemplateCode || data?.mapId || 'factory';
     this.mapSeed = data?.mapSeed;
     this.durationSeconds = data?.durationSeconds;
