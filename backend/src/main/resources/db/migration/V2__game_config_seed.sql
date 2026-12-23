@@ -1,11 +1,11 @@
--- 游戏配置表初始数据：启动时由 GameConfigServiceImpl 加载到内存缓存，房间开局绑定快照
+-- 游戏配置表初始数据（启动时由 GameConfigServiceImpl 加载到内存缓存，房间开局绑定快照）
+-- 修改配置时更新对应 content 并递增 config_version，重启后端后生效
 
--- 修改配置时更新对应 content 并递增 config_version，重启后端（或触发配置缓存刷新）后生效
 
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('combat', '2026-12-23-1', NULL, $config$
+    ('combat', '2026-12-23-2', NULL, $config$
 {
   "defaultLoadout": [
     "ak74m",
@@ -23,10 +23,10 @@ VALUES
       "reserveAmmo": 90,
       "reloadTicks": 90,
       "spreadDegrees": 0.0,
-      "spreadPerShotDegrees": 0.35,
-      "maxSpreadDegrees": 4.0,
-      "recoilPerShotDegrees": 0.4,
-      "maxRecoilDegrees": 3.2,
+      "spreadPerShotDegrees": 0.12,
+      "maxSpreadDegrees": 1.2,
+      "recoilPerShotDegrees": 0.5,
+      "maxRecoilDegrees": 4.0,
       "recoilRecoveryTicks": 35,
       "ammoId": "ammo_545"
     },
