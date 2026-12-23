@@ -150,6 +150,7 @@ export interface PlayerSnapshot {
   onGround: boolean;
   lastProcessedSeq: number;
   health: number;
+  inventory: ItemInstance[];
 }
 
 export interface EntitySnapshot {
@@ -164,11 +165,22 @@ export interface EntitySnapshot {
   health: number;
 }
 
+export interface ContainerSnapshot {
+  containerCode: string;
+  containerType: string;
+  x: number;
+  y: number;
+  state: string;
+  searchTicksRemaining: number;
+  items: ItemInstance[];
+}
+
 export interface RaidSnapshotPayload {
   tick: number;
   serverTime: number;
   players: PlayerSnapshot[];
   ai: EntitySnapshot[];
+  containers: ContainerSnapshot[];
 }
 
 export interface RaidChunkPayload {

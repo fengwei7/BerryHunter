@@ -19,6 +19,7 @@ import com.berry.backend.modules.game.simulation.map.GeneratedMap;
 import com.berry.backend.modules.game.simulation.map.MapGenerator;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEventPayload;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidSnapshotPayload;
 import com.berry.backend.modules.game.simulation.protocol.InteractAction;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
 import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
@@ -97,6 +98,12 @@ class LootAndDogTagSimulationTest {
     void containersSpawnFromMapAndCanBeSearchedAndLooted() {
         GameRoom room = newFactoryRoom();
         join(room);
+        List<OutboundDelivery> joinDeliveries = tickFor(room, 3);
+        boolean snapshotHasContainers = joinDeliveries.stream()
+                .filter(d -> d.frame().type().equals(GameMessageType.RAID_SNAPSHOT.wire()))
+                .map(d -> (RaidSnapshotPayload) d.frame().data())
+                .anyMatch(s -> !s.containers().isEmpty());
+        assertTrue(snapshotHasContainers, "snapshot should expose containers");
         SimEntity containerEntity = findFirstContainer(room);
         assertNotNull(containerEntity, "factory map should spawn containers from loot anchors");
         ContainerComponent container = containerEntity.require(ContainerComponent.class);
@@ -122,6 +129,14 @@ class LootAndDogTagSimulationTest {
         assertTrue(inventory.getItems().stream()
                 .anyMatch(i -> i.itemInstanceCode().equals(item.itemInstanceCode())));
         assertTrue(hasEvent(pickupDeliveries, RaidEventType.ITEM_PICKED_UP));
+        List<OutboundDelivery> afterPickup = tickFor(room, 3);
+        boolean snapshotHasInventory = afterPickup.stream()
+                .filter(d -> d.frame().type().equals(GameMessageType.RAID_SNAPSHOT.wire()))
+                .map(d -> (RaidSnapshotPayload) d.frame().data())
+                .flatMap(s -> s.players().stream())
+                .anyMatch(p -> p.inventory().stream()
+                        .anyMatch(i -> i.itemInstanceCode().equals(item.itemInstanceCode())));
+        assertTrue(snapshotHasInventory, "snapshot should include player inventory");
     }
 
     @Test

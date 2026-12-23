@@ -9,7 +9,10 @@ import {LocalPredictor} from '../net/LocalPredictor';
 import {
   GameMessageType,
   InputKeys,
+  InteractAction,
+  type ContainerSnapshot,
   type ExtractPointInfo,
+  type ItemInstance,
   type RaidEndPayload,
   type RaidChunkPayload,
   type RaidEventPayload,
@@ -52,6 +55,12 @@ export class GameScene extends Phaser.Scene {
   private selfEntityCode = '';
   private selfHealth = 100;
   private raidStartedAt = 0;
+  private containers: ContainerSnapshot[] = [];
+  private selfInventory: ItemInstance[] = [];
+  private containerRects = new Map<string, Phaser.GameObjects.Rectangle>();
+  private panelObjects: Phaser.GameObjects.GameObject[] = [];
+  private lootContainerCode: string | null = null;
+  private inventoryOpen = false;
 
   private selfRect!: Phaser.GameObjects.Rectangle;
   private remoteRects = new Map<string, Phaser.GameObjects.Rectangle>();
@@ -238,8 +247,145 @@ export class GameScene extends Phaser.Scene {
         this.predictor.reconcile(self.x, self.y, self.vx, self.vy, self.onGround);
       }
       this.hpText.setText(`HP: ${self.health ?? '--'} / 100`);
+      if (self.inventory) {
+        this.selfInventory = self.inventory;
+      }
     }
+    this.containers = payload.containers ?? [];
+    this.renderContainers();
+    if (this.lootContainerCode) this.renderLootPanel();
+    if (this.inventoryOpen) this.renderInventoryPanel();
     this.renderOtherEntities();
+  }
+
+  private renderContainers(): void {
+    const seen = new Set<string>();
+    for (const c of this.containers) {
+      seen.add(c.containerCode);
+      let rect = this.containerRects.get(c.containerCode);
+      const color = c.state === 'searched' ? 0x4ad94a : (c.state === 'searching' ? 0xd9b04a : 0x777777);
+      if (!rect) {
+        rect = this.add.rectangle(c.x, c.y, 30, 24, color).setOrigin(0, 0).setDepth(3)
+          .setStrokeStyle(1, 0xeeeeee);
+        this.containerRects.set(c.containerCode, rect);
+      }
+      rect.setPosition(c.x, c.y);
+      rect.setFillStyle(color, 0.85);
+    }
+    for (const [code, rect] of this.containerRects) {
+      if (!seen.has(code)) {
+        rect.destroy();
+        this.containerRects.delete(code);
+      }
+    }
+  }
+
+  private closePanels(): void {
+    for (const obj of this.panelObjects) obj.destroy();
+    this.panelObjects = [];
+    this.lootContainerCode = null;
+    this.inventoryOpen = false;
+  }
+
+  private panelText(x: number, y: number, text: string, color = '#eeeeee', size = '15px', onClick?: () => void): Phaser.GameObjects.Text {
+    const t = this.add.text(x, y, text, {
+      fontSize: size, fontFamily: 'monospace', color,
+    }).setScrollFactor(0).setDepth(210);
+    if (onClick) {
+      t.setInteractive({ useHandCursor: true });
+      t.on('pointerdown', onClick);
+    }
+    this.panelObjects.push(t);
+    return t;
+  }
+
+  private panelRect(x: number, y: number, w: number, h: number): void {
+    const r = this.add.rectangle(x, y, w, h, 0x111111, 0.92).setOrigin(0, 0)
+      .setScrollFactor(0).setDepth(200).setStrokeStyle(1, 0x4a90d9);
+    this.panelObjects.push(r);
+  }
+
+  private renderLootPanel(): void {
+    if (!this.lootContainerCode) return;
+    const container = this.containers.find((c) => c.containerCode === this.lootContainerCode);
+    for (const obj of this.panelObjects) obj.destroy();
+    this.panelObjects = [];
+    const x = this.scale.width - 480;
+    const y = 90;
+    this.panelRect(x, y, 450, 360);
+    this.panelText(x + 15, y + 12, `容器 ${this.lootContainerCode}`, '#4a90d9', '18px');
+    this.panelText(x + 380, y + 12, '[关闭]', '#ffaa66', '14px', () => this.closePanels());
+    if (!container) {
+      this.panelText(x + 15, y + 50, '离开范围或等待同步...', '#888888');
+      return;
+    }
+    if (container.state !== 'searched') {
+      this.panelText(x + 15, y + 50, container.state === 'searching' ? '搜索中...' : '未搜索', '#d9b04a');
+      return;
+    }
+    if (!container.items || container.items.length === 0) {
+      this.panelText(x + 15, y + 50, '空空如也', '#888888');
+      return;
+    }
+    let lineY = y + 50;
+    for (const item of container.items) {
+      const affixNames = item.affixes.map((a) => a.name).join(' / ');
+      const label = `${item.name} [${affixNames || '无词条'}]  点击拾取`;
+      this.panelText(x + 15, lineY, label, item.category === 'DOG_TAG' ? '#ffd34a' : '#eeeeee', '14px', () => {
+        this.raidClient.sendInteract(item.itemInstanceCode, InteractAction.Pickup);
+      });
+      lineY += 24;
+      for (const affix of item.affixes) {
+        this.panelText(x + 30, lineY, `  ${affix.name}: ${affix.flavorText}`, '#999999', '12px');
+        lineY += 18;
+      }
+      lineY += 6;
+      if (lineY > y + 330) break;
+    }
+  }
+
+  private renderInventoryPanel(): void {
+    for (const obj of this.panelObjects) obj.destroy();
+    this.panelObjects = [];
+    const x = this.scale.width - 480;
+    const y = 90;
+    this.panelRect(x, y, 450, 380);
+    this.panelText(x + 15, y + 12, '背包 / 狗牌收藏（局内）', '#4ad94a', '18px');
+    this.panelText(x + 380, y + 12, '[关闭]', '#ffaa66', '14px', () => this.closePanels());
+    const weight = this.selfInventory.reduce((sum, i) => sum + (i.weight || 0), 0);
+    this.panelText(x + 15, y + 40, `物品数: ${this.selfInventory.length}  重量: ${weight.toFixed(2)}`, '#888888', '13px');
+    if (this.selfInventory.length === 0) {
+      this.panelText(x + 15, y + 72, '背包为空', '#888888');
+      return;
+    }
+    let lineY = y + 72;
+    for (const item of this.selfInventory) {
+      const affixNames = item.affixes.map((a) => a.name).join(' / ');
+      const label = `${item.category === 'DOG_TAG' ? '[狗牌] ' : ''}${item.name} [${affixNames || '无词条'}] 点击丢弃`;
+      this.panelText(x + 15, lineY, label, item.category === 'DOG_TAG' ? '#ffd34a' : '#eeeeee', '14px', () => {
+        this.raidClient.sendInteract(item.itemInstanceCode, InteractAction.Drop);
+      });
+      lineY += 22;
+      for (const affix of item.affixes) {
+        this.panelText(x + 30, lineY, `  ${affix.name}: ${affix.flavorText}`, '#999999', '12px');
+        lineY += 17;
+      }
+      lineY += 5;
+      if (lineY > y + 355) break;
+    }
+  }
+
+  private findNearbyContainer(): ContainerSnapshot | null {
+    let best: ContainerSnapshot | null = null;
+    let bestDist = 100;
+    for (const c of this.containers) {
+      const dist = Math.hypot(c.x + 15 - this.predictor.centerX, c.y + 12 - this.predictor.centerY);
+      if (dist < bestDist) {
+        best = c;
+        bestDist = dist;
+      }
+    }
+    return best;
   }
 
   private renderOtherEntities(): void {
@@ -323,6 +469,7 @@ export class GameScene extends Phaser.Scene {
   private handleEnd(payload: RaidEndPayload): void {
     if (this.ended) return;
     this.ended = true;
+    this.closePanels();
     this.stateText.setText(`战局结束: ${payload.status}`);
     const overlay = this.add.text(this.scale.width / 2, this.scale.height / 2, `RAID END\n${payload.status}`, {
       fontSize: '48px', fontFamily: 'monospace', color: '#eeeeee', align: 'center',
@@ -370,10 +517,29 @@ export class GameScene extends Phaser.Scene {
       if (input.isPressed(InputAction.RELOAD)) {
         this.raidClient.sendReload(0);
       }
+      if (input.isPressed(InputAction.INVENTORY)) {
+        if (this.inventoryOpen || this.lootContainerCode) {
+          this.closePanels();
+        } else {
+          this.inventoryOpen = true;
+          this.renderInventoryPanel();
+        }
+      }
       if (input.isPressed(InputAction.INTERACT)) {
         const extract = this.findNearbyExtract();
         if (extract) {
           this.raidClient.sendExtract(extract.code);
+        } else {
+          const container = this.findNearbyContainer();
+          if (container) {
+            if (container.state === 'unsearched') {
+              this.raidClient.sendInteract(container.containerCode, InteractAction.Search);
+            } else if (container.state === 'searched') {
+              this.lootContainerCode = container.containerCode;
+              this.inventoryOpen = false;
+              this.renderLootPanel();
+            }
+          }
         }
       }
 
@@ -418,7 +584,16 @@ export class GameScene extends Phaser.Scene {
     const s = remaining % 60;
     this.timerText.setText(`${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`);
     const nearExtract = this.findNearbyExtract();
-    this.hintText.setText(nearExtract ? `按 F 撤离 (${nearExtract.code})` : '接近撤离点后按 F 撤离');
+    const nearContainer = this.findNearbyContainer();
+    if (nearExtract) {
+      this.hintText.setText(`按 F 撤离 (${nearExtract.code})`);
+    } else if (nearContainer) {
+      const action = nearContainer.state === 'unsearched' ? '搜索容器'
+        : (nearContainer.state === 'searching' ? '搜索中...' : '查看/拾取');
+      this.hintText.setText(`按 F ${action}  |  Tab 背包`);
+    } else {
+      this.hintText.setText('Tab 背包  |  靠近容器按 F 搜索  |  撤离点按 F 撤离');
+    }
   }
 
   async onLeave(): Promise<void> {
@@ -430,6 +605,9 @@ export class GameScene extends Phaser.Scene {
     this.aiRects.forEach((r) => r.destroy());
     this.remoteRects.clear();
     this.aiRects.clear();
+    this.containerRects.forEach((r) => r.destroy());
+    this.containerRects.clear();
+    this.closePanels();
   }
 }
 

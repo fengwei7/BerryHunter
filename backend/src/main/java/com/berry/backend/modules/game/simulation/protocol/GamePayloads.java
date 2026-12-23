@@ -57,7 +57,8 @@ public final class GamePayloads {
             String state,
             boolean onGround,
             long lastProcessedSeq,
-            int health) {
+            int health,
+            List<ItemInstance> inventory) {
     }
 
     public record EntitySnapshot(
@@ -72,8 +73,18 @@ public final class GamePayloads {
             int health) {
     }
 
+    public record ContainerSnapshot(
+            String containerCode,
+            String containerType,
+            double x,
+            double y,
+            String state,
+            int searchTicksRemaining,
+            List<ItemInstance> items) {
+    }
+
     public record RaidSnapshotPayload(long tick, long serverTime, List<PlayerSnapshot> players,
-                                      List<EntitySnapshot> ai) {
+                                      List<EntitySnapshot> ai, List<ContainerSnapshot> containers) {
     }
 
     public record RaidChunkPayload(

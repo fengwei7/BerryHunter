@@ -1,6 +1,9 @@
 package com.berry.backend.modules.game.simulation.system;
 
+import com.berry.backend.modules.game.simulation.component.ContainerComponent;
+import com.berry.backend.modules.game.simulation.component.ContainerState;
 import com.berry.backend.modules.game.simulation.component.HealthComponent;
+import com.berry.backend.modules.game.simulation.component.InventoryComponent;
 import com.berry.backend.modules.game.simulation.component.PlayerStateComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.component.VelocityComponent;
@@ -8,9 +11,11 @@ import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
 import com.berry.backend.modules.game.simulation.engine.RoomState;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ContainerSnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.EntitySnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.PlayerSnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidSnapshotPayload;
+import com.berry.backend.modules.game.simulation.item.ItemInstance;
 import com.berry.backend.modules.game.simulation.world.EntityType;
 import com.berry.backend.modules.game.simulation.world.SimEntity;
 import com.berry.backend.modules.game.simulation.world.System;
@@ -52,6 +57,9 @@ public final class SnapshotSystem implements System {
             if (transform == null || velocity == null || state == null) {
                 continue;
             }
+            InventoryComponent inventory = entity.get(InventoryComponent.class);
+            List<ItemInstance> inventoryItems = inventory == null ? List.of()
+                    : List.copyOf(inventory.getItems());
             snapshots.add(new PlayerSnapshot(
                     entity.getCode(),
                     slot.getUserCode(),
@@ -62,7 +70,8 @@ public final class SnapshotSystem implements System {
                     state.getState().wire(),
                     state.isOnGround(),
                     slot.getLastProcessedSeq(),
-                    health == null ? 0 : health.getCurrent()));
+                    health == null ? 0 : health.getCurrent(),
+                    inventoryItems));
         }
         List<EntitySnapshot> aiSnapshots = new ArrayList<>();
         for (SimEntity entity : ctx.world().entities()) {
@@ -80,7 +89,24 @@ public final class SnapshotSystem implements System {
                     transform.getX(), transform.getY(), velocity.getVx(), velocity.getVy(),
                     state.getState().wire(), state.isOnGround(), health.getCurrent()));
         }
+        List<ContainerSnapshot> containerSnapshots = new ArrayList<>();
+        for (SimEntity entity : ctx.world().entities()) {
+            ContainerComponent container = entity.get(ContainerComponent.class);
+            if (container == null) {
+                continue;
+            }
+            TransformComponent transform = entity.get(TransformComponent.class);
+            if (transform == null) {
+                continue;
+            }
+            List<ItemInstance> items = container.getState() == ContainerState.SEARCHED
+                    ? List.copyOf(container.getItems()) : List.of();
+            containerSnapshots.add(new ContainerSnapshot(entity.getCode(), container.getContainerType(),
+                    transform.getX(), transform.getY(), container.getState().name().toLowerCase(),
+                    container.getSearchTicksRemaining(), items));
+        }
         ctx.broadcast(GameMessageType.RAID_SNAPSHOT,
-                new RaidSnapshotPayload(tick, java.lang.System.currentTimeMillis(), snapshots, aiSnapshots));
+                new RaidSnapshotPayload(tick, java.lang.System.currentTimeMillis(), snapshots, aiSnapshots,
+                        containerSnapshots));
     }
 }
