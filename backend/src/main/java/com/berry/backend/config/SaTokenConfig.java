@@ -14,12 +14,12 @@ public class SaTokenConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         // 仅放行注册/登录；info、logout、password 均需登录
-        // /ws/** 在握手拦截器中自行鉴权（token 走查询参数）；/files/** 依赖 UUID 文件名不可猜测
+        // /ws/** 在握手拦截器中自行鉴权（token 走查询参数）
         // SaInterceptor 默认开启注解鉴权，支持 @SaCheckRole/@SaCheckPermission
         registry.addInterceptor(new SaInterceptor(handle -> {
             SaRouter.match("/**")
                     .notMatch(ApiConstants.API + "/auth/register", ApiConstants.API + "/auth/login",
-                            "/error", "/ws/**", "/files/**")
+                            "/error", "/ws/**")
                     .check(r -> StpUtil.checkLogin());
         })).addPathPatterns("/**");
     }

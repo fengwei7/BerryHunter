@@ -90,28 +90,6 @@ CREATE TABLE IF NOT EXISTS t_sys_user_role (
     CONSTRAINT uk_sys_user_role UNIQUE (user_id, role_id)
 );
 
--- ----------------------------
--- 通用文件（chat 图片消息等业务共用）
--- storage_type / storage_key 为 OSS 迁移预留：url 是可重算的派生值
--- ----------------------------
-CREATE TABLE IF NOT EXISTS t_sys_file (
-    id            INTEGER PRIMARY KEY,                     -- 自增主键
-    code          TEXT NOT NULL UNIQUE,                    -- 文件编码（对外标识）
-    uploader_id   INTEGER NOT NULL,                        -- 上传者用户 id
-    original_name TEXT,                                    -- 原始文件名
-    storage_type  TEXT NOT NULL DEFAULT 'local',           -- 存储类型：local / oss
-    storage_key   TEXT NOT NULL,                           -- 存储路径/Key
-    url           TEXT NOT NULL,                           -- 访问 URL
-    size          INTEGER NOT NULL,                        -- 文件大小（字节）
-    mime_type     TEXT,                                    -- MIME 类型
-    create_by     TEXT,                                    -- 创建人
-    create_time   TEXT,                                    -- 创建时间
-    update_by     TEXT,                                    -- 更新人
-    update_time   TEXT,                                    -- 更新时间
-    deleted       INTEGER NOT NULL DEFAULT 0,              -- 逻辑删除
-    version       INTEGER NOT NULL DEFAULT 1               -- 乐观锁版本号
-);
-
 -- ============================================================
 -- Game 游戏模块
 -- ============================================================
