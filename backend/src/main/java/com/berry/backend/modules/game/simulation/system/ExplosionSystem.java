@@ -16,6 +16,7 @@ import com.berry.backend.modules.game.simulation.component.VelocityComponent;
 import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
 import com.berry.backend.modules.game.simulation.engine.RoomState;
+import com.berry.backend.modules.game.simulation.event.EntityKilledEvent;
 import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
 import com.berry.backend.modules.game.simulation.protocol.GameDefaults;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.DamageEvent;
@@ -187,6 +188,8 @@ public final class ExplosionSystem implements System {
             if (result.killed()) {
                 ctx.emitEvent(RaidEventType.ENTITY_DIED,
                         new EntityDiedEvent(target.getCode(), comp.getOwnerEntityCode(), EXPLOSION_SOURCE));
+                SimEntity killer = ctx.world().getById(comp.getOwnerEntityId());
+                ctx.events().publish(new EntityKilledEvent(killer, target, EXPLOSION_SOURCE));
             }
             VelocityComponent targetVelocity = target.get(VelocityComponent.class);
             if (targetVelocity != null && distance > 1e-6) {

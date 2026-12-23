@@ -7,6 +7,7 @@ import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.component.ColliderComponent;
 import com.berry.backend.modules.game.simulation.component.InputComponent;
 import com.berry.backend.modules.game.simulation.component.ProjectileComponent;
+import com.berry.backend.modules.game.simulation.component.StatComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.component.VelocityComponent;
 import com.berry.backend.modules.game.simulation.component.WeaponHolderComponent;
@@ -123,7 +124,10 @@ public final class WeaponSystem implements System {
         ColliderComponent collider = entity.require(ColliderComponent.class);
         double muzzleX = transform.getX() + collider.getWidth() * 0.5;
         double muzzleY = transform.getY() + collider.getHeight() * 0.5;
-        spawnProjectile(ctx, entity.getCode(), entity.getId(), weapon.id(), ammo, muzzleX, muzzleY, angle, 1.0);
+        StatComponent stats = entity.get(StatComponent.class);
+        double damageMultiplier = stats == null ? 1.0 : stats.getDamageMultiplier();
+        spawnProjectile(ctx, entity.getCode(), entity.getId(), weapon.id(), ammo, muzzleX, muzzleY, angle,
+                damageMultiplier);
         ctx.emitEvent(RaidEventType.PROJECTILE_FIRED,
                 new ProjectileFiredEvent(entity.getCode(), weapon.id(), angle));
     }

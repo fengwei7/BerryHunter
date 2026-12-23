@@ -1,5 +1,8 @@
 package com.berry.backend.modules.game.simulation.protocol;
 
+import com.berry.backend.modules.game.simulation.affix.AffixInstance;
+import com.berry.backend.modules.game.simulation.item.ItemInstance;
+
 import java.util.List;
 
 /**
@@ -93,5 +96,15 @@ public final class GamePayloads {
     }
 
     public record ExplosionEvent(String entityCode, double x, double y, double radius) {
+    }
+
+    public record ContainerSearchedEvent(String containerCode, List<ItemInstance> items) {
+    }
+
+    public record ItemPickedUpEvent(String userCode, String containerCode, String itemInstanceCode, String itemId) {
+    }
+
+    public record DogTagDrawnEvent(String userCode, String itemInstanceCode, String itemId,
+                                   List<AffixInstance> affixes) {
     }
 }

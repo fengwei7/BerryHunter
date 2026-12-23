@@ -1,6 +1,8 @@
 package com.berry.backend.modules.game.simulation.system;
 
 import com.berry.backend.modules.game.simulation.command.GameCommand;
+import com.berry.backend.modules.game.simulation.component.ContainerComponent;
+import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
 import com.berry.backend.modules.game.simulation.engine.RoomState;
@@ -12,6 +14,9 @@ import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidStart
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RoomPlayerInfo;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RoomStatePayload;
 import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
+import com.berry.backend.modules.game.simulation.map.GeneratedMap;
+import com.berry.backend.modules.game.simulation.world.EntityType;
+import com.berry.backend.modules.game.simulation.world.SimEntity;
 import com.berry.backend.modules.game.simulation.world.System;
 import com.berry.backend.modules.game.simulation.world.TileMap;
 
@@ -65,9 +70,22 @@ public final class RaidFlowSystem implements System {
         if (!ctx.registerPlayer(join.userCode())) {
             return;
         }
+        spawnContainers(ctx);
         ctx.markRunning();
         ctx.broadcast(GameMessageType.ROOM_STATE, buildRoomState(ctx));
         ctx.broadcast(GameMessageType.RAID_START, buildRaidStart(ctx));
+    }
+
+    private void spawnContainers(RoomContext ctx) {
+        for (GeneratedMap.LootAnchor anchor : ctx.lootAnchors()) {
+            SimEntity container = ctx.world().spawn(EntityType.CONTAINER);
+            container.put(TransformComponent.class, new TransformComponent(anchor.x(), anchor.y()));
+            ContainerComponent component = new ContainerComponent();
+            component.setContainerCode(anchor.code());
+            component.setContainerType(anchor.containerType());
+            component.setLootTableId(anchor.lootTableId());
+            container.put(ContainerComponent.class, component);
+        }
     }
 
     private RoomStatePayload buildRoomState(RoomContext ctx) {

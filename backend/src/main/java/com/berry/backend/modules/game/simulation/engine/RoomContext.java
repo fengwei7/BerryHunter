@@ -7,6 +7,7 @@ import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ChunkPlac
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExtractPointInfo;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
 import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
+import com.berry.backend.modules.game.simulation.map.GeneratedMap;
 import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
 import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
 import com.berry.backend.modules.game.simulation.random.RngStreams;
@@ -52,6 +53,10 @@ public interface RoomContext {
     List<ExtractPointInfo> extractPoints();
 
     String layoutHash();
+
+    List<GeneratedMap.LootAnchor> lootAnchors();
+
+    String nextItemInstanceCode();
 
     long currentTick();
 

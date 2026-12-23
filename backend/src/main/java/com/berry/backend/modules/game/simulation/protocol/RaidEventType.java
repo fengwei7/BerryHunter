@@ -10,7 +10,10 @@ public enum RaidEventType {
     DAMAGE("damage"),
     ENTITY_DIED("entity_died"),
     THROWABLE_THROWN("throwable_thrown"),
-    EXPLOSION("explosion");
+    EXPLOSION("explosion"),
+    CONTAINER_SEARCHED("container_searched"),
+    ITEM_PICKED_UP("item_picked_up"),
+    DOG_TAG_DRAWN("dog_tag_drawn");
 
     private final String wire;
 

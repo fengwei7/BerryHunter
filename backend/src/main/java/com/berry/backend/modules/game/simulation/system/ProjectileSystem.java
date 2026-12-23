@@ -11,6 +11,7 @@ import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.component.VelocityComponent;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
 import com.berry.backend.modules.game.simulation.engine.RoomState;
+import com.berry.backend.modules.game.simulation.event.EntityKilledEvent;
 import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.DamageEvent;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.EntityDiedEvent;
@@ -135,6 +136,8 @@ public final class ProjectileSystem implements System {
         if (result.killed()) {
             ctx.emitEvent(RaidEventType.ENTITY_DIED,
                     new EntityDiedEvent(target.getCode(), proj.getOwnerEntityCode(), proj.getWeaponId()));
+            SimEntity killer = ctx.world().getById(proj.getOwnerEntityId());
+            ctx.events().publish(new EntityKilledEvent(killer, target, proj.getWeaponId()));
         }
         double penetrationCost = Math.max(1.0, config.armorPenetrationPerRating() * 2.0);
         proj.setPenetrationRemaining(proj.getPenetrationRemaining() - penetrationCost);

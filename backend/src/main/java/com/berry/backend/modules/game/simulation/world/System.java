@@ -11,6 +11,9 @@ public interface System {
     /** 执行顺序，数值越小越先执行 */
     int order();
 
+    default void onAttach(RoomContext ctx) {
+    }
+
     void tick(RoomContext ctx, long tick, double dtSeconds);
 
     default void handleCommand(RoomContext ctx, GameCommand command) {

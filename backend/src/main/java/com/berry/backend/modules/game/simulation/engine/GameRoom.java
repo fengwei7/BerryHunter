@@ -1,12 +1,14 @@
 package com.berry.backend.modules.game.simulation.engine;
 
 import com.berry.backend.modules.game.simulation.command.GameCommand;
+import com.berry.backend.modules.game.simulation.affix.AffixConfig;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
 import com.berry.backend.modules.game.simulation.component.ArmorComponent;
 import com.berry.backend.modules.game.simulation.component.ColliderComponent;
 import com.berry.backend.modules.game.simulation.component.HealthComponent;
 import com.berry.backend.modules.game.simulation.component.InputComponent;
+import com.berry.backend.modules.game.simulation.component.InventoryComponent;
 import com.berry.backend.modules.game.simulation.component.PlayerComponent;
 import com.berry.backend.modules.game.simulation.component.PlayerStateComponent;
 import com.berry.backend.modules.game.simulation.component.StatComponent;
@@ -15,6 +17,8 @@ import com.berry.backend.modules.game.simulation.component.VelocityComponent;
 import com.berry.backend.modules.game.simulation.component.WeaponHolderComponent;
 import com.berry.backend.modules.game.simulation.component.WeaponState;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
+import com.berry.backend.modules.game.simulation.dogtag.DogTagConfig;
+import com.berry.backend.modules.game.simulation.dogtag.DogTagSystem;
 import com.berry.backend.modules.game.simulation.event.SimEventBus;
 import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
@@ -31,12 +35,14 @@ import com.berry.backend.modules.game.simulation.protocol.OutboundFrame;
 import com.berry.backend.modules.game.simulation.protocol.PlayerState;
 import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
 import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
+import com.berry.backend.modules.game.simulation.item.LootConfig;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap;
-import com.berry.backend.modules.game.simulation.map.MapGenerator;
+import com.berry.backend.modules.game.simulation.map.GeneratedMap.LootAnchor;
 import com.berry.backend.modules.game.simulation.random.RngStreams;
 import com.berry.backend.modules.game.simulation.replay.SimulationStateHasher;
 import com.berry.backend.modules.game.simulation.system.ExplosionSystem;
 import com.berry.backend.modules.game.simulation.system.InputSystem;
+import com.berry.backend.modules.game.simulation.system.LootInteractionSystem;
 import com.berry.backend.modules.game.simulation.system.MovementPhysicsSystem;
 import com.berry.backend.modules.game.simulation.system.ProjectileSystem;
 import com.berry.backend.modules.game.simulation.system.WeaponSystem;
@@ -48,6 +54,8 @@ import com.berry.backend.modules.game.simulation.world.System;
 import com.berry.backend.modules.game.simulation.world.SystemRegistry;
 import com.berry.backend.modules.game.simulation.world.TileMap;
 import com.berry.backend.modules.game.simulation.world.World;
+import com.berry.backend.modules.game.simulation.stat.StatSnapshot;
+import com.berry.backend.modules.game.simulation.stat.PlayerStatCalculator;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
@@ -81,6 +89,7 @@ public final class GameRoom implements RoomContext {
     private final List<ChunkPlacement> chunkPlacements;
     private final List<ExtractPointInfo> extractPoints;
     private final String layoutHash;
+    private final List<LootAnchor> lootAnchors;
     private final SystemRegistry systemRegistry;
     private final CommandQueue commandQueue;
     private final Queue<OutboundDelivery> outbound = new ConcurrentLinkedQueue<>();
@@ -88,9 +97,12 @@ public final class GameRoom implements RoomContext {
     private final List<RaidEventEntry> pendingEvents = new ArrayList<>();
     private final long durationTicks;
     private long nextEventCode = 1L;
+    private long nextItemSequence = 1L;
     private RoomState state = RoomState.WAITING;
 
     public static List<System> defaultSystems(CombatConfig combatConfig) {
+        LootConfig lootConfig = LootConfig.defaults();
+        AffixConfig affixConfig = AffixConfig.defaults();
         return List.of(
                 new RaidFlowSystem(),
                 new InputSystem(),
@@ -98,6 +110,8 @@ public final class GameRoom implements RoomContext {
                 new WeaponSystem(combatConfig),
                 new ProjectileSystem(combatConfig),
                 new ExplosionSystem(combatConfig),
+                new LootInteractionSystem(lootConfig, affixConfig),
+                new DogTagSystem(DogTagConfig.defaults(), lootConfig, affixConfig),
                 new SnapshotSystem());
     }
 
@@ -122,14 +136,15 @@ public final class GameRoom implements RoomContext {
                      GeneratedMap generatedMap, List<System> systems) {
         this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
                 generatedMap.tileMap(), generatedMap.chunkPlacements(), generatedMap.extractPoints(),
-                generatedMap.layoutHash(), systems);
+                generatedMap.layoutHash(), generatedMap.lootAnchors(), systems);
     }
 
     private GameRoom(String roomCode, String raidCode, String mapTemplateCode,
                      MapGenerationMode mapMode, String mapSeed, int durationSeconds,
                      ConfigSnapshot config, SimulationSettings settings,
                      TileMap tileMap, List<ChunkPlacement> chunkPlacements,
-                     List<ExtractPointInfo> extractPoints, String layoutHash, List<System> systems) {
+                     List<ExtractPointInfo> extractPoints, String layoutHash,
+                     List<LootAnchor> lootAnchors, List<System> systems) {
         this.roomCode = roomCode;
         this.raidCode = raidCode;
         this.mapTemplateCode = mapTemplateCode;
@@ -144,9 +159,13 @@ public final class GameRoom implements RoomContext {
         this.chunkPlacements = List.copyOf(chunkPlacements);
         this.extractPoints = List.copyOf(extractPoints);
         this.layoutHash = layoutHash;
+        this.lootAnchors = List.copyOf(lootAnchors);
         this.systemRegistry = new SystemRegistry(systems);
         this.commandQueue = new CommandQueue(settings.commandQueueCapacity());
         this.durationTicks = settings.durationTicks(durationSeconds);
+        for (System system : this.systemRegistry.systems()) {
+            system.onAttach(this);
+        }
     }
 
     private static GeneratedMap testArenaGeneratedMap(String mapTemplateCode, String mapSeed,
@@ -293,6 +312,16 @@ public final class GameRoom implements RoomContext {
     }
 
     @Override
+    public List<LootAnchor> lootAnchors() {
+        return lootAnchors;
+    }
+
+    @Override
+    public String nextItemInstanceCode() {
+        return "item-" + nextItemSequence++;
+    }
+
+    @Override
     public long currentTick() {
         return clock.tick();
     }
@@ -341,7 +370,14 @@ public final class GameRoom implements RoomContext {
                 PhysicsConstants.PLAYER_WIDTH, PhysicsConstants.PLAYER_HEIGHT));
         entity.put(InputComponent.class, new InputComponent());
         entity.put(HealthComponent.class, new HealthComponent(100, 100));
-        entity.put(StatComponent.class, StatComponent.defaults());
+        StatComponent stat = StatComponent.defaults();
+        InventoryComponent inventory = new InventoryComponent();
+        LootConfig lootDefaults = LootConfig.defaults();
+        inventory.setMaxSlots(lootDefaults.inventoryMaxSlots());
+        inventory.setMaxWeight(lootDefaults.inventoryMaxWeight());
+        PlayerStatCalculator.recompute(stat, inventory, AffixConfig.defaults());
+        entity.put(StatComponent.class, stat);
+        entity.put(InventoryComponent.class, inventory);
         entity.put(PlayerStateComponent.class, new PlayerStateComponent(PlayerState.IDLE, true));
         entity.put(ArmorComponent.class, new ArmorComponent(0, 0, false, false));
         entity.put(WeaponHolderComponent.class, createDefaultWeaponHolder(CombatConfig.defaults()));
