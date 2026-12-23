@@ -61,6 +61,22 @@ export class LocalPredictor {
     return this.initialized;
   }
 
+  appendChunk(rows: string[], widthTiles: number): void {
+    if (!this.grid) return;
+    const merged: string[] = [];
+    const height = Math.max(this.grid.rows.length, rows.length);
+    for (let y = 0; y < height; y++) {
+      const existing = this.grid.rows[y] ?? '.'.repeat(this.grid.width);
+      const extra = rows[y] ?? '.'.repeat(widthTiles);
+      merged.push(existing + extra);
+    }
+    this.grid = {
+      width: widthTiles,
+      height: this.grid.height,
+      rows: merged,
+    };
+  }
+
   get centerX(): number {
     return this.x + PLAYER_WIDTH * 0.5;
   }

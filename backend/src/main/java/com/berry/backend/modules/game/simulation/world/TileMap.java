@@ -13,10 +13,10 @@ public final class TileMap {
     public static final int TEST_ARENA_HEIGHT = 24;
     public static final int GROUND_ROW = 18;
 
-    private final int width;
+    private int width;
     private final int height;
-    private final TileType[][] tiles;
-    private final MaterialType[][] materials;
+    private TileType[][] tiles;
+    private MaterialType[][] materials;
     private double spawnX;
     private double spawnY;
     private int extractPointX;
@@ -73,6 +73,32 @@ public final class TileMap {
 
     public int width() {
         return width;
+    }
+
+    /**
+     * 向右扩展地图宽度（无尽模式流式区块），保留已有地块与材质。
+     */
+    public void extendWidth(int deltaTiles) {
+        if (deltaTiles <= 0) {
+            return;
+        }
+        int newWidth = width + deltaTiles;
+        TileType[][] newTiles = new TileType[height][newWidth];
+        MaterialType[][] newMaterials = new MaterialType[height][newWidth];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < newWidth; x++) {
+                if (x < width) {
+                    newTiles[y][x] = tiles[y][x];
+                    newMaterials[y][x] = materials[y][x];
+                } else {
+                    newTiles[y][x] = TileType.EMPTY;
+                    newMaterials[y][x] = MaterialType.CONCRETE;
+                }
+            }
+        }
+        this.width = newWidth;
+        this.tiles = newTiles;
+        this.materials = newMaterials;
     }
 
     public int height() {

@@ -3,6 +3,7 @@ package com.berry.backend.modules.game.simulation.engine;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.affix.AffixConfig;
 import com.berry.backend.modules.game.simulation.ai.AiConfig;
+import com.berry.backend.modules.game.simulation.ai.AiEntityFactory;
 import com.berry.backend.modules.game.simulation.ai.AiSystem;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
@@ -28,6 +29,7 @@ import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
 import com.berry.backend.modules.game.simulation.protocol.GameDefaults;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ChunkPlacement;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExtractPointInfo;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidChunkPayload;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEndPayload;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEventEntry;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEventPayload;
@@ -45,8 +47,10 @@ import com.berry.backend.modules.game.simulation.item.ItemInstance;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap.AiSpawnAnchor;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap.LootAnchor;
+import com.berry.backend.modules.game.simulation.map.MapGenerator;
 import com.berry.backend.modules.game.simulation.random.RngStreams;
 import com.berry.backend.modules.game.simulation.replay.SimulationStateHasher;
+import com.berry.backend.modules.game.simulation.system.EndlessStreamingSystem;
 import com.berry.backend.modules.game.simulation.system.ExplosionSystem;
 import com.berry.backend.modules.game.simulation.system.InputSystem;
 import com.berry.backend.modules.game.simulation.system.LootInteractionSystem;
@@ -98,6 +102,7 @@ public final class GameRoom implements RoomContext {
     private final String layoutHash;
     private final List<LootAnchor> lootAnchors;
     private final List<AiSpawnAnchor> aiSpawns;
+    private final MapGenerator mapGenerator = MapGenerator.defaults();
     private final SystemRegistry systemRegistry;
     private final CommandQueue commandQueue;
     private final Queue<OutboundDelivery> outbound = new ConcurrentLinkedQueue<>();
@@ -106,6 +111,7 @@ public final class GameRoom implements RoomContext {
     private final long durationTicks;
     private long nextEventCode = 1L;
     private long nextItemSequence = 1L;
+    private int nextEndlessChunkIndex;
     private RoomState state = RoomState.WAITING;
     private RoomEndedEvent lastRoomEndedEvent;
 
@@ -124,6 +130,7 @@ public final class GameRoom implements RoomContext {
                 new ExplosionSystem(combatConfig),
                 new LootInteractionSystem(lootConfig, affixConfig),
                 new DogTagSystem(DogTagConfig.defaults(), lootConfig, affixConfig),
+                new EndlessStreamingSystem(),
                 new SnapshotSystem());
     }
 
@@ -168,11 +175,12 @@ public final class GameRoom implements RoomContext {
         this.clock = new SimClock(settings.tickRate());
         this.rng = new RngStreams(RngStreams.seedFromString(mapSeed));
         this.tileMap = tileMap;
-        this.chunkPlacements = List.copyOf(chunkPlacements);
-        this.extractPoints = List.copyOf(extractPoints);
+        this.chunkPlacements = new ArrayList<>(chunkPlacements);
+        this.extractPoints = new ArrayList<>(extractPoints);
         this.layoutHash = layoutHash;
         this.lootAnchors = List.copyOf(lootAnchors);
         this.aiSpawns = List.copyOf(aiSpawns);
+        this.nextEndlessChunkIndex = chunkPlacements.size();
         this.systemRegistry = new SystemRegistry(systems);
         this.commandQueue = new CommandQueue(settings.commandQueueCapacity());
         this.durationTicks = settings.durationTicks(durationSeconds);
@@ -311,12 +319,64 @@ public final class GameRoom implements RoomContext {
 
     @Override
     public List<ChunkPlacement> chunkPlacements() {
-        return chunkPlacements;
+        return Collections.unmodifiableList(chunkPlacements);
     }
 
     @Override
     public List<ExtractPointInfo> extractPoints() {
-        return extractPoints;
+        return Collections.unmodifiableList(extractPoints);
+    }
+
+    private static final int ENDLESS_EXTEND_MARGIN_TILES = 18;
+
+    @Override
+    public void maybeExtendEndlessMap() {
+        if (mapMode != MapGenerationMode.ENDLESS || state != RoomState.RUNNING) {
+            return;
+        }
+        double rightEdge = tileMap.width() * PhysicsConstants.TILE_SIZE;
+        double threshold = rightEdge - ENDLESS_EXTEND_MARGIN_TILES * PhysicsConstants.TILE_SIZE;
+        double maxPlayerX = Double.NEGATIVE_INFINITY;
+        for (PlayerSlot slot : players.values()) {
+            SimEntity entity = world.getById(slot.getEntityId());
+            if (entity != null) {
+                TransformComponent transform = entity.get(TransformComponent.class);
+                if (transform != null) {
+                    maxPlayerX = Math.max(maxPlayerX, transform.getX());
+                }
+            }
+        }
+        if (maxPlayerX < threshold) {
+            return;
+        }
+        int chunkIndex = nextEndlessChunkIndex;
+        MapGenerator.AppendedChunk appended = mapGenerator.appendEndlessChunk(
+                tileMap, mapTemplateCode, mapSeed, chunkIndex);
+        nextEndlessChunkIndex++;
+        chunkPlacements.add(appended.placement());
+        extractPoints.addAll(appended.extractPoints());
+        for (LootAnchor anchor : appended.lootAnchors()) {
+            spawnContainer(anchor);
+        }
+        AiConfig aiConfig = AiConfig.defaults();
+        CombatConfig combatConfig = CombatConfig.defaults();
+        for (AiSpawnAnchor anchor : appended.aiSpawns()) {
+            AiEntityFactory.spawn(world, anchor.rank(), anchor.x(), anchor.y(), aiConfig, combatConfig);
+        }
+        broadcast(GameMessageType.RAID_CHUNK, new RaidChunkPayload(chunkIndex,
+                appended.placement().chunkCode(), appended.originTileX(), appended.widthTiles(),
+                tileMap.height(), PhysicsConstants.TILE_SIZE, appended.rows(), appended.extractPoints()));
+    }
+
+    private void spawnContainer(LootAnchor anchor) {
+        SimEntity container = world.spawn(EntityType.CONTAINER);
+        container.put(TransformComponent.class, new TransformComponent(anchor.x(), anchor.y()));
+        com.berry.backend.modules.game.simulation.component.ContainerComponent component =
+                new com.berry.backend.modules.game.simulation.component.ContainerComponent();
+        component.setContainerCode(anchor.code());
+        component.setContainerType(anchor.containerType());
+        component.setLootTableId(anchor.lootTableId());
+        container.put(com.berry.backend.modules.game.simulation.component.ContainerComponent.class, component);
     }
 
     @Override

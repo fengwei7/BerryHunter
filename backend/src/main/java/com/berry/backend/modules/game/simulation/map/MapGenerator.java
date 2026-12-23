@@ -315,6 +315,59 @@ public final class MapGenerator {
         return Long.toHexString(hash);
     }
 
+    /**
+     * 无尽模式追加一个区块到已有 TileMap 右侧。
+     */
+    public AppendedChunk appendEndlessChunk(TileMap tileMap, String templateCode, String mapSeed, int chunkIndex) {
+        MapTemplateConfig template = config.template(templateCode);
+        ChunkTemplateConfig chunk = selectEndlessChunk(template, mapSeed, chunkIndex);
+        int offsetTiles = tileMap.width();
+        int groundRow = template.groundRow();
+        tileMap.extendWidth(chunk.widthTiles());
+        for (int y = groundRow; y < tileMap.height(); y++) {
+            for (int x = offsetTiles; x < offsetTiles + chunk.widthTiles(); x++) {
+                tileMap.setTile(x, y, TileType.SOLID);
+            }
+        }
+        stampChunk(tileMap, chunk, offsetTiles, groundRow);
+
+        List<LootAnchor> loot = new ArrayList<>();
+        List<AiSpawnAnchor> ai = new ArrayList<>();
+        for (LootAnchorSpec spec : chunk.lootAnchors()) {
+            loot.add(new LootAnchor("loot-" + chunkIndex + "-" + spec.id(), spec.containerType(),
+                    spec.lootTableId(), (offsetTiles + spec.xTiles()) * T, spec.yTiles() * T, chunk.code()));
+        }
+        for (AiSpawnSpec spec : chunk.aiSpawns()) {
+            AiRank rank = (chunk.role() == ChunkRole.HIGH_VALUE || chunk.role() == ChunkRole.HIDDEN)
+                    ? AiRank.RAIDER : AiRank.SCAV;
+            ai.add(new AiSpawnAnchor((offsetTiles + spec.xTiles()) * T,
+                    (spec.yTiles() + 1) * T - PhysicsConstants.PLAYER_HEIGHT, chunk.code(), rank));
+        }
+        List<ExtractPointInfo> extracts = new ArrayList<>();
+        boolean checkpoint = chunkIndex > 0 && chunkIndex % ENDLESS_CHECKPOINT_INTERVAL == 0;
+        if (checkpoint) {
+            int extractX = (int) ((offsetTiles + chunk.widthTiles() - 1.5) * T);
+            int extractY = (int) (groundRow * T - PhysicsConstants.PLAYER_HEIGHT);
+            extracts.add(new ExtractPointInfo("extract-ck-" + chunkIndex, extractX, extractY, "checkpoint"));
+        }
+        List<String> rows = new ArrayList<>(tileMap.height());
+        for (int y = 0; y < tileMap.height(); y++) {
+            StringBuilder row = new StringBuilder(chunk.widthTiles());
+            for (int x = offsetTiles; x < offsetTiles + chunk.widthTiles(); x++) {
+                row.append(tileMap.tileAt(x, y).code());
+            }
+            rows.add(row.toString());
+        }
+        return new AppendedChunk(new ChunkPlacement(chunk.code(), (int) (offsetTiles * T), 0),
+                chunk.role(), offsetTiles, chunk.widthTiles(),
+                List.copyOf(loot), List.copyOf(ai), List.copyOf(extracts), List.copyOf(rows));
+    }
+
+    public record AppendedChunk(ChunkPlacement placement, ChunkRole role, int originTileX, int widthTiles,
+                                List<LootAnchor> lootAnchors, List<AiSpawnAnchor> aiSpawns,
+                                List<ExtractPointInfo> extractPoints, List<String> rows) {
+    }
+
     public void validate(GeneratedMap map) {
         MapTemplateConfig template = config.template(map.mapTemplateCode());
         if (map.chunks() == null || map.chunks().isEmpty()) {

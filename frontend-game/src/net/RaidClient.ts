@@ -8,6 +8,7 @@ import {
   type ErrorPayload,
   type GameFrame,
   type RaidEndPayload,
+  type RaidChunkPayload,
   type RaidEventPayload,
   type RaidSnapshotPayload,
   type RaidStartPayload,
@@ -19,6 +20,7 @@ export interface RaidHandlers {
   onRoomState?: (payload: RoomStatePayload) => void;
   onStart?: (payload: RaidStartPayload) => void;
   onSnapshot?: (payload: RaidSnapshotPayload) => void;
+  onChunk?: (payload: RaidChunkPayload) => void;
   onEvent?: (payload: RaidEventPayload) => void;
   onEnd?: (payload: RaidEndPayload) => void;
   onError?: (payload: ErrorPayload) => void;
@@ -207,6 +209,9 @@ export class RaidClient {
         this.lastProcessedSeq = Math.max(this.lastProcessedSeq, self.lastProcessedSeq);
       }
       this.handlers.onSnapshot?.(payload);
+    });
+    this.network.wsOn<RaidChunkPayload>(GameMessageType.RaidChunk, (payload) => {
+      this.handlers.onChunk?.(payload);
     });
     this.network.wsOn<RaidEventPayload>(GameMessageType.RaidEvent, (payload) => {
       this.handlers.onEvent?.(payload);

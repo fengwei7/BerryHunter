@@ -76,6 +76,17 @@ public final class GamePayloads {
                                       List<EntitySnapshot> ai) {
     }
 
+    public record RaidChunkPayload(
+            int chunkIndex,
+            String chunkCode,
+            int originTileX,
+            int widthTiles,
+            int heightTiles,
+            int tileSize,
+            List<String> rows,
+            List<ExtractPointInfo> extractPoints) {
+    }
+
     public record RaidResultSummary(String raidCode, String status, int durationSeconds,
                                     int killsAi, List<ItemInstance> extractedItems,
                                     List<ItemInstance> lostItems, List<ItemInstance> dogTags) {

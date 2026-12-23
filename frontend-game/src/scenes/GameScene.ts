@@ -11,6 +11,7 @@ import {
   InputKeys,
   type ExtractPointInfo,
   type RaidEndPayload,
+  type RaidChunkPayload,
   type RaidEventPayload,
   type RaidSnapshotPayload,
   type RaidStartPayload,
@@ -43,6 +44,10 @@ export class GameScene extends Phaser.Scene {
 
   private startPayload: RaidStartPayload | null = null;
   private extractPoints: ExtractPointInfo[] = [];
+  private mapRows: string[] = [];
+  private mapWidthTiles = 0;
+  private mapHeightTiles = 24;
+  private mapTileSize = 32;
   private latestSnapshot: RaidSnapshotPayload | null = null;
   private selfEntityCode = '';
   private selfHealth = 100;
@@ -83,6 +88,7 @@ export class GameScene extends Phaser.Scene {
       onRoomState: (payload) => this.handleRoomState(payload),
       onStart: (payload) => this.handleStart(payload),
       onSnapshot: (payload) => this.handleSnapshot(payload),
+      onChunk: (payload) => this.handleChunk(payload),
       onEvent: (payload) => this.handleEvent(payload),
       onEnd: (payload) => this.handleEnd(payload),
       onError: (payload) => {
@@ -144,6 +150,10 @@ export class GameScene extends Phaser.Scene {
     this.raidStartedAt = Date.now();
     this.started = true;
     this.ended = false;
+    this.mapRows = (payload.mapGeometry.rows ?? []).slice();
+    this.mapWidthTiles = payload.mapGeometry.widthTiles;
+    this.mapHeightTiles = payload.mapGeometry.heightTiles;
+    this.mapTileSize = payload.mapGeometry.tileSize || 32;
     this.predictor.setMap(payload.mapGeometry);
     this.buildMapGraphics(payload);
     this.stateText.setText(`战局 ${payload.mapMode} / ${payload.mapSeed.slice(0, 8)}`);
@@ -160,29 +170,60 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
     this.physics?.world?.setBounds(0, 0, worldWidth, worldHeight);
     const g = this.add.graphics().setDepth(-10);
-    for (let y = 0; y < map.rows.length; y++) {
-      const row = map.rows[y];
+    this.drawChunkGraphic(g, 0, map.rows);
+    this.renderExtractPoints(this.extractPoints);
+  }
+
+  private drawChunkGraphic(g: Phaser.GameObjects.Graphics, originTileX: number, rows: string[]): void {
+    const tile = this.mapTileSize;
+    for (let y = 0; y < rows.length; y++) {
+      const row = rows[y];
       for (let x = 0; x < row.length; x++) {
         const ch = row[x];
+        const wx = (originTileX + x) * tile;
+        const wy = y * tile;
         if (ch === '#') {
           g.fillStyle(0x3a3a3a, 1);
-          g.fillRect(x * tile, y * tile, tile, tile);
+          g.fillRect(wx, wy, tile, tile);
         } else if (ch === '=') {
           g.fillStyle(0x8a6a3a, 1);
-          g.fillRect(x * tile, y * tile, tile, 8);
+          g.fillRect(wx, wy, tile, 8);
         } else if (ch === 'L') {
           g.fillStyle(0x8a7a20, 0.9);
-          g.fillRect(x * tile + tile / 2 - 3, y * tile, 6, tile);
+          g.fillRect(wx + tile / 2 - 3, wy, 6, tile);
         }
       }
     }
-    for (const extract of this.extractPoints) {
+  }
+
+  private renderExtractPoints(extracts: ExtractPointInfo[]): void {
+    for (const extract of extracts) {
       this.add.rectangle(extract.x, extract.y, 80, 96, 0x4ad94a, 0.25)
         .setOrigin(0, 0).setDepth(-5);
       this.add.text(extract.x + 40, extract.y - 8, extract.code, {
         fontSize: '12px', fontFamily: 'monospace', color: '#4ad94a',
       }).setOrigin(0.5, 1).setDepth(50);
     }
+  }
+
+  private handleChunk(payload: RaidChunkPayload): void {
+    const newWidth = payload.originTileX + payload.widthTiles;
+    for (let y = 0; y < this.mapRows.length; y++) {
+      const extra = payload.rows[y] ?? '.'.repeat(payload.widthTiles);
+      this.mapRows[y] = (this.mapRows[y] ?? '') + extra;
+    }
+    this.mapWidthTiles = newWidth;
+    this.mapHeightTiles = payload.heightTiles;
+    this.mapTileSize = payload.tileSize || this.mapTileSize;
+    this.predictor.appendChunk(payload.rows, newWidth);
+    const g = this.add.graphics().setDepth(-10);
+    this.drawChunkGraphic(g, payload.originTileX, payload.rows);
+    if (payload.extractPoints && payload.extractPoints.length > 0) {
+      this.extractPoints.push(...payload.extractPoints);
+      this.renderExtractPoints(payload.extractPoints);
+    }
+    this.cameras.main.setBounds(0, 0,
+      newWidth * this.mapTileSize, this.mapHeightTiles * this.mapTileSize);
   }
 
   private handleSnapshot(payload: RaidSnapshotPayload): void {
@@ -339,10 +380,10 @@ export class GameScene extends Phaser.Scene {
       this.selfRect.setPosition(this.predictor.x, this.predictor.y);
       this.cameras.main.scrollX = Phaser.Math.Clamp(
         this.predictor.centerX - this.scale.width / 2, 0,
-        Math.max(0, (this.startPayload?.mapGeometry.widthTiles ?? 100) * 32 - this.scale.width));
+        Math.max(0, this.mapWidthTiles * this.mapTileSize - this.scale.width));
       this.cameras.main.scrollY = Phaser.Math.Clamp(
         this.predictor.centerY - this.scale.height / 2, 0,
-        Math.max(0, (this.startPayload?.mapGeometry.heightTiles ?? 24) * 32 - this.scale.height));
+        Math.max(0, this.mapHeightTiles * this.mapTileSize - this.scale.height));
       this.updateTimer();
     }
     input.update();

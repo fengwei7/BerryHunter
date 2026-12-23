@@ -60,6 +60,8 @@ public interface RoomContext {
 
     String nextItemInstanceCode();
 
+    void maybeExtendEndlessMap();
+
     long currentTick();
 
     long durationTicks();

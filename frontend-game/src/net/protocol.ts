@@ -171,6 +171,17 @@ export interface RaidSnapshotPayload {
   ai: EntitySnapshot[];
 }
 
+export interface RaidChunkPayload {
+  chunkIndex: number;
+  chunkCode: string;
+  originTileX: number;
+  widthTiles: number;
+  heightTiles: number;
+  tileSize: number;
+  rows: string[];
+  extractPoints: ExtractPointInfo[];
+}
+
 export interface RaidEventPayload {
   eventCode: number;
   tick: number;
