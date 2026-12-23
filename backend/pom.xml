@@ -32,8 +32,7 @@
         <hutool.version>5.8.48</hutool.version>
         <fastjson2.version>2.0.65</fastjson2.version>
         <poi.version>5.2.3</poi.version>
-        <mysql.version>8.0.33</mysql.version>
-        <sqlite-jdbc.version>3.47.1.0</sqlite-jdbc.version>
+        <flyway.version>9.22.3</flyway.version>
         <guava.version>33.3.1-jre</guava.version>
         <jacoco.version>0.8.12</jacoco.version>
     </properties>
@@ -114,23 +113,21 @@
 
         <!-- Database -->
         <dependency>
-            <groupId>mysql</groupId>
-            <artifactId>mysql-connector-java</artifactId>
-            <version>${mysql.version}</version>
-            <scope>runtime</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>org.xerial</groupId>
-            <artifactId>sqlite-jdbc</artifactId>
-            <version>${sqlite-jdbc.version}</version>
-            <scope>runtime</scope>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
         </dependency>
 
         <dependency>
             <groupId>com.alibaba</groupId>
             <artifactId>druid-spring-boot-starter</artifactId>
             <version>${druid.version}</version>
+        </dependency>
+
+        <!-- Schema migration -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+            <version>${flyway.version}</version>
         </dependency>
 
         <!-- Lombok -->

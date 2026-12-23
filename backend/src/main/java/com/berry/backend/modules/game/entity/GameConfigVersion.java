@@ -1,7 +1,9 @@
 package com.berry.backend.modules.game.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.berry.backend.common.base.BaseEntity;
+import com.berry.backend.common.mybatis.JsonbTypeHandler;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -10,7 +12,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("t_game_config_version")
+@TableName(value = "t_game_config_version", autoResultMap = true)
 public class GameConfigVersion extends BaseEntity {
 
     private static final long serialVersionUID = 1L;
@@ -25,5 +27,6 @@ public class GameConfigVersion extends BaseEntity {
     private String contentHash;
 
     /** 配置内容 JSON */
+    @TableField(typeHandler = JsonbTypeHandler.class)
     private String content;
 }

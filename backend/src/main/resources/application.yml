@@ -3,12 +3,26 @@ server:
   servlet:
     context-path: /
 
-# 切换数据库配置：mysql | sqlite
 spring:
   profiles:
-    active: sqlite
+    active: postgres
   application:
     name: berry-backend
+
+# MyBatis-Plus
+mybatis-plus:
+  pagination:
+    db-type: POSTGRE_SQL
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: assign_id
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  mapper-locations: classpath*:/mapper/**/*.xml
 
 # Sa-Token
 sa-token:

@@ -1,7 +1,9 @@
 package com.berry.backend.modules.game.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.berry.backend.common.base.BaseEntity;
+import com.berry.backend.common.mybatis.JsonbTypeHandler;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -10,7 +12,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("t_game_hideout")
+@TableName(value = "t_game_hideout", autoResultMap = true)
 public class PlayerHideout extends BaseEntity {
 
     private static final long serialVersionUID = 1L;
@@ -25,14 +27,17 @@ public class PlayerHideout extends BaseEntity {
     private Integer hideoutLevel;
 
     /** 各设施等级 JSON，如 {"workbench":2, "stash":3} */
+    @TableField(typeHandler = JsonbTypeHandler.class)
     private String facilityLevels;
 
     /** 保险箱尺寸（格子数） */
     private Integer safeBoxSize;
 
     /** 仓库物品 JSON */
+    @TableField(typeHandler = JsonbTypeHandler.class)
     private String stashItems;
 
     /** 装备预设 JSON */
+    @TableField(typeHandler = JsonbTypeHandler.class)
     private String loadoutPresets;
 }

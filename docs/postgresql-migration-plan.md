@@ -253,7 +253,7 @@ backend/src/main/resources/db/migration/
 ```
 
 - 本地/测试/生产均通过 Flyway 自动建表/升级，不再手工跑 `db_init_*.sql`。
-- 基准脚本参考：`db/db_init_postgresql.sql`（与本文档同批产出）。
+- 基准脚本：`backend/src/main/resources/db/migration/V1__init_schema.sql`。
 - 对已有数据且未启用 Flyway 的环境：`baseline-on-migrate: true` + `baseline-version`，将当前结构标记为基线后再执行增量脚本。
 - 禁止在 Flyway 脚本中使用 `DROP ... CASCADE` 等破坏性操作；生产变更走新增版本脚本。
 
@@ -285,7 +285,7 @@ GRANT ALL PRIVILEGES ON DATABASE berry TO berry;
 ```
 
    （或 `CREATE SCHEMA berry` + 对应 `search_path`；推荐独立数据库 `berry` + 默认 `public`。）
-4. **执行落地 schema**：启动一次应用让 Flyway 执行，或手工执行 `db/db_init_postgresql.sql`（全新库）。
+4. **执行落地 schema**：启动一次应用让 Flyway 执行 `V1__init_schema.sql`（全新库）。
 5. **迁移数据**：
    - MySQL → PG：`pgloader mysql://user:pass@host/berry postgresql://berry:pass@host/berry`，之后修正 JSON 列类型映射与序列/时间精度，逐表校验；
    - SQLite → PG：编写一次性脚本（Python/Java，用 JDBC 读取 SQLite、批量写入 PG），按表迁移：系统表先（permission → role → role_permission → user → user_role），游戏表后（hideout → character → raid_log → trader_goods → trader_quest → player_quest → config_version）；保留 `id` 原值；
@@ -300,7 +300,8 @@ GRANT ALL PRIVILEGES ON DATABASE berry TO berry;
 
 ### 6.3 迁移检查清单
 
-- [ ] 实体字段 ↔ 表列逐项比对（尤其继承 `BaseEntity` 的表）
+- [x] 实体字段 ↔ 表列逐项比对（尤其继承 `BaseEntity` 的表）
+- [x] `t_game_config_version` 补齐 BaseEntity 字段并将 `version` 修正为 `config_version`
 - [ ] JSON 列全部按 JSONB 处理（TypeHandler + `autoResultMap`）
 - [ ] 分页方言配置为 PG，列表/导出分页回归
 - [ ] 乐观锁/逻辑删除/自动填充的写入与更新回归
