@@ -2,6 +2,7 @@ package com.berry.backend.modules.game.simulation.engine;
 
 import com.berry.backend.modules.game.exception.GameErrorCode;
 import com.berry.backend.modules.game.exception.GameException;
+import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap;
@@ -58,8 +59,15 @@ public final class GameSimulationEngine implements AutoCloseable {
 
     public GameRoom createSoloRoom(String userCode, String mapTemplateCode, MapGenerationMode mapMode,
                                    String mapSeed, int durationSeconds, ConfigSnapshot config) {
+        return createSoloRoom(userCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config,
+                PlayerLoadout.defaultTest());
+    }
+
+    public GameRoom createSoloRoom(String userCode, String mapTemplateCode, MapGenerationMode mapMode,
+                                   String mapSeed, int durationSeconds, ConfigSnapshot config,
+                                   PlayerLoadout loadout) {
         return createRoomInternal(userCode, mapTemplateCode, mapMode, mapSeed, durationSeconds,
-                config, 1, true);
+                config, 1, true, loadout);
     }
 
     /**
@@ -67,13 +75,22 @@ public final class GameSimulationEngine implements AutoCloseable {
      */
     public GameRoom createRoom(String hostUserCode, String mapTemplateCode, MapGenerationMode mapMode,
                                String mapSeed, int durationSeconds, ConfigSnapshot config, int maxPlayers) {
+        return createRoom(hostUserCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config,
+                maxPlayers, PlayerLoadout.defaultTest());
+    }
+
+    public GameRoom createRoom(String hostUserCode, String mapTemplateCode, MapGenerationMode mapMode,
+                               String mapSeed, int durationSeconds, ConfigSnapshot config, int maxPlayers,
+                               PlayerLoadout loadout) {
         return createRoomInternal(hostUserCode, mapTemplateCode, mapMode, mapSeed, durationSeconds,
-                config, Math.max(1, maxPlayers), false);
+                config, Math.max(1, maxPlayers), false, loadout);
     }
 
     private synchronized GameRoom createRoomInternal(String hostUserCode, String mapTemplateCode,
                                         MapGenerationMode mapMode, String mapSeed, int durationSeconds,
-                                        ConfigSnapshot config, int maxPlayers, boolean autoStart) {
+                                        ConfigSnapshot config, int maxPlayers, boolean autoStart,
+                                        PlayerLoadout loadout) {
+        PlayerLoadout actualLoadout = loadout == null ? PlayerLoadout.defaultTest() : loadout;
         String existingRoomCode = roomCodeByUser.get(hostUserCode);
         if (existingRoomCode != null && roomsByCode.containsKey(existingRoomCode)) {
             throw new GameException(GameErrorCode.RAID_IN_PROGRESS);
@@ -85,13 +102,17 @@ public final class GameSimulationEngine implements AutoCloseable {
                 durationSeconds, config, settings, generatedMap, maxPlayers);
         roomsByCode.put(roomCode, room);
         roomCodeByUser.put(hostUserCode, roomCode);
-        room.submit(autoStart ? new GameCommand.JoinRoom(hostUserCode)
-                : new GameCommand.JoinLobby(hostUserCode));
+        room.submit(autoStart ? new GameCommand.JoinRoom(hostUserCode, actualLoadout)
+                : new GameCommand.JoinLobby(hostUserCode, actualLoadout));
         scheduleRoom(room);
         return room;
     }
 
     public synchronized boolean joinLobby(String userCode, String roomCode) {
+        return joinLobby(userCode, roomCode, PlayerLoadout.defaultTest());
+    }
+
+    public synchronized boolean joinLobby(String userCode, String roomCode, PlayerLoadout loadout) {
         GameRoom room = roomsByCode.get(roomCode);
         if (room == null) {
             throw new GameException(GameErrorCode.ROOM_NOT_FOUND);
@@ -107,7 +128,8 @@ public final class GameSimulationEngine implements AutoCloseable {
             throw new GameException(GameErrorCode.RAID_IN_PROGRESS);
         }
         roomCodeByUser.put(userCode, roomCode);
-        room.submit(new GameCommand.JoinLobby(userCode));
+        room.submit(new GameCommand.JoinLobby(userCode,
+                loadout == null ? PlayerLoadout.defaultTest() : loadout));
         return true;
     }
 
@@ -117,6 +139,13 @@ public final class GameSimulationEngine implements AutoCloseable {
     public synchronized GameRoom matchOrCreateRoom(String userCode, String mapTemplateCode, MapGenerationMode mapMode,
                                       String mapSeed, int durationSeconds, ConfigSnapshot config,
                                       int maxPlayers) {
+        return matchOrCreateRoom(userCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config,
+                maxPlayers, PlayerLoadout.defaultTest());
+    }
+
+    public synchronized GameRoom matchOrCreateRoom(String userCode, String mapTemplateCode, MapGenerationMode mapMode,
+                                      String mapSeed, int durationSeconds, ConfigSnapshot config,
+                                      int maxPlayers, PlayerLoadout loadout) {
         int capacity = Math.max(1, maxPlayers);
         String existingRoomCode = roomCodeByUser.get(userCode);
         if (existingRoomCode != null && roomsByCode.containsKey(existingRoomCode)) {
@@ -131,10 +160,11 @@ public final class GameSimulationEngine implements AutoCloseable {
                 .toList();
         if (!candidates.isEmpty()) {
             GameRoom room = candidates.get(0);
-            joinLobby(userCode, room.roomCode());
+            joinLobby(userCode, room.roomCode(), loadout);
             return room;
         }
-        return createRoom(userCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, capacity);
+        return createRoom(userCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config,
+                capacity, loadout);
     }
 
     public boolean submit(String userCode, GameCommand command) {

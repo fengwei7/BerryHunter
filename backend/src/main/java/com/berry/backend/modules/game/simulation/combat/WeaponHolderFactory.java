@@ -24,4 +24,20 @@ public final class WeaponHolderFactory {
         holder.setActiveSlot(0);
         return holder;
     }
+
+    public static WeaponHolderComponent createFromLoadout(CombatConfig combatConfig, PlayerLoadout loadout) {
+        PlayerLoadout actual = loadout == null ? PlayerLoadout.defaultTest() : loadout;
+        WeaponHolderComponent holder = new WeaponHolderComponent();
+        for (PlayerLoadout.DeployedWeapon deployed : actual.weapons()) {
+            WeaponConfig weapon = combatConfig.weapon(deployed.weaponCode());
+            WeaponState state = new WeaponState();
+            state.setWeaponId(weapon.id());
+            state.setItemInstanceCode(deployed.itemInstanceCode());
+            state.setAmmoInMag(weapon.magazineSize());
+            state.setReserveAmmo(weapon.reserveAmmo());
+            holder.getSlots().add(state);
+        }
+        holder.setActiveSlot(0);
+        return holder;
+    }
 }

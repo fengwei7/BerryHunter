@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.item;
 
+import com.berry.backend.modules.game.simulation.combat.CombatConfig;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,10 @@ public final class LootConfig {
 
     public static LootConfig defaults() {
         Map<String, ItemDefinition> items = new LinkedHashMap<>();
+        items.put(CombatConfig.AK74M, new ItemDefinition(CombatConfig.AK74M, "AK-74M", ItemCategory.WEAPON,
+                3.3, 4, 2, Set.of("weapon", "rifle"), 0, "weapon"));
+        items.put(CombatConfig.PM, new ItemDefinition(CombatConfig.PM, "PM 手枪", ItemCategory.WEAPON,
+                0.73, 2, 1, Set.of("weapon", "pistol"), 0, "weapon"));
         items.put("bandage", new ItemDefinition("bandage", "绷带", ItemCategory.MEDICAL, 0.1, 1, 1,
                 Set.of("medical"), 0, "common"));
         items.put("ammo_545", new ItemDefinition("ammo_545", "5.45 弹药", ItemCategory.AMMO, 0.01, 1, 1,

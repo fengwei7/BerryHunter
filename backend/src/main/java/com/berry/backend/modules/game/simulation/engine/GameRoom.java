@@ -6,6 +6,7 @@ import com.berry.backend.modules.game.simulation.ai.AiConfig;
 import com.berry.backend.modules.game.simulation.ai.AiEntityFactory;
 import com.berry.backend.modules.game.simulation.ai.AiSystem;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
+import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
 import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
 import com.berry.backend.modules.game.simulation.combat.WeaponHolderFactory;
 import com.berry.backend.modules.game.simulation.component.ArmorComponent;
@@ -464,10 +465,11 @@ public final class GameRoom implements RoomContext {
     }
 
     @Override
-    public boolean registerPlayer(String userCode) {
+    public boolean registerPlayer(String userCode, PlayerLoadout loadout) {
         if (players.containsKey(userCode) || players.size() >= maxPlayers) {
             return false;
         }
+        PlayerLoadout actualLoadout = loadout == null ? PlayerLoadout.defaultTest() : loadout;
         SimEntity entity = world.spawn(EntityType.PLAYER);
         entity.put(PlayerComponent.class, new PlayerComponent(userCode));
         entity.put(TransformComponent.class, new TransformComponent(tileMap.spawnX(), tileMap.spawnY()));
@@ -487,16 +489,14 @@ public final class GameRoom implements RoomContext {
         entity.put(PlayerStatsComponent.class, new PlayerStatsComponent());
         entity.put(PlayerStateComponent.class, new PlayerStateComponent(PlayerState.IDLE, true));
         entity.put(ArmorComponent.class, new ArmorComponent(0, 0, false, false));
-        entity.put(WeaponHolderComponent.class, createDefaultWeaponHolder(CombatConfig.defaults()));
+        entity.put(WeaponHolderComponent.class,
+                WeaponHolderFactory.createFromLoadout(CombatConfig.defaults(), actualLoadout));
         PlayerSlot slot = new PlayerSlot(userCode);
         slot.setEntityId(entity.getId());
         slot.setEntityCode(entity.getCode());
+        slot.setDeployedWeaponCodes(actualLoadout.deployedItemCodes());
         players.put(userCode, slot);
         return true;
-    }
-
-    private WeaponHolderComponent createDefaultWeaponHolder(CombatConfig combatConfig) {
-        return WeaponHolderFactory.createDefault(combatConfig);
     }
 
     @Override
@@ -552,9 +552,11 @@ public final class GameRoom implements RoomContext {
         List<ItemInstance> allItems = new ArrayList<>();
         int killsAi = 0;
         String ownerUserCode = null;
+        PlayerSlot ownerSlot = null;
         for (PlayerSlot slot : players.values()) {
             if (ownerUserCode == null) {
                 ownerUserCode = slot.getUserCode();
+                ownerSlot = slot;
             }
             SimEntity entity = world.getById(slot.getEntityId());
             if (entity == null) {
@@ -572,13 +574,43 @@ public final class GameRoom implements RoomContext {
         List<ItemInstance> dogTags = allItems.stream()
                 .filter(item -> item.category() == ItemCategory.DOG_TAG).toList();
         List<ItemInstance> extractedItems = status == RaidStatus.EXTRACTED ? List.copyOf(allItems) : List.of();
-        List<ItemInstance> lostItems = status == RaidStatus.EXTRACTED ? List.of() : List.copyOf(allItems);
+        List<ItemInstance> lostItems = new ArrayList<>();
+        if (status != RaidStatus.EXTRACTED) {
+            lostItems.addAll(allItems);
+            lostItems.addAll(deployedWeaponItems(ownerSlot));
+        }
         List<ItemInstance> collectedDogTags = status == RaidStatus.EXTRACTED ? dogTags : List.of();
         RaidResultSummary result = new RaidResultSummary(raidCode, status.wire(), elapsedSeconds,
-                killsAi, extractedItems, lostItems, collectedDogTags);
+                killsAi, extractedItems, List.copyOf(lostItems), collectedDogTags);
+        List<String> deployedWeaponCodes = ownerSlot == null ? List.of() : ownerSlot.getDeployedWeaponCodes();
         this.lastRoomEndedEvent = new RoomEndedEvent(roomCode, raidCode, ownerUserCode,
-                mapTemplateCode, mapSeed, mapMode.wire(), layoutHash, config.version(), result);
+                mapTemplateCode, mapSeed, mapMode.wire(), layoutHash, config.version(), result,
+                deployedWeaponCodes);
         broadcast(GameMessageType.RAID_END, new RaidEndPayload(roomCode, raidCode, status.wire(), result));
+    }
+
+    private List<ItemInstance> deployedWeaponItems(PlayerSlot slot) {
+        if (slot == null) {
+            return List.of();
+        }
+        SimEntity entity = world.getById(slot.getEntityId());
+        if (entity == null) {
+            return List.of();
+        }
+        WeaponHolderComponent holder = entity.get(WeaponHolderComponent.class);
+        if (holder == null) {
+            return List.of();
+        }
+        LootConfig loot = LootConfig.defaults();
+        List<ItemInstance> items = new ArrayList<>();
+        for (WeaponState state : holder.getSlots()) {
+            var def = loot.item(state.getWeaponId());
+            String code = state.getItemInstanceCode() == null || state.getItemInstanceCode().isBlank()
+                    ? "weapon-" + state.getWeaponId() : state.getItemInstanceCode();
+            items.add(new ItemInstance(code, def.id(), def.name(), def.category(), def.weight(),
+                    def.gridWidth(), def.gridHeight(), List.of()));
+        }
+        return items;
     }
 
     public RoomEndedEvent lastRoomEndedEvent() {

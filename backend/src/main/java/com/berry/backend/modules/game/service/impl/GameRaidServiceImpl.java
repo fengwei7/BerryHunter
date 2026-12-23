@@ -5,8 +5,11 @@ import com.berry.backend.common.infra.ws.WebSocketSessionManager;
 import com.berry.backend.common.infra.ws.WsEnvelope;
 import com.berry.backend.common.infra.ws.WsTypeConstants;
 import com.berry.backend.modules.game.exception.GameErrorCode;
+import com.berry.backend.modules.game.exception.GameException;
+import com.berry.backend.modules.game.service.GameSaveService;
 import com.berry.backend.modules.game.service.GameConfigService;
 import com.berry.backend.modules.game.service.GameRaidService;
+import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.engine.GameSimulationEngine;
@@ -36,6 +39,7 @@ public class GameRaidServiceImpl implements GameRaidService {
     private final WebSocketSessionManager sessionManager;
     private final GameSimulationEngine simulationEngine;
     private final GameConfigService gameConfigService;
+    private final GameSaveService gameSaveService;
 
     @Override
     public void handleFrame(Long userId, String userCode, String sessionId, GameFrame frame) {
@@ -48,8 +52,8 @@ public class GameRaidServiceImpl implements GameRaidService {
             GameMessageType type = optionalType.get();
             JsonNode data = frame.data();
             switch (type) {
-                case ROOM_JOIN -> handleJoin(userCode, data);
-                case ROOM_MATCH -> handleMatch(userCode, data);
+                case ROOM_JOIN -> handleJoin(userId, userCode, data);
+                case ROOM_MATCH -> handleMatch(userId, userCode, data);
                 case ROOM_START -> submitOrError(userCode, new GameCommand.StartRaid(userCode));
                 case ROOM_LEAVE -> submitOrError(userCode, new GameCommand.LeaveRoom(userCode));
                 case ROOM_READY -> submitOrError(userCode,
@@ -122,10 +126,11 @@ public class GameRaidServiceImpl implements GameRaidService {
                 simulationEngine.submit(userCode, new GameCommand.LeaveRoom(userCode)));
     }
 
-    private void handleJoin(String userCode, JsonNode data) {
+    private void handleJoin(Long userId, String userCode, JsonNode data) {
+        PlayerLoadout loadout = requireDeploymentLoadout(userId);
         String roomCode = readText(data, GameFields.ROOM_CODE);
         if (roomCode != null && !roomCode.isBlank()) {
-            simulationEngine.joinLobby(userCode, roomCode);
+            simulationEngine.joinLobby(userCode, roomCode, loadout);
             return;
         }
         String templateCode = readTextOrDefault(data, GameFields.MAP_TEMPLATE_CODE,
@@ -146,13 +151,15 @@ public class GameRaidServiceImpl implements GameRaidService {
                 throw new IllegalArgumentException("maxPlayers must be positive");
             }
             simulationEngine.createRoom(userCode, templateCode, mapMode, mapSeed, durationSeconds,
-                    snapshot, maxPlayers);
+                    snapshot, maxPlayers, loadout);
         } else {
-            simulationEngine.createSoloRoom(userCode, templateCode, mapMode, mapSeed, durationSeconds, snapshot);
+            simulationEngine.createSoloRoom(userCode, templateCode, mapMode, mapSeed, durationSeconds,
+                    snapshot, loadout);
         }
     }
 
-    private void handleMatch(String userCode, JsonNode data) {
+    private void handleMatch(Long userId, String userCode, JsonNode data) {
+        PlayerLoadout loadout = requireDeploymentLoadout(userId);
         String templateCode = readTextOrDefault(data, GameFields.MAP_TEMPLATE_CODE,
                 GameDefaults.DEFAULT_MAP_TEMPLATE_CODE);
         MapGenerationMode mapMode = readMapMode(data);
@@ -165,7 +172,15 @@ public class GameRaidServiceImpl implements GameRaidService {
         }
         ConfigSnapshot snapshot = gameConfigService.loadSnapshot();
         simulationEngine.matchOrCreateRoom(userCode, templateCode, mapMode, mapSeed,
-                durationSeconds, snapshot, maxPlayers);
+                durationSeconds, snapshot, maxPlayers, loadout);
+    }
+
+    private PlayerLoadout requireDeploymentLoadout(Long userId) {
+        PlayerLoadout loadout = gameSaveService.loadDeploymentLoadout(userId);
+        if (loadout == null || loadout.weapons().isEmpty()) {
+            throw new GameException(GameErrorCode.NO_WEAPON);
+        }
+        return loadout;
     }
 
     private MapGenerationMode readMapMode(JsonNode data) {

@@ -103,14 +103,14 @@ public final class RaidFlowSystem implements System {
     }
 
     private void handleJoin(RoomContext ctx, GameCommand.JoinRoom join) {
-        if (ctx.state() != RoomState.WAITING || !ctx.registerPlayer(join.userCode())) {
+        if (ctx.state() != RoomState.WAITING || !ctx.registerPlayer(join.userCode(), join.loadout())) {
             return;
         }
         startRaid(ctx);
     }
 
     private void handleJoinLobby(RoomContext ctx, GameCommand.JoinLobby joinLobby) {
-        if (ctx.state() != RoomState.WAITING || !ctx.registerPlayer(joinLobby.userCode())) {
+        if (ctx.state() != RoomState.WAITING || !ctx.registerPlayer(joinLobby.userCode(), joinLobby.loadout())) {
             return;
         }
         ctx.broadcast(GameMessageType.ROOM_STATE, buildRoomState(ctx));

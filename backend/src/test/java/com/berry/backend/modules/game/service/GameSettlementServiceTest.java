@@ -24,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
@@ -78,7 +79,7 @@ class GameSettlementServiceTest {
         RaidResultSummary result = new RaidResultSummary("raid-1", "extracted", 120, 2,
                 List.of(item, dogTag), List.of(), List.of(dogTag));
         RoomEndedEvent event = new RoomEndedEvent("room-1", "raid-1", "user-code-1",
-                "factory", "seed-1", "standard", "layout-1", "cfg-1", result);
+                "factory", "seed-1", "standard", "layout-1", "cfg-1", result, List.of());
 
         service.settle(event);
 
@@ -99,5 +100,39 @@ class GameSettlementServiceTest {
         when(raidLogRepository.findByRaidCode("raid-1")).thenReturn(saved);
         service.settle(event);
         verify(raidLogRepository, times(1)).save(any(RaidLog.class));
+    }
+
+    @Test
+    void settle_deathRemovesDeployedWeaponsFromStash() {
+        SysUser user = new SysUser();
+        user.setId(102L);
+        user.setCode("user-code-2");
+        when(sysUserRepository.findByCode("user-code-2")).thenReturn(user);
+        when(raidLogRepository.findByRaidCode("raid-2")).thenReturn(null);
+        PlayerHideout hideout = new PlayerHideout();
+        hideout.setId(2L);
+        hideout.setUserId(102L);
+        hideout.setStashItems("[{\"itemInstanceCode\":\"starter-ak74m-1\",\"itemId\":\"ak74m\"},"
+                + "{\"itemInstanceCode\":\"starter-pm-1\",\"itemId\":\"pm\"}]");
+        when(gameSaveService.loadOrCreateHideout(102L)).thenReturn(hideout);
+        PlayerCharacter character = new PlayerCharacter();
+        character.setId(3L);
+        character.setUserId(102L);
+        character.setStats("{}");
+        when(gameSaveService.loadOrCreateCharacter(102L)).thenReturn(character);
+
+        ItemInstance lostWeapon = new ItemInstance("starter-ak74m-1", "ak74m", "AK-74M",
+                ItemCategory.WEAPON, 3.3, 4, 2, List.of());
+        RaidResultSummary result = new RaidResultSummary("raid-2", "died", 30, 0,
+                List.of(), List.of(lostWeapon), List.of());
+        RoomEndedEvent event = new RoomEndedEvent("room-2", "raid-2", "user-code-2",
+                "factory", "seed-2", "standard", "layout-2", "cfg-1", result,
+                List.of("starter-ak74m-1"));
+
+        service.settle(event);
+
+        assertFalse(hideout.getStashItems().contains("starter-ak74m-1"));
+        assertTrue(hideout.getStashItems().contains("starter-pm-1"));
+        verify(hideoutRepository).save(hideout);
     }
 }

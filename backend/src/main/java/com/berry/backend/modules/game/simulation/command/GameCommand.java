@@ -1,5 +1,6 @@
 package com.berry.backend.modules.game.simulation.command;
 
+import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
 import com.berry.backend.modules.game.simulation.protocol.InteractAction;
 
 /**
@@ -20,10 +21,16 @@ public sealed interface GameCommand permits
         GameCommand.Extract,
         GameCommand.Ack {
 
-    record JoinRoom(String userCode) implements GameCommand {
+    record JoinRoom(String userCode, PlayerLoadout loadout) implements GameCommand {
+        public JoinRoom(String userCode) {
+            this(userCode, PlayerLoadout.defaultTest());
+        }
     }
 
-    record JoinLobby(String userCode) implements GameCommand {
+    record JoinLobby(String userCode, PlayerLoadout loadout) implements GameCommand {
+        public JoinLobby(String userCode) {
+            this(userCode, PlayerLoadout.defaultTest());
+        }
     }
 
     record StartRaid(String userCode) implements GameCommand {

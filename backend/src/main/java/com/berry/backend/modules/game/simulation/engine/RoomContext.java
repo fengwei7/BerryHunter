@@ -1,5 +1,6 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.event.SimEventBus;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
@@ -76,7 +77,11 @@ public interface RoomContext {
 
     Collection<PlayerSlot> players();
 
-    boolean registerPlayer(String userCode);
+    boolean registerPlayer(String userCode, PlayerLoadout loadout);
+
+    default boolean registerPlayer(String userCode) {
+        return registerPlayer(userCode, PlayerLoadout.defaultTest());
+    }
 
     boolean removePlayer(String userCode);
 

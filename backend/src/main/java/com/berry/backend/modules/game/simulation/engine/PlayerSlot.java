@@ -1,5 +1,8 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * 房间内玩家槽位（userCode -> 实体/seq/准备状态）。
  */
@@ -11,6 +14,7 @@ public final class PlayerSlot {
     private long lastProcessedSeq;
     private boolean ready;
     private boolean connected = true;
+    private List<String> deployedWeaponCodes = new ArrayList<>();
 
     public PlayerSlot(String userCode) {
         this.userCode = userCode;
@@ -61,6 +65,14 @@ public final class PlayerSlot {
 
     public void setReady(boolean ready) {
         this.ready = ready;
+    }
+
+    public List<String> getDeployedWeaponCodes() {
+        return deployedWeaponCodes;
+    }
+
+    public void setDeployedWeaponCodes(List<String> deployedWeaponCodes) {
+        this.deployedWeaponCodes = deployedWeaponCodes == null ? new ArrayList<>() : new ArrayList<>(deployedWeaponCodes);
     }
 
     public boolean isConnected() {

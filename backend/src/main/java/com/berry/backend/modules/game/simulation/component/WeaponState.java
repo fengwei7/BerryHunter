@@ -8,6 +8,8 @@ import lombok.Data;
 @Data
 public class WeaponState {
     private String weaponId;
+    /** 对应仓库物品实例编码（由装备带入时记录，供结算扣除/保留） */
+    private String itemInstanceCode;
     private int ammoInMag;
     private int reserveAmmo;
     private int fireCooldownTicks;

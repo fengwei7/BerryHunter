@@ -123,7 +123,14 @@ export class GameScene extends Phaser.Scene {
       onEnd: (payload) => this.handleEnd(payload),
       onError: (payload) => {
         console.warn('[GameScene] Server error', payload);
-        this.hintText.setText(`错误: ${payload.message}`);
+        if (!this.started) {
+          this.hintText.setText(`错误: ${payload.message}（按 Esc 返回藏身处）`);
+          this.input.keyboard?.once('keydown-ESC', () => {
+            if (!this.started && !this.returningToHideout) void this.returnToHideout();
+          });
+        } else {
+          this.hintText.setText(`错误: ${payload.message}`);
+        }
       },
     });
     void this.bootstrap();

@@ -2,6 +2,7 @@ package com.berry.backend.modules.game.service;
 
 import com.berry.backend.modules.game.entity.PlayerCharacter;
 import com.berry.backend.modules.game.entity.PlayerHideout;
+import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
 
 /**
  * 游戏存档服务
@@ -27,4 +28,10 @@ public interface GameSaveService {
      * @return 最新存档
      */
     PlayerHideout syncHideout(Long userId, String changes, Integer baseVersion);
+
+    /**
+     * 从藏身处仓库构建本次出击带入的武器（主武器优先，最多 2 把）。
+     * 进入战局前调用，不在此处扣减仓库；阵亡/迷失在结算时扣除对应物品实例。
+     */
+    PlayerLoadout loadDeploymentLoadout(Long userId);
 }

@@ -25,6 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 战局结算持久化：幂等写 raid_log、把带出物品（含狗牌纪念收藏）写入藏身处、更新统计。
@@ -86,8 +87,19 @@ public class GameSettlementServiceImpl implements GameSettlementService {
         raidLogRepository.save(logEntity);
 
         PlayerHideout hideout = gameSaveService.loadOrCreateHideout(user.getId());
+        String stashJson = hideout.getStashItems();
+        boolean stashChanged = false;
+        boolean lostDeployedWeapons = raidStatus == RaidStatus.DIED || raidStatus == RaidStatus.MISSING;
+        if (lostDeployedWeapons && !event.deployedWeaponCodes().isEmpty()) {
+            stashJson = removeStashItems(stashJson, event.deployedWeaponCodes());
+            stashChanged = true;
+        }
         if (!event.result().extractedItems().isEmpty()) {
-            hideout.setStashItems(appendStashItems(hideout.getStashItems(), event.result().extractedItems()));
+            stashJson = appendStashItems(stashJson, event.result().extractedItems());
+            stashChanged = true;
+        }
+        if (stashChanged) {
+            hideout.setStashItems(stashJson);
             hideoutRepository.save(hideout);
         }
         PlayerCharacter character = gameSaveService.loadOrCreateCharacter(user.getId());
@@ -100,6 +112,37 @@ public class GameSettlementServiceImpl implements GameSettlementService {
             return objectMapper.writeValueAsString(value == null ? List.of() : value);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to serialize settlement json", e);
+        }
+    }
+
+    private String removeStashItems(String existingJson, List<String> itemInstanceCodes) {
+        Set<String> removeCodes = Set.copyOf(itemInstanceCodes);
+        ArrayNode array;
+        try {
+            JsonNode node = existingJson == null || existingJson.isBlank()
+                    ? objectMapper.readTree(EMPTY_ARRAY) : objectMapper.readTree(existingJson);
+            if (node instanceof ArrayNode existingArray) {
+                array = existingArray;
+            } else {
+                array = objectMapper.createArrayNode();
+            }
+        } catch (Exception e) {
+            array = objectMapper.createArrayNode();
+        }
+        ArrayNode kept = objectMapper.createArrayNode();
+        for (JsonNode item : array) {
+            String code = item.path("itemInstanceCode").asText("");
+            if (code.isBlank()) {
+                code = item.path("id").asText("");
+            }
+            if (!removeCodes.contains(code)) {
+                kept.add(item);
+            }
+        }
+        try {
+            return objectMapper.writeValueAsString(kept);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to serialize stash items", e);
         }
     }
 

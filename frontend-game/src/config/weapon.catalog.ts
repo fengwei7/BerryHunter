@@ -1,3 +1,5 @@
+import type {StashDisplayItem} from './item.catalog';
+
 /**
  * 客户端武器展示目录（与服务端 CombatConfig 默认值保持一致）。
  * 注意：数值/武器的权威来源在服务端，新增武器时需同步更新本目录用于藏身处展示。
@@ -48,6 +50,47 @@ export const WEAPON_CATALOG: WeaponCatalogEntry[] = [
 export const DEFAULT_WEAPON_LOADOUT = WEAPON_CATALOG
   .filter((weapon) => weapon.defaultCarried)
   .map((weapon) => weapon.name);
+
+/** 战局最多自动带入武器数量（与后端 GameSaveServiceImpl.MAX_DEPLOYED_WEAPONS 一致） */
+export const MAX_RAID_WEAPONS = 2;
+
+export interface AutomaticLoadoutSlot {
+  weapon: WeaponCatalogEntry;
+  item: StashDisplayItem;
+}
+
+/** 统计仓库里的武器数量（按 itemId 匹配武器目录） */
+export function countStashWeapons(stash: StashDisplayItem[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const item of stash) {
+    const code = item.itemId || item.id || '';
+    if (!WEAPON_CATALOG.some((weapon) => weapon.code === code)) continue;
+    counts[code] = (counts[code] || 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * 按服务端规则模拟本次出击自动从仓库带入的武器：
+ * 按目录顺序（AK-74M → PM 手枪）各取第一把未占用的仓库物品，最多 2 把。
+ */
+export function selectAutomaticLoadout(stash: StashDisplayItem[]): AutomaticLoadoutSlot[] {
+  const usedCodes = new Set<string>();
+  const result: AutomaticLoadoutSlot[] = [];
+  for (const weapon of WEAPON_CATALOG) {
+    if (result.length >= MAX_RAID_WEAPONS) break;
+    const item = stash.find((candidate) => {
+      const code = candidate.itemId || candidate.id || '';
+      const instanceCode = candidate.itemInstanceCode || candidate.id || '';
+      return code === weapon.code && !usedCodes.has(instanceCode);
+    });
+    if (!item) continue;
+    const instanceCode = item.itemInstanceCode || item.id || weapon.code;
+    usedCodes.add(instanceCode);
+    result.push({ weapon, item });
+  }
+  return result;
+}
 
 export function findWeaponCatalog(code: string): WeaponCatalogEntry | undefined {
   return WEAPON_CATALOG.find((weapon) => weapon.code === code);

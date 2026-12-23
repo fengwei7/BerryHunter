@@ -22,6 +22,7 @@ public enum GameErrorCode implements ErrorCode {
     ROOM_NOT_FOUND(404, "房间不存在"),
     ROOM_FULL(409, "房间已满员"),
     ROOM_NOT_WAITING(409, "房间已开始或结束"),
+    NO_WEAPON(400, "仓库中没有可用武器，无法出击"),
 
     // 物品/经济相关
     INSUFFICIENT_FUNDS(400, "资金不足"),

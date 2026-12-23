@@ -4,7 +4,13 @@ import {AudioManager} from '../core/AudioManager';
 import {SaveManager} from '../core/SaveManager';
 import {hideoutStore} from '../stores/hideout.store';
 import {playerStore} from '../stores/player.store';
-import {DEFAULT_WEAPON_LOADOUT, WEAPON_CATALOG, type WeaponCatalogEntry} from '../config/weapon.catalog';
+import {
+  MAX_RAID_WEAPONS,
+  WEAPON_CATALOG,
+  countStashWeapons,
+  selectAutomaticLoadout,
+  type WeaponCatalogEntry,
+} from '../config/weapon.catalog';
 import {resolveItemName, type StashDisplayItem} from '../config/item.catalog';
 
 /**
@@ -94,10 +100,14 @@ export class HideoutScene extends Phaser.Scene {
       color: '#888888',
     });
 
-    this.add.text(30, 86, `Loadout: ${DEFAULT_WEAPON_LOADOUT.join(' / ')}`, {
+    const automaticLoadout = selectAutomaticLoadout((saveData?.stash ?? []) as StashDisplayItem[]);
+    const loadoutSummary = automaticLoadout.length > 0
+      ? automaticLoadout.map((slot) => slot.weapon.name).join(' / ')
+      : '无可用武器';
+    this.add.text(30, 86, `Raid loadout: ${loadoutSummary}`, {
       fontSize: '14px',
       fontFamily: 'monospace',
-      color: '#4a90d9',
+      color: automaticLoadout.length > 0 ? '#4a90d9' : '#d94a4a',
     });
 
     // 角色属性（右上角）
@@ -251,9 +261,19 @@ export class HideoutScene extends Phaser.Scene {
       `安全箱: ${saveData?.safeBoxSize ?? 1}×${saveData?.safeBoxSize ?? 1}`,
     ]));
 
-    body.appendChild(this.createPanelSection('默认随身装备', WEAPON_CATALOG
-      .filter((weapon) => weapon.defaultCarried)
-      .map((weapon, index) => `槽位 ${index + 1}: ${weapon.name}（${weapon.caliber}，${weapon.magazineSize} 发弹匣 / ${weapon.reserveAmmo} 备弹）`)));
+    const weaponCounts = countStashWeapons(stash);
+    const automatic = selectAutomaticLoadout(stash);
+    const weaponSummary = WEAPON_CATALOG
+      .map((weapon) => `${weapon.name} ×${weaponCounts[weapon.code] ?? 0}`)
+      .join(' / ');
+    const carrySummary = automatic.length > 0
+      ? automatic.map((slot, index) => `槽位 ${index + 1}: ${slot.weapon.name}`).join('；')
+      : '无（仓库没有可用武器，无法出击）';
+    body.appendChild(this.createPanelSection('出击武器规则', [
+      `仓库武器: ${weaponSummary}`,
+      `自动带入: ${carrySummary}（最多 ${MAX_RAID_WEAPONS} 把）`,
+      '阵亡/迷失会丢失带入武器；撤离保留带入武器，并把带出物品存入仓库。',
+    ]));
 
     const section = document.createElement('div');
     const sectionTitle = document.createElement('div');
@@ -287,27 +307,45 @@ export class HideoutScene extends Phaser.Scene {
   }
 
   private renderLoadout(body: HTMLDivElement): void {
+    const saveData = SaveManager.getSaveData();
+    const stash = (saveData?.stash ?? []) as StashDisplayItem[];
+    const counts = countStashWeapons(stash);
+    const automatic = selectAutomaticLoadout(stash);
+    const carriedSlotByCode = new Map<string, number>();
+    automatic.forEach((slot, index) => carriedSlotByCode.set(slot.weapon.code, index));
+
     const intro = document.createElement('div');
-    intro.textContent = '当前生效配装由服务端模拟层下发；进入战局后按 1 / 2 切换武器，按 R 换弹。';
+    intro.textContent = '出击时服务端会从仓库自动带入最多 2 把武器（优先 AK-74M，其次 PM 手枪）；进入战局后按 1 / 2 切换武器，按 R 换弹。';
     intro.style.cssText = 'font-size:13px;color:#aaaaaa;line-height:1.6;';
     body.appendChild(intro);
 
-    WEAPON_CATALOG.forEach((weapon, index) => {
-      body.appendChild(this.createWeaponCard(weapon, index));
+    const stockLines = WEAPON_CATALOG.map((weapon) => {
+      const carriedSlot = carriedSlotByCode.get(weapon.code);
+      const count = counts[weapon.code] ?? 0;
+      return `${weapon.name} ×${count}${carriedSlot != null ? ` — 本次带入槽位 ${carriedSlot + 1}` : ''}`;
+    });
+    stockLines.push(automatic.length > 0
+      ? '阵亡/迷失：本次带入武器从仓库扣除；撤离：保留带入武器并存入战利品。'
+      : '仓库中没有可用武器，当前无法出击（后续开放商人购买补货）。');
+    body.appendChild(this.createPanelSection('仓库武器库存', stockLines));
+
+    WEAPON_CATALOG.forEach((weapon) => {
+      body.appendChild(this.createWeaponCard(weapon, carriedSlotByCode.get(weapon.code)));
     });
 
-    const presets = SaveManager.getSaveData()?.loadoutPresets ?? [];
+    const presets = saveData?.loadoutPresets ?? [];
     body.appendChild(this.createPanelSection('自定义配装预设', [
       `已保存预设: ${presets.length} 个`,
-      '自定义配装/仓库带入将在后续版本开放（当前统一使用默认配装）。',
+      '自定义配装/仓库手动选择将在后续版本开放（当前按仓库库存自动带入）。',
     ]));
   }
 
-  private createWeaponCard(weapon: WeaponCatalogEntry, index: number): HTMLDivElement {
+  private createWeaponCard(weapon: WeaponCatalogEntry, carriedSlot?: number): HTMLDivElement {
+    const isCarried = carriedSlot != null;
     const card = document.createElement('div');
-    card.style.cssText = `padding:12px 14px;border:1px solid ${weapon.defaultCarried ? '#4a90d9' : '#333'};background:#1b1b1b;`;
+    card.style.cssText = `padding:12px 14px;border:1px solid ${isCarried ? '#4a90d9' : '#333'};background:#1b1b1b;`;
     const title = document.createElement('div');
-    title.textContent = `槽位 ${index + 1} · ${weapon.name}（${weapon.weaponType}）${weapon.defaultCarried ? ' · 默认携带' : ''}`;
+    title.textContent = `${weapon.name}（${weapon.weaponType}）${isCarried ? ` · 本次带入槽位 ${carriedSlot + 1}` : ''}`;
     title.style.cssText = 'font-size:16px;color:#4a90d9;font-weight:bold;margin-bottom:6px;';
     card.appendChild(title);
 
@@ -345,7 +383,7 @@ export class HideoutScene extends Phaser.Scene {
   private renderTrader(body: HTMLDivElement): void {
     body.appendChild(this.createPanelSection('机械师（Mechanic）', [
       '沉默寡言的老兵械匠，经营武器、配件、改装与护甲。',
-      '交易功能筹备中：当前商品目录只读展示，不会扣除卢布。',
+      '交易功能筹备中：当前商品目录只读展示，不会扣除卢布；后续开放可用卢布购买武器/弹药补货。',
     ]));
 
     const goods: string[] = [
