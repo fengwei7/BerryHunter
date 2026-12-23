@@ -158,10 +158,7 @@ export class GameScene extends Phaser.Scene {
       onError: (payload) => {
         console.warn('[GameScene] Server error', payload);
         if (!this.started) {
-          this.hintText.setText(`错误: ${payload.message}（按 Esc 返回藏身处）`);
-          this.input.keyboard?.once('keydown-ESC', () => {
-            if (!this.started && !this.returningToHideout) void this.returnToHideout();
-          });
+          this.showStartError(payload.message);
         } else {
           this.hintText.setText(`错误: ${payload.message}`);
         }
@@ -185,6 +182,11 @@ export class GameScene extends Phaser.Scene {
         return;
       }
     }
+    this.connectAndJoin();
+  }
+
+  private connectAndJoin(): void {
+    this.raidClient.disconnect();
     this.raidClient.connect();
     if (this.matchmaking) {
       this.raidClient.match(this.userCode, {
@@ -203,6 +205,44 @@ export class GameScene extends Phaser.Scene {
         maxPlayers: this.maxPlayers,
       });
     }
+  }
+
+  /** 进入战局失败时的错误面板：提供可点击的重试连接与返回藏身处按钮 */
+  private showStartError(message: string): void {
+    this.closePanels();
+    this.started = false;
+    const panelW = 620;
+    const panelH = 260;
+    const x = (this.scale.width - panelW) / 2;
+    const y = (this.scale.height - panelH) / 2;
+    this.panelRect(x, y, panelW, panelH);
+    this.panelText(x + panelW / 2, y + 28, '无法进入战局', '#d94a4a', '24px', undefined, 0.5, 0);
+    this.panelText(x + panelW / 2, y + 82, `错误: ${message}`, '#eeeeee', '17px', undefined, 0.5, 0);
+    this.panelText(x + panelW / 2, y + 132, '可点击下方按钮重试连接，或返回藏身处', '#888888', '13px', undefined, 0.5, 0);
+    this.panelText(x + panelW / 2 - 120, y + panelH - 48, '[ 重试连接 ]', '#4ad94a', '20px', () => {
+      this.retryEnterRaid();
+    }, 0.5, 0);
+    this.panelText(x + panelW / 2 + 120, y + panelH - 48, '[ 返回藏身处 ]', '#ffaa66', '20px', () => {
+      void this.returnToHideout();
+    }, 0.5, 0);
+    this.hintText.setText('进入战局失败，请重试或返回藏身处');
+    this.input.keyboard?.once('keydown-ESC', () => {
+      if (!this.started && !this.returningToHideout) void this.returnToHideout();
+    });
+  }
+
+  private retryEnterRaid(): void {
+    if (this.started || this.returningToHideout) return;
+    this.closePanels();
+    this.hintText.setText('正在重新连接并进入战局...');
+    // 给服务端一点时间清理上一局残留房间（服务端收到冲突时会主动投递离开命令）
+    this.time.delayedCall(400, () => {
+      if (this.started || this.returningToHideout) return;
+      this.readySent = false;
+      this.ended = false;
+      this.selfEntityCode = '';
+      this.connectAndJoin();
+    });
   }
 
   private createHud(): void {

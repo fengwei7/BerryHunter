@@ -130,7 +130,12 @@ public class GameRaidServiceImpl implements GameRaidService {
         PlayerLoadout loadout = requireDeploymentLoadout(userId);
         String roomCode = readText(data, GameFields.ROOM_CODE);
         if (roomCode != null && !roomCode.isBlank()) {
-            simulationEngine.joinLobby(userCode, roomCode, loadout);
+            try {
+                simulationEngine.joinLobby(userCode, roomCode, loadout);
+            } catch (GameException e) {
+                leaveStaleRoomOnConflict(userCode, e);
+                throw e;
+            }
             return;
         }
         String templateCode = readTextOrDefault(data, GameFields.MAP_TEMPLATE_CODE,
@@ -150,11 +155,21 @@ public class GameRaidServiceImpl implements GameRaidService {
             if (maxPlayers <= 0) {
                 throw new IllegalArgumentException("maxPlayers must be positive");
             }
-            simulationEngine.createRoom(userCode, templateCode, mapMode, mapSeed, durationSeconds,
-                    snapshot, maxPlayers, loadout);
+            try {
+                simulationEngine.createRoom(userCode, templateCode, mapMode, mapSeed, durationSeconds,
+                        snapshot, maxPlayers, loadout);
+            } catch (GameException e) {
+                leaveStaleRoomOnConflict(userCode, e);
+                throw e;
+            }
         } else {
-            simulationEngine.createSoloRoom(userCode, templateCode, mapMode, mapSeed, durationSeconds,
-                    snapshot, loadout);
+            try {
+                simulationEngine.createSoloRoom(userCode, templateCode, mapMode, mapSeed, durationSeconds,
+                        snapshot, loadout);
+            } catch (GameException e) {
+                leaveStaleRoomOnConflict(userCode, e);
+                throw e;
+            }
         }
     }
 
@@ -171,8 +186,25 @@ public class GameRaidServiceImpl implements GameRaidService {
             throw new IllegalArgumentException("maxPlayers must be positive");
         }
         ConfigSnapshot snapshot = gameConfigService.loadSnapshot();
-        simulationEngine.matchOrCreateRoom(userCode, templateCode, mapMode, mapSeed,
-                durationSeconds, snapshot, maxPlayers, loadout);
+        try {
+            simulationEngine.matchOrCreateRoom(userCode, templateCode, mapMode, mapSeed,
+                    durationSeconds, snapshot, maxPlayers, loadout);
+        } catch (GameException e) {
+            leaveStaleRoomOnConflict(userCode, e);
+            throw e;
+        }
+    }
+
+    /**
+     * 新连接尝试加入时如果旧房间还没清理（例如刷新/快速重连导致的会话竞态），
+     * 主动向旧房间投递离开命令，让下一次重试可以成功创建/匹配新房间。
+     */
+    private void leaveStaleRoomOnConflict(String userCode, GameException e) {
+        if (e.getCode() != GameErrorCode.RAID_IN_PROGRESS.getCode()) {
+            return;
+        }
+        simulationEngine.findRoomByUser(userCode).ifPresent(room ->
+                simulationEngine.submit(userCode, new GameCommand.LeaveRoom(userCode)));
     }
 
     private PlayerLoadout requireDeploymentLoadout(Long userId) {
