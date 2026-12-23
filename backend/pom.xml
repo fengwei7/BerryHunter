@@ -126,10 +126,10 @@
             <version>${druid.version}</version>
         </dependency>
 
-        <!-- Schema migration -->
+        <!-- Schema migration（Spring Boot 4 模块化后需使用 starter-flyway） -->
         <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-core</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>

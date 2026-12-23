@@ -1,0 +1,62 @@
+package com.berry.backend.modules.game.simulation.engine;
+
+/**
+ * 房间内玩家槽位（userCode -> 实体/seq/准备状态）。
+ */
+public final class PlayerSlot {
+
+    private final String userCode;
+    private long entityId;
+    private String entityCode;
+    private long lastProcessedSeq;
+    private boolean ready;
+    private boolean connected = true;
+
+    public PlayerSlot(String userCode) {
+        this.userCode = userCode;
+    }
+
+    public String getUserCode() {
+        return userCode;
+    }
+
+    public long getEntityId() {
+        return entityId;
+    }
+
+    public void setEntityId(long entityId) {
+        this.entityId = entityId;
+    }
+
+    public String getEntityCode() {
+        return entityCode;
+    }
+
+    public void setEntityCode(String entityCode) {
+        this.entityCode = entityCode;
+    }
+
+    public long getLastProcessedSeq() {
+        return lastProcessedSeq;
+    }
+
+    public void setLastProcessedSeq(long lastProcessedSeq) {
+        this.lastProcessedSeq = lastProcessedSeq;
+    }
+
+    public boolean isReady() {
+        return ready;
+    }
+
+    public void setReady(boolean ready) {
+        this.ready = ready;
+    }
+
+    public boolean isConnected() {
+        return connected;
+    }
+
+    public void setConnected(boolean connected) {
+        this.connected = connected;
+    }
+}

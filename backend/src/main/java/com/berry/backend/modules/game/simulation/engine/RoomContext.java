@@ -1,0 +1,68 @@
+package com.berry.backend.modules.game.simulation.engine;
+
+import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
+import com.berry.backend.modules.game.simulation.event.SimEventBus;
+import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
+import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
+import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
+import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
+import com.berry.backend.modules.game.simulation.random.RngStreams;
+import com.berry.backend.modules.game.simulation.world.TileMap;
+import com.berry.backend.modules.game.simulation.world.World;
+
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * 房间上下文：System 与引擎/世界交互的唯一入口。
+ */
+public interface RoomContext {
+
+    String roomCode();
+
+    String raidCode();
+
+    String mapTemplateCode();
+
+    MapGenerationMode mapMode();
+
+    String mapSeed();
+
+    int durationSeconds();
+
+    ConfigSnapshot config();
+
+    RngStreams rng();
+
+    SimEventBus events();
+
+    SimulationSettings settings();
+
+    SimClock clock();
+
+    World world();
+
+    TileMap tileMap();
+
+    long currentTick();
+
+    long durationTicks();
+
+    RoomState state();
+
+    void markRunning();
+
+    PlayerSlot findPlayer(String userCode);
+
+    Collection<PlayerSlot> players();
+
+    boolean registerPlayer(String userCode);
+
+    void broadcast(GameMessageType type, Object data);
+
+    void sendTo(String userCode, GameMessageType type, Object data);
+
+    void endRaid(RaidStatus status);
+
+    List<OutboundDelivery> drainOutbound();
+}

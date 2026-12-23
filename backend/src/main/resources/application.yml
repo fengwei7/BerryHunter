@@ -1,13 +1,21 @@
-server:
-  port: 8080
-  servlet:
-    context-path: /
-
 spring:
   profiles:
     active: postgres
   application:
     name: berry-backend
+
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+# 游戏模拟运行参数（60Hz 模拟 / 每 3 tick 广播快照 = 20Hz）
+game:
+  simulation:
+    worker-threads: 0
+    tick-rate: 60
+    snapshot-every-ticks: 3
+    command-queue-capacity: 512
 
 # MyBatis-Plus
 mybatis-plus:

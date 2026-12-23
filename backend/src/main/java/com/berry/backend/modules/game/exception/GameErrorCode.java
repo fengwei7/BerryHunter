@@ -37,7 +37,9 @@ public enum GameErrorCode implements ErrorCode {
 
     // WS 相关
     WS_NOT_IN_ROOM(400, "未加入房间"),
-    WS_INVALID_INPUT(400, "输入参数非法");
+    WS_INVALID_INPUT(400, "输入参数非法"),
+    WS_UNKNOWN_MESSAGE(400, "未知消息类型"),
+    WS_SIMULATION_ERROR(500, "游戏模拟内部错误");
 
     private final int code;
     private final String message;

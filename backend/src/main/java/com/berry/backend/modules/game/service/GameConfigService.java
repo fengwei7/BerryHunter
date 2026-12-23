@@ -2,6 +2,7 @@ package com.berry.backend.modules.game.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.berry.backend.modules.game.entity.GameConfigVersion;
+import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 
 import java.util.Map;
 
@@ -19,4 +20,9 @@ public interface GameConfigService extends IService<GameConfigVersion> {
      * 获取单张配置表内容
      */
     GameConfigVersion getByName(String name);
+
+    /**
+     * 加载不可变配置快照（房间开局时绑定，整局不变）
+     */
+    ConfigSnapshot loadSnapshot();
 }

@@ -1,0 +1,54 @@
+package com.berry.backend.modules.game.simulation.command;
+
+import com.berry.backend.modules.game.simulation.protocol.InteractAction;
+
+/**
+ * 客户端意图命令（进入房间后由 tick 线程按顺序消费）。
+ */
+public sealed interface GameCommand permits
+        GameCommand.JoinRoom,
+        GameCommand.LeaveRoom,
+        GameCommand.ReadyRoom,
+        GameCommand.Input,
+        GameCommand.Fire,
+        GameCommand.Reload,
+        GameCommand.Interact,
+        GameCommand.UseItem,
+        GameCommand.SwitchSlot,
+        GameCommand.Extract,
+        GameCommand.Ack {
+
+    record JoinRoom(String userCode) implements GameCommand {
+    }
+
+    record LeaveRoom(String userCode) implements GameCommand {
+    }
+
+    record ReadyRoom(String userCode, boolean ready) implements GameCommand {
+    }
+
+    record Input(String userCode, long seq, int keys, double mouseAngle, int mouseButtons, int clientTick)
+            implements GameCommand {
+    }
+
+    record Fire(String userCode, long seq, int weaponSlot, double aimAngle) implements GameCommand {
+    }
+
+    record Reload(String userCode, long seq, int weaponSlot) implements GameCommand {
+    }
+
+    record Interact(String userCode, long seq, String targetCode, InteractAction action) implements GameCommand {
+    }
+
+    record UseItem(String userCode, long seq, int slot, String targetCode) implements GameCommand {
+    }
+
+    record SwitchSlot(String userCode, long seq, int slot) implements GameCommand {
+    }
+
+    record Extract(String userCode, long seq, String extractPointCode) implements GameCommand {
+    }
+
+    record Ack(String userCode, long lastEventCode) implements GameCommand {
+    }
+}

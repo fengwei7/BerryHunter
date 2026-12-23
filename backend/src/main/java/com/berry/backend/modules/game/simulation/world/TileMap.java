@@ -1,0 +1,152 @@
+package com.berry.backend.modules.game.simulation.world;
+
+import com.berry.backend.modules.game.simulation.component.TransformComponent;
+import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
+
+/**
+ * 静态测试地图：碰撞层 / 单向平台 / 梯子，后续替换为区块配置生成的 ChunkMap。
+ */
+public final class TileMap {
+
+    public static final String TEST_ARENA_CHUNK_CODE = "test_arena";
+    public static final int TEST_ARENA_WIDTH = 50;
+    public static final int TEST_ARENA_HEIGHT = 24;
+    public static final int GROUND_ROW = 18;
+
+    private final int width;
+    private final int height;
+    private final TileType[][] tiles;
+
+    public TileMap(int width, int height) {
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("TileMap dimensions must be positive");
+        }
+        this.width = width;
+        this.height = height;
+        this.tiles = new TileType[height][width];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                tiles[y][x] = TileType.EMPTY;
+            }
+        }
+    }
+
+    public static TileMap testArena() {
+        TileMap map = new TileMap(TEST_ARENA_WIDTH, TEST_ARENA_HEIGHT);
+        for (int y = GROUND_ROW; y < TEST_ARENA_HEIGHT; y++) {
+            for (int x = 0; x < TEST_ARENA_WIDTH; x++) {
+                map.setTile(x, y, TileType.SOLID);
+            }
+        }
+        // 实心平台
+        for (int x = 8; x <= 14; x++) {
+            map.setTile(x, 14, TileType.SOLID);
+        }
+        for (int x = 18; x <= 24; x++) {
+            map.setTile(x, 11, TileType.SOLID);
+        }
+        // 单向平台
+        for (int x = 4; x <= 8; x++) {
+            map.setTile(x, 15, TileType.ONE_WAY);
+        }
+        // 右侧墙体
+        for (int y = 8; y < GROUND_ROW; y++) {
+            map.setTile(35, y, TileType.SOLID);
+        }
+        // 梯子（覆盖单向平台格子，便于测试攀爬）
+        for (int y = 12; y < GROUND_ROW; y++) {
+            map.setTile(4, y, TileType.LADDER);
+        }
+        return map;
+    }
+
+    public int width() {
+        return width;
+    }
+
+    public int height() {
+        return height;
+    }
+
+    public void setTile(int tileX, int tileY, TileType type) {
+        if (tileX >= 0 && tileX < width && tileY >= 0 && tileY < height) {
+            tiles[tileY][tileX] = type;
+        }
+    }
+
+    public TileType tileAt(int tileX, int tileY) {
+        if (tileX < 0 || tileX >= width || tileY < 0 || tileY >= height) {
+            return TileType.EMPTY;
+        }
+        return tiles[tileY][tileX];
+    }
+
+    public boolean isSolid(int tileX, int tileY) {
+        if (tileX < 0 || tileX >= width) {
+            return true;
+        }
+        if (tileY < 0) {
+            return false;
+        }
+        if (tileY >= height) {
+            return true;
+        }
+        return tiles[tileY][tileX] == TileType.SOLID;
+    }
+
+    public boolean isOneWay(int tileX, int tileY) {
+        if (tileX < 0 || tileX >= width || tileY < 0 || tileY >= height) {
+            return false;
+        }
+        return tiles[tileY][tileX] == TileType.ONE_WAY;
+    }
+
+    public boolean isLadder(int tileX, int tileY) {
+        if (tileX < 0 || tileX >= width || tileY < 0 || tileY >= height) {
+            return false;
+        }
+        return tiles[tileY][tileX] == TileType.LADDER;
+    }
+
+    public TileType tileAtPixel(double pixelX, double pixelY) {
+        int tx = (int) Math.floor(pixelX / PhysicsConstants.TILE_SIZE);
+        int ty = (int) Math.floor(pixelY / PhysicsConstants.TILE_SIZE);
+        return tileAt(tx, ty);
+    }
+
+    public boolean isLadderAtPixel(double pixelX, double pixelY) {
+        int tx = (int) Math.floor(pixelX / PhysicsConstants.TILE_SIZE);
+        int ty = (int) Math.floor(pixelY / PhysicsConstants.TILE_SIZE);
+        return isLadder(tx, ty);
+    }
+
+    public double spawnX() {
+        return 2 * PhysicsConstants.TILE_SIZE;
+    }
+
+    public double spawnY() {
+        return GROUND_ROW * PhysicsConstants.TILE_SIZE - PhysicsConstants.PLAYER_HEIGHT;
+    }
+
+    public int extractPointX() {
+        return 45 * PhysicsConstants.TILE_SIZE;
+    }
+
+    public int extractPointY() {
+        return GROUND_ROW * PhysicsConstants.TILE_SIZE - (int) PhysicsConstants.PLAYER_HEIGHT;
+    }
+
+    /**
+     * 地图布局稳定哈希（仅用于协议/layoutHash 校验与测试）。
+     */
+    public String layoutHash() {
+        long hash = 0xcbf29ce484222325L;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                hash ^= tiles[y][x].ordinal();
+                hash *= 0x100000001b3L;
+            }
+        }
+        return Long.toHexString(hash);
+    }
+}

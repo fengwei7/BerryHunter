@@ -1,0 +1,307 @@
+package com.berry.backend.modules.game.simulation.engine;
+
+import com.berry.backend.modules.game.simulation.command.GameCommand;
+import com.berry.backend.modules.game.simulation.component.ColliderComponent;
+import com.berry.backend.modules.game.simulation.component.HealthComponent;
+import com.berry.backend.modules.game.simulation.component.InputComponent;
+import com.berry.backend.modules.game.simulation.component.PlayerComponent;
+import com.berry.backend.modules.game.simulation.component.PlayerStateComponent;
+import com.berry.backend.modules.game.simulation.component.StatComponent;
+import com.berry.backend.modules.game.simulation.component.TransformComponent;
+import com.berry.backend.modules.game.simulation.component.VelocityComponent;
+import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
+import com.berry.backend.modules.game.simulation.event.SimEventBus;
+import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
+import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEndPayload;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidResultSummary;
+import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
+import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
+import com.berry.backend.modules.game.simulation.protocol.OutboundFrame;
+import com.berry.backend.modules.game.simulation.protocol.PlayerState;
+import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
+import com.berry.backend.modules.game.simulation.random.RngStreams;
+import com.berry.backend.modules.game.simulation.replay.SimulationStateHasher;
+import com.berry.backend.modules.game.simulation.system.InputSystem;
+import com.berry.backend.modules.game.simulation.system.MovementPhysicsSystem;
+import com.berry.backend.modules.game.simulation.system.RaidFlowSystem;
+import com.berry.backend.modules.game.simulation.system.SnapshotSystem;
+import com.berry.backend.modules.game.simulation.world.EntityType;
+import com.berry.backend.modules.game.simulation.world.SimEntity;
+import com.berry.backend.modules.game.simulation.world.System;
+import com.berry.backend.modules.game.simulation.world.SystemRegistry;
+import com.berry.backend.modules.game.simulation.world.TileMap;
+import com.berry.backend.modules.game.simulation.world.World;
+import lombok.extern.slf4j.Slf4j;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+/**
+ * 游戏房间：模拟层核心，单线程串行执行命令与系统 tick。
+ */
+@Slf4j
+public final class GameRoom implements RoomContext {
+
+    private final String roomCode;
+    private final String raidCode;
+    private final String mapTemplateCode;
+    private final MapGenerationMode mapMode;
+    private final String mapSeed;
+    private final int durationSeconds;
+    private final ConfigSnapshot config;
+    private final SimulationSettings settings;
+    private final SimClock clock;
+    private final RngStreams rng;
+    private final SimEventBus events = new SimEventBus();
+    private final World world = new World();
+    private final TileMap tileMap;
+    private final SystemRegistry systemRegistry;
+    private final CommandQueue commandQueue;
+    private final Queue<OutboundDelivery> outbound = new ConcurrentLinkedQueue<>();
+    private final Map<String, PlayerSlot> players = new LinkedHashMap<>();
+    private final long durationTicks;
+    private RoomState state = RoomState.WAITING;
+
+    public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
+                    MapGenerationMode mapMode, String mapSeed, int durationSeconds,
+                    ConfigSnapshot config, SimulationSettings settings) {
+        this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
+                TileMap.testArena(),
+                List.of(new RaidFlowSystem(), new InputSystem(), new MovementPhysicsSystem(), new SnapshotSystem()));
+    }
+
+    public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
+                    MapGenerationMode mapMode, String mapSeed, int durationSeconds,
+                    ConfigSnapshot config, SimulationSettings settings,
+                    TileMap tileMap, List<System> systems) {
+        this.roomCode = roomCode;
+        this.raidCode = raidCode;
+        this.mapTemplateCode = mapTemplateCode;
+        this.mapMode = mapMode;
+        this.mapSeed = mapSeed;
+        this.durationSeconds = durationSeconds;
+        this.config = config == null ? ConfigSnapshot.empty() : config;
+        this.settings = settings;
+        this.clock = new SimClock(settings.tickRate());
+        this.rng = new RngStreams(RngStreams.seedFromString(mapSeed));
+        this.tileMap = tileMap;
+        this.systemRegistry = new SystemRegistry(systems);
+        this.commandQueue = new CommandQueue(settings.commandQueueCapacity());
+        this.durationTicks = settings.durationTicks(durationSeconds);
+    }
+
+    public boolean submit(GameCommand command) {
+        boolean accepted = commandQueue.offer(command);
+        if (!accepted) {
+            log.debug("Command queue full, dropped command type={} room={}",
+                    command.getClass().getSimpleName(), roomCode);
+        }
+        return accepted;
+    }
+
+    /**
+     * 执行一个固定步长 tick：消费命令 -> 执行系统 -> 推进时钟。
+     */
+    public void tick() {
+        if (state.isTerminal()) {
+            return;
+        }
+        GameCommand command;
+        while ((command = commandQueue.poll()) != null) {
+            for (System system : systemRegistry.systems()) {
+                system.handleCommand(this, command);
+            }
+            if (state.isTerminal()) {
+                break;
+            }
+        }
+        if (!state.isTerminal()) {
+            long currentTick = clock.tick();
+            double dt = clock.dtSeconds();
+            for (System system : systemRegistry.systems()) {
+                if (state.isTerminal()) {
+                    break;
+                }
+                system.tick(this, currentTick, dt);
+            }
+        }
+        clock.advance();
+    }
+
+    public String stateHash() {
+        return SimulationStateHasher.hash(this);
+    }
+
+    public long droppedCommandCount() {
+        return commandQueue.droppedCount();
+    }
+
+    public int pendingOutboundCount() {
+        return outbound.size();
+    }
+
+    @Override
+    public String roomCode() {
+        return roomCode;
+    }
+
+    @Override
+    public String raidCode() {
+        return raidCode;
+    }
+
+    @Override
+    public String mapTemplateCode() {
+        return mapTemplateCode;
+    }
+
+    @Override
+    public MapGenerationMode mapMode() {
+        return mapMode;
+    }
+
+    @Override
+    public String mapSeed() {
+        return mapSeed;
+    }
+
+    @Override
+    public int durationSeconds() {
+        return durationSeconds;
+    }
+
+    @Override
+    public ConfigSnapshot config() {
+        return config;
+    }
+
+    @Override
+    public RngStreams rng() {
+        return rng;
+    }
+
+    @Override
+    public SimEventBus events() {
+        return events;
+    }
+
+    @Override
+    public SimulationSettings settings() {
+        return settings;
+    }
+
+    @Override
+    public SimClock clock() {
+        return clock;
+    }
+
+    @Override
+    public World world() {
+        return world;
+    }
+
+    @Override
+    public TileMap tileMap() {
+        return tileMap;
+    }
+
+    @Override
+    public long currentTick() {
+        return clock.tick();
+    }
+
+    @Override
+    public long durationTicks() {
+        return durationTicks;
+    }
+
+    @Override
+    public RoomState state() {
+        return state;
+    }
+
+    public RoomState getState() {
+        return state;
+    }
+
+    @Override
+    public void markRunning() {
+        if (state == RoomState.WAITING) {
+            state = RoomState.RUNNING;
+        }
+    }
+
+    @Override
+    public PlayerSlot findPlayer(String userCode) {
+        return players.get(userCode);
+    }
+
+    @Override
+    public Collection<PlayerSlot> players() {
+        return Collections.unmodifiableCollection(players.values());
+    }
+
+    @Override
+    public boolean registerPlayer(String userCode) {
+        if (players.containsKey(userCode)) {
+            return false;
+        }
+        SimEntity entity = world.spawn(EntityType.PLAYER);
+        entity.put(PlayerComponent.class, new PlayerComponent(userCode));
+        entity.put(TransformComponent.class, new TransformComponent(tileMap.spawnX(), tileMap.spawnY()));
+        entity.put(VelocityComponent.class, new VelocityComponent(0.0, 0.0));
+        entity.put(ColliderComponent.class, new ColliderComponent(
+                PhysicsConstants.PLAYER_WIDTH, PhysicsConstants.PLAYER_HEIGHT));
+        entity.put(InputComponent.class, new InputComponent());
+        entity.put(HealthComponent.class, new HealthComponent(100, 100));
+        entity.put(StatComponent.class, StatComponent.defaults());
+        entity.put(PlayerStateComponent.class, new PlayerStateComponent(PlayerState.IDLE, true));
+        PlayerSlot slot = new PlayerSlot(userCode);
+        slot.setEntityId(entity.getId());
+        slot.setEntityCode(entity.getCode());
+        players.put(userCode, slot);
+        return true;
+    }
+
+    @Override
+    public void broadcast(GameMessageType type, Object data) {
+        for (PlayerSlot slot : players.values()) {
+            outbound.offer(new OutboundDelivery(slot.getUserCode(), new OutboundFrame(type.wire(), data)));
+        }
+    }
+
+    @Override
+    public void sendTo(String userCode, GameMessageType type, Object data) {
+        if (players.containsKey(userCode)) {
+            outbound.offer(new OutboundDelivery(userCode, new OutboundFrame(type.wire(), data)));
+        }
+    }
+
+    @Override
+    public void endRaid(RaidStatus status) {
+        if (state.isTerminal()) {
+            return;
+        }
+        state = RoomState.ENDED;
+        int elapsedSeconds = (int) Math.min(Integer.MAX_VALUE, clock.tick() / clock.tickRate());
+        RaidResultSummary result = new RaidResultSummary(raidCode, status.wire(), elapsedSeconds);
+        broadcast(GameMessageType.RAID_END, new RaidEndPayload(roomCode, raidCode, status.wire(), result));
+    }
+
+    @Override
+    public List<OutboundDelivery> drainOutbound() {
+        List<OutboundDelivery> drained = new ArrayList<>();
+        OutboundDelivery delivery;
+        while ((delivery = outbound.poll()) != null) {
+            drained.add(delivery);
+        }
+        return drained;
+    }
+}

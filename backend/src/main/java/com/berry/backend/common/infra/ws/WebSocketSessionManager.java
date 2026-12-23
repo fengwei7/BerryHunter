@@ -35,19 +35,30 @@ public class WebSocketSessionManager {
 
     private final Map<Long, Set<WebSocketSession>> userSessions = new ConcurrentHashMap<>();
     private final Map<String, Long> sessionUser = new ConcurrentHashMap<>();
+    private final Map<String, String> sessionUserCode = new ConcurrentHashMap<>();
+    private final Map<String, Long> userIdByUserCode = new ConcurrentHashMap<>();
     private final Map<String, Long> lastActive = new ConcurrentHashMap<>();
 
     public void register(Long userId, WebSocketSession rawSession) {
+        register(userId, null, rawSession);
+    }
+
+    public void register(Long userId, String userCode, WebSocketSession rawSession) {
         // 发送缓冲上限 512KB / 超时 5s，保证并发发送线程安全
         WebSocketSession session = new ConcurrentWebSocketSessionDecorator(rawSession, 5_000, 512 * 1024);
         userSessions.computeIfAbsent(userId, k -> new CopyOnWriteArraySet<>()).add(session);
         sessionUser.put(session.getId(), userId);
+        if (userCode != null && !userCode.isBlank()) {
+            sessionUserCode.put(session.getId(), userCode);
+            userIdByUserCode.put(userCode, userId);
+        }
         touch(session);
         log.debug("WS registered: user={}, session={}", userId, session.getId());
     }
 
     public void unregister(WebSocketSession session) {
         Long userId = sessionUser.remove(session.getId());
+        String userCode = sessionUserCode.remove(session.getId());
         lastActive.remove(session.getId());
         if (userId != null) {
             Set<WebSocketSession> sessions = userSessions.get(userId);
@@ -55,6 +66,9 @@ public class WebSocketSessionManager {
                 sessions.remove(session);
                 if (sessions.isEmpty()) {
                     userSessions.remove(userId);
+                    if (userCode != null) {
+                        userIdByUserCode.remove(userCode, userId);
+                    }
                 }
             }
         }
@@ -84,6 +98,16 @@ public class WebSocketSessionManager {
         } catch (Exception e) {
             log.warn("WS send failed, closing: session={}, err={}", session.getId(), e.getMessage());
             closeQuietly(session);
+        }
+    }
+
+    public void sendToUserCode(String userCode, WsEnvelope envelope) {
+        if (userCode == null) {
+            return;
+        }
+        Long userId = userIdByUserCode.get(userCode);
+        if (userId != null) {
+            sendToUser(userId, envelope);
         }
     }
 

@@ -1,0 +1,65 @@
+package com.berry.backend.modules.game.simulation.system;
+
+import com.berry.backend.modules.game.simulation.component.PlayerStateComponent;
+import com.berry.backend.modules.game.simulation.component.TransformComponent;
+import com.berry.backend.modules.game.simulation.component.VelocityComponent;
+import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
+import com.berry.backend.modules.game.simulation.engine.RoomContext;
+import com.berry.backend.modules.game.simulation.engine.RoomState;
+import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.PlayerSnapshot;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidSnapshotPayload;
+import com.berry.backend.modules.game.simulation.world.SimEntity;
+import com.berry.backend.modules.game.simulation.world.System;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 快照系统：按 snapshotEveryTicks 生成并广播 20Hz raid.snapshot。
+ */
+public final class SnapshotSystem implements System {
+
+    public static final int ORDER = 900;
+
+    @Override
+    public int order() {
+        return ORDER;
+    }
+
+    @Override
+    public void tick(RoomContext ctx, long tick, double dtSeconds) {
+        if (ctx.state() != RoomState.RUNNING) {
+            return;
+        }
+        int every = ctx.settings().snapshotEveryTicks();
+        if (tick % every != 0) {
+            return;
+        }
+        List<PlayerSnapshot> snapshots = new ArrayList<>();
+        for (PlayerSlot slot : ctx.players()) {
+            SimEntity entity = ctx.world().getById(slot.getEntityId());
+            if (entity == null) {
+                continue;
+            }
+            TransformComponent transform = entity.get(TransformComponent.class);
+            VelocityComponent velocity = entity.get(VelocityComponent.class);
+            PlayerStateComponent state = entity.get(PlayerStateComponent.class);
+            if (transform == null || velocity == null || state == null) {
+                continue;
+            }
+            snapshots.add(new PlayerSnapshot(
+                    entity.getCode(),
+                    slot.getUserCode(),
+                    transform.getX(),
+                    transform.getY(),
+                    velocity.getVx(),
+                    velocity.getVy(),
+                    state.getState().wire(),
+                    state.isOnGround(),
+                    slot.getLastProcessedSeq()));
+        }
+        ctx.broadcast(GameMessageType.RAID_SNAPSHOT,
+                new RaidSnapshotPayload(tick, java.lang.System.currentTimeMillis(), snapshots));
+    }
+}
