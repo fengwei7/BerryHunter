@@ -44,6 +44,17 @@ public final class PlayerSlot {
         this.lastProcessedSeq = lastProcessedSeq;
     }
 
+    /**
+     * 尝试接受新的客户端 seq：仅严格大于已处理序号才接受。
+     */
+    public boolean acceptSeq(long seq) {
+        if (seq <= lastProcessedSeq) {
+            return false;
+        }
+        this.lastProcessedSeq = seq;
+        return true;
+    }
+
     public boolean isReady() {
         return ready;
     }

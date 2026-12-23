@@ -36,7 +36,7 @@ public final class InputSystem implements System {
         if (slot == null) {
             return;
         }
-        if (input.seq() <= slot.getLastProcessedSeq()) {
+        if (!slot.acceptSeq(input.seq())) {
             return;
         }
         SimEntity entity = ctx.world().getById(slot.getEntityId());
@@ -57,7 +57,6 @@ public final class InputSystem implements System {
         if (jumpEdge) {
             component.setJumpRequested(true);
         }
-        slot.setLastProcessedSeq(input.seq());
     }
 
     @Override

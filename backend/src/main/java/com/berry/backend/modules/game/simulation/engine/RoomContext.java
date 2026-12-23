@@ -5,6 +5,7 @@ import com.berry.backend.modules.game.simulation.event.SimEventBus;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
 import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
+import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
 import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
 import com.berry.backend.modules.game.simulation.random.RngStreams;
 import com.berry.backend.modules.game.simulation.world.TileMap;
@@ -61,6 +62,8 @@ public interface RoomContext {
     void broadcast(GameMessageType type, Object data);
 
     void sendTo(String userCode, GameMessageType type, Object data);
+
+    void emitEvent(RaidEventType type, Object data);
 
     void endRaid(RaidStatus status);
 

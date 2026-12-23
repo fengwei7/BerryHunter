@@ -1,0 +1,198 @@
+package com.berry.backend.modules.game.simulation.engine;
+
+import com.berry.backend.modules.game.simulation.combat.CombatConfig;
+import com.berry.backend.modules.game.simulation.command.GameCommand;
+import com.berry.backend.modules.game.simulation.component.ArmorComponent;
+import com.berry.backend.modules.game.simulation.component.ColliderComponent;
+import com.berry.backend.modules.game.simulation.component.HealthComponent;
+import com.berry.backend.modules.game.simulation.component.InputComponent;
+import com.berry.backend.modules.game.simulation.component.TransformComponent;
+import com.berry.backend.modules.game.simulation.component.VelocityComponent;
+import com.berry.backend.modules.game.simulation.component.WeaponHolderComponent;
+import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
+import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExplosionEvent;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEventPayload;
+import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
+import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
+import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
+import com.berry.backend.modules.game.simulation.world.EntityType;
+import com.berry.backend.modules.game.simulation.world.SimEntity;
+import com.berry.backend.modules.game.simulation.world.TileType;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CombatSimulationTest {
+
+    private static final String USER_CODE = "user-code-combat";
+    private static final SimulationSettings SETTINGS = new SimulationSettings(60, 3, 256);
+
+    private GameRoom newRoom() {
+        return new GameRoom("room-combat", "raid-combat", "test_arena",
+                MapGenerationMode.STANDARD, "combat-seed", 60, ConfigSnapshot.empty(), SETTINGS);
+    }
+
+    private void join(GameRoom room) {
+        room.submit(new GameCommand.JoinRoom(USER_CODE));
+        room.tick();
+        room.drainOutbound();
+    }
+
+    private SimEntity spawnDummy(GameRoom room, double x, double y, double w, double h, int health, ArmorComponent armor) {
+        SimEntity dummy = room.world().spawn(EntityType.AI);
+        dummy.put(TransformComponent.class, new TransformComponent(x, y));
+        dummy.put(VelocityComponent.class, new VelocityComponent(0, 0));
+        dummy.put(ColliderComponent.class, new ColliderComponent(w, h));
+        dummy.put(HealthComponent.class, new HealthComponent(health, health));
+        if (armor != null) {
+            dummy.put(ArmorComponent.class, armor);
+        }
+        return dummy;
+    }
+
+    private List<OutboundDelivery> tickFor(GameRoom room, int ticks) {
+        List<OutboundDelivery> all = new ArrayList<>();
+        for (int i = 0; i < ticks; i++) {
+            room.tick();
+            all.addAll(room.drainOutbound());
+        }
+        return all;
+    }
+
+    @Test
+    void fire_spawnsProjectileConsumesAmmoAndHitsTarget() {
+        GameRoom room = newRoom();
+        join(room);
+        SimEntity dummy = spawnDummy(room, 220, 520, 40, 80, 100, null);
+        room.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        List<OutboundDelivery> deliveries = tickFor(room, 30);
+
+        SimEntity player = room.world().getById(room.findPlayer(USER_CODE).getEntityId());
+        WeaponHolderComponent holder = player.require(WeaponHolderComponent.class);
+        assertTrue(holder.getSlots().get(0).getAmmoInMag() == 29);
+        int healthAfter = dummy.require(HealthComponent.class).getCurrent();
+        assertTrue(healthAfter < 100, "dummy should take damage, health=" + healthAfter);
+        assertTrue(deliveries.stream().anyMatch(d -> d.frame().type().equals(GameMessageType.RAID_EVENT.wire())
+                && hasEvent(d, RaidEventType.PROJECTILE_FIRED)));
+        assertTrue(deliveries.stream().anyMatch(d -> d.frame().type().equals(GameMessageType.RAID_EVENT.wire())
+                && hasEvent(d, RaidEventType.HIT)));
+    }
+
+    @Test
+    void wall_blocksProjectile() {
+        GameRoom room = newRoom();
+        join(room);
+        room.tileMap().setTile(5, 17, TileType.SOLID);
+        SimEntity dummy = spawnDummy(room, 250, 520, 40, 80, 100, null);
+        room.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        List<OutboundDelivery> deliveries = tickFor(room, 30);
+        assertTrue(dummy.require(HealthComponent.class).getCurrent() == 100,
+                "wall should block bullet");
+        assertTrue(deliveries.stream().noneMatch(d -> d.frame().type().equals(GameMessageType.RAID_EVENT.wire())
+                && hasEvent(d, RaidEventType.HIT)));
+    }
+
+    @Test
+    void armor_reducesDamageAndLosesDurability() {
+        GameRoom unarmoredRoom = newRoom();
+        join(unarmoredRoom);
+        SimEntity unarmored = spawnDummy(unarmoredRoom, 220, 520, 40, 80, 100, null);
+        unarmoredRoom.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        tickFor(unarmoredRoom, 30);
+        int unarmoredDamage = 100 - unarmored.require(HealthComponent.class).getCurrent();
+
+        GameRoom armoredRoom = newRoom();
+        join(armoredRoom);
+        SimEntity armored = spawnDummy(armoredRoom, 220, 520, 40, 80, 100,
+                new ArmorComponent(3, 100, true, true));
+        armoredRoom.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        tickFor(armoredRoom, 30);
+        int armoredDamage = 100 - armored.require(HealthComponent.class).getCurrent();
+        assertTrue(unarmoredDamage > armoredDamage, "armor should reduce damage: " + unarmoredDamage + " vs " + armoredDamage);
+        assertTrue(armored.require(ArmorComponent.class).getDurability() < 100);
+    }
+
+    @Test
+    void headshot_doesMoreDamageThanTorso() {
+        GameRoom headRoom = newRoom();
+        join(headRoom);
+        SimEntity headTarget = spawnDummy(headRoom, 220, 544, 40, 48, 100, null);
+        headRoom.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        tickFor(headRoom, 30);
+        int headDamage = 100 - headTarget.require(HealthComponent.class).getCurrent();
+
+        GameRoom torsoRoom = newRoom();
+        join(torsoRoom);
+        SimEntity torsoTarget = spawnDummy(torsoRoom, 220, 520, 40, 80, 100, null);
+        torsoRoom.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        tickFor(torsoRoom, 30);
+        int torsoDamage = 100 - torsoTarget.require(HealthComponent.class).getCurrent();
+        assertTrue(headDamage > torsoDamage, "headshot should be higher: " + headDamage + " vs " + torsoDamage);
+    }
+
+    @Test
+    void fireRateCooldown_blocksImmediateSecondShot_andReloadRefills() {
+        GameRoom room = newRoom();
+        join(room);
+        room.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        room.tick();
+        room.drainOutbound();
+        // 同一 tick 冷却中，第二次开火被拒绝（但 seq 被消费）
+        room.submit(new GameCommand.Fire(USER_CODE, 2, 0, 0.0));
+        room.tick();
+        room.drainOutbound();
+        SimEntity player = room.world().getById(room.findPlayer(USER_CODE).getEntityId());
+        WeaponHolderComponent holder = player.require(WeaponHolderComponent.class);
+        assertTrue(holder.getSlots().get(0).getAmmoInMag() == 29,
+                "second shot during cooldown should not consume ammo");
+        // 冷却结束后可再次射击
+        tickFor(room, 6);
+        room.submit(new GameCommand.Fire(USER_CODE, 3, 0, 0.0));
+        room.tick();
+        room.drainOutbound();
+        assertTrue(holder.getSlots().get(0).getAmmoInMag() == 28);
+
+        room.submit(new GameCommand.Reload(USER_CODE, 4, 0));
+        room.tick();
+        room.drainOutbound();
+        assertTrue(holder.getSlots().get(0).getReloadTicksRemaining() > 0);
+        tickFor(room, CombatConfig.defaults().weapon(CombatConfig.TEST_RIFLE).reloadTicks());
+        assertTrue(holder.getSlots().get(0).getAmmoInMag() == 30);
+        assertTrue(holder.getSlots().get(0).getReserveAmmo() == 88);
+    }
+
+    @Test
+    void explosion_damagesNearbyTargetAndOcclusionReducesDamage() {
+        GameRoom openRoom = newRoom();
+        join(openRoom);
+        openRoom.submit(new GameCommand.Input(USER_CODE, 1, 0, Math.PI / 2.0, 0, 0));
+        SimEntity openDummy = spawnDummy(openRoom, 150, 520, 40, 80, 200, null);
+        openRoom.submit(new GameCommand.UseItem(USER_CODE, 2, 4, null));
+        List<OutboundDelivery> openDeliveries = tickFor(openRoom, 45);
+        int openDamage = 200 - openDummy.require(HealthComponent.class).getCurrent();
+        assertTrue(openDamage > 0, "open explosion should damage target");
+        assertTrue(openDeliveries.stream().anyMatch(d -> d.frame().type().equals(GameMessageType.RAID_EVENT.wire())
+                && hasEvent(d, RaidEventType.EXPLOSION)));
+
+        GameRoom blockedRoom = newRoom();
+        join(blockedRoom);
+        blockedRoom.tileMap().setTile(4, 16, TileType.SOLID);
+        blockedRoom.tileMap().setTile(4, 17, TileType.SOLID);
+        blockedRoom.submit(new GameCommand.Input(USER_CODE, 1, 0, Math.PI / 2.0, 0, 0));
+        SimEntity blockedDummy = spawnDummy(blockedRoom, 150, 520, 40, 80, 200, null);
+        blockedRoom.submit(new GameCommand.UseItem(USER_CODE, 2, 4, null));
+        tickFor(blockedRoom, 45);
+        int blockedDamage = 200 - blockedDummy.require(HealthComponent.class).getCurrent();
+        assertTrue(blockedDamage < openDamage,
+                "wall should reduce explosion damage: open=" + openDamage + " blocked=" + blockedDamage);
+    }
+
+    private boolean hasEvent(OutboundDelivery delivery, RaidEventType type) {
+        RaidEventPayload payload = (RaidEventPayload) delivery.frame().data();
+        return payload.events().stream().anyMatch(e -> e.type().equals(type.wire()));
+    }
+}

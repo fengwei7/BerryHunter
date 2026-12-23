@@ -14,4 +14,5 @@ public final class GameDefaults {
     public static final String DEFAULT_ROOM_MODE = "solo";
     public static final String DEFAULT_EXTRACT_POINT_CODE = "extract-default";
     public static final int DEFAULT_RAID_DURATION_SECONDS = 1800;
+    public static final int THROWABLE_SLOT = 4;
 }

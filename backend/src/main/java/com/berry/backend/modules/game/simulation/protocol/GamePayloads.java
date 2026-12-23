@@ -66,4 +66,32 @@ public final class GamePayloads {
 
     public record PongPayload(long serverTime) {
     }
+
+    public record RaidEventEntry(String type, Object data) {
+    }
+
+    public record RaidEventPayload(long eventCode, long tick, List<RaidEventEntry> events) {
+    }
+
+    public record ProjectileFiredEvent(String entityCode, String weaponId, double angle) {
+    }
+
+    public record ReloadEvent(String entityCode, String weaponId, int reloadTicks) {
+    }
+
+    public record HitEvent(String attackerCode, String targetCode, String limb, int damage,
+                           int armorDamage, String weaponId, double x, double y) {
+    }
+
+    public record DamageEvent(String targetCode, int damage, int healthAfter, boolean killed) {
+    }
+
+    public record EntityDiedEvent(String entityCode, String killerCode, String cause) {
+    }
+
+    public record ThrowableThrownEvent(String ownerCode, String throwableCode, int fuseTicks) {
+    }
+
+    public record ExplosionEvent(String entityCode, double x, double y, double radius) {
+    }
 }

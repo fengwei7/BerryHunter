@@ -1,0 +1,218 @@
+package com.berry.backend.modules.game.simulation.system;
+
+import com.berry.backend.modules.game.simulation.combat.AmmoConfig;
+import com.berry.backend.modules.game.simulation.combat.CombatConfig;
+import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
+import com.berry.backend.modules.game.simulation.command.GameCommand;
+import com.berry.backend.modules.game.simulation.component.ColliderComponent;
+import com.berry.backend.modules.game.simulation.component.InputComponent;
+import com.berry.backend.modules.game.simulation.component.ProjectileComponent;
+import com.berry.backend.modules.game.simulation.component.TransformComponent;
+import com.berry.backend.modules.game.simulation.component.VelocityComponent;
+import com.berry.backend.modules.game.simulation.component.WeaponHolderComponent;
+import com.berry.backend.modules.game.simulation.component.WeaponState;
+import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
+import com.berry.backend.modules.game.simulation.engine.RoomContext;
+import com.berry.backend.modules.game.simulation.engine.RoomState;
+import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ProjectileFiredEvent;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ReloadEvent;
+import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
+import com.berry.backend.modules.game.simulation.random.RngStream;
+import com.berry.backend.modules.game.simulation.world.EntityType;
+import com.berry.backend.modules.game.simulation.world.SimEntity;
+import com.berry.backend.modules.game.simulation.world.System;
+
+import java.util.List;
+
+/**
+ * 武器系统：开火速率/弹匣/换弹/切枪/后坐力散布，服务端权威生成投射物。
+ */
+public final class WeaponSystem implements System {
+
+    public static final int ORDER = 40;
+
+    private final CombatConfig config;
+
+    public WeaponSystem(CombatConfig config) {
+        this.config = config;
+    }
+
+    @Override
+    public int order() {
+        return ORDER;
+    }
+
+    @Override
+    public void handleCommand(RoomContext ctx, GameCommand command) {
+        if (ctx.state() != RoomState.RUNNING) {
+            return;
+        }
+        if (command instanceof GameCommand.Fire fire) {
+            handleFire(ctx, fire);
+        } else if (command instanceof GameCommand.Reload reload) {
+            handleReload(ctx, reload);
+        } else if (command instanceof GameCommand.SwitchSlot switchSlot) {
+            handleSwitchSlot(ctx, switchSlot);
+        }
+    }
+
+    @Override
+    public void tick(RoomContext ctx, long tick, double dtSeconds) {
+        for (SimEntity entity : ctx.world().entities()) {
+            WeaponHolderComponent holder = entity.get(WeaponHolderComponent.class);
+            if (holder == null) {
+                continue;
+            }
+            for (WeaponState state : holder.getSlots()) {
+                if (state.getFireCooldownTicks() > 0) {
+                    state.setFireCooldownTicks(state.getFireCooldownTicks() - 1);
+                }
+                if (state.getReloadTicksRemaining() > 0) {
+                    state.setReloadTicksRemaining(state.getReloadTicksRemaining() - 1);
+                    if (state.getReloadTicksRemaining() == 0) {
+                        finishReload(state);
+                    }
+                }
+                if (state.getFireCooldownTicks() > 0) {
+                    state.setConsecutiveShots(0);
+                }
+            }
+        }
+    }
+
+    private void handleFire(RoomContext ctx, GameCommand.Fire fire) {
+        PlayerSlot slot = ctx.findPlayer(fire.userCode());
+        if (slot == null || !slot.acceptSeq(fire.seq())) {
+            return;
+        }
+        SimEntity entity = ctx.world().getById(slot.getEntityId());
+        if (entity == null) {
+            return;
+        }
+        WeaponHolderComponent holder = entity.get(WeaponHolderComponent.class);
+        if (holder == null || holder.getSlots().isEmpty()) {
+            return;
+        }
+        int slotIndex = fire.weaponSlot();
+        if (slotIndex < 0 || slotIndex >= holder.getSlots().size()) {
+            slotIndex = holder.getActiveSlot();
+        }
+        if (slotIndex < 0 || slotIndex >= holder.getSlots().size()) {
+            return;
+        }
+        WeaponState state = holder.getSlots().get(slotIndex);
+        WeaponConfig weapon = config.weapon(state.getWeaponId());
+        AmmoConfig ammo = config.ammo(weapon.ammoId());
+        if (state.getReloadTicksRemaining() > 0 || state.getFireCooldownTicks() > 0
+                || state.getAmmoInMag() <= 0) {
+            return;
+        }
+        state.setAmmoInMag(state.getAmmoInMag() - 1);
+        state.setFireCooldownTicks(fireIntervalTicks(weapon, ctx.settings().tickRate()));
+        state.setConsecutiveShots(state.getConsecutiveShots() + 1);
+        state.setShotsFired(state.getShotsFired() + 1);
+
+        double spread = weapon.spreadDegrees()
+                + Math.min(4.0, state.getConsecutiveShots() * weapon.recoilPerShotDegrees());
+        RngStream rng = ctx.rng().stream("combat." + entity.getCode() + ".shot." + state.getShotsFired());
+        double angleOffset = (rng.nextDouble() * 2.0 - 1.0) * Math.toRadians(spread);
+        double angle = fire.aimAngle() + angleOffset;
+
+        TransformComponent transform = entity.require(TransformComponent.class);
+        ColliderComponent collider = entity.require(ColliderComponent.class);
+        double muzzleX = transform.getX() + collider.getWidth() * 0.5;
+        double muzzleY = transform.getY() + collider.getHeight() * 0.5;
+        spawnProjectile(ctx, entity.getCode(), entity.getId(), weapon.id(), ammo, muzzleX, muzzleY, angle, 1.0);
+        ctx.emitEvent(RaidEventType.PROJECTILE_FIRED,
+                new ProjectileFiredEvent(entity.getCode(), weapon.id(), angle));
+    }
+
+    private void handleReload(RoomContext ctx, GameCommand.Reload reload) {
+        PlayerSlot slot = ctx.findPlayer(reload.userCode());
+        if (slot == null || !slot.acceptSeq(reload.seq())) {
+            return;
+        }
+        SimEntity entity = ctx.world().getById(slot.getEntityId());
+        if (entity == null) {
+            return;
+        }
+        WeaponHolderComponent holder = entity.get(WeaponHolderComponent.class);
+        if (holder == null || holder.getSlots().isEmpty()) {
+            return;
+        }
+        int slotIndex = reload.weaponSlot();
+        if (slotIndex < 0 || slotIndex >= holder.getSlots().size()) {
+            slotIndex = holder.getActiveSlot();
+        }
+        WeaponState state = holder.getSlots().get(slotIndex);
+        WeaponConfig weapon = config.weapon(state.getWeaponId());
+        if (state.getReloadTicksRemaining() > 0
+                || state.getAmmoInMag() >= weapon.magazineSize()
+                || state.getReserveAmmo() <= 0) {
+            return;
+        }
+        state.setReloadTicksRemaining(weapon.reloadTicks());
+        ctx.emitEvent(RaidEventType.RELOAD,
+                new ReloadEvent(entity.getCode(), weapon.id(), weapon.reloadTicks()));
+    }
+
+    private void handleSwitchSlot(RoomContext ctx, GameCommand.SwitchSlot switchSlot) {
+        PlayerSlot slot = ctx.findPlayer(switchSlot.userCode());
+        if (slot == null || !slot.acceptSeq(switchSlot.seq())) {
+            return;
+        }
+        SimEntity entity = ctx.world().getById(slot.getEntityId());
+        if (entity == null) {
+            return;
+        }
+        WeaponHolderComponent holder = entity.get(WeaponHolderComponent.class);
+        if (holder == null) {
+            return;
+        }
+        int target = switchSlot.slot();
+        if (target < 0 || target >= holder.getSlots().size()) {
+            return;
+        }
+        WeaponState current = holder.getSlots().get(holder.getActiveSlot());
+        if (current.getReloadTicksRemaining() > 0) {
+            return;
+        }
+        holder.setActiveSlot(target);
+    }
+
+    private void finishReload(WeaponState state) {
+        WeaponConfig weapon = config.weapon(state.getWeaponId());
+        int needed = weapon.magazineSize() - state.getAmmoInMag();
+        int moved = Math.min(needed, state.getReserveAmmo());
+        state.setAmmoInMag(state.getAmmoInMag() + moved);
+        state.setReserveAmmo(state.getReserveAmmo() - moved);
+        state.setConsecutiveShots(0);
+    }
+
+    private int fireIntervalTicks(WeaponConfig weapon, int tickRate) {
+        double ticks = 60.0 * tickRate / weapon.fireRateRpm();
+        return Math.max(1, (int) Math.ceil(ticks));
+    }
+
+    private void spawnProjectile(RoomContext ctx, String ownerCode, long ownerId, String weaponId,
+                                 AmmoConfig ammo, double x, double y, double angle, double damageMultiplier) {
+        SimEntity projectile = ctx.world().spawn(EntityType.PROJECTILE);
+        projectile.put(TransformComponent.class, new TransformComponent(x, y));
+        projectile.put(VelocityComponent.class, new VelocityComponent(
+                Math.cos(angle) * ammo.velocity(), Math.sin(angle) * ammo.velocity()));
+        ProjectileComponent component = new ProjectileComponent();
+        component.setOwnerEntityId(ownerId);
+        component.setOwnerEntityCode(ownerCode);
+        component.setWeaponId(weaponId);
+        component.setDamage(config.weapon(weaponId).damage() * ammo.damageMultiplier() * damageMultiplier);
+        component.setPenetrationRemaining(ammo.penetration());
+        component.setDamageDecayPerPenetration(ammo.damageDecayPerPenetration());
+        component.setFalloffStart(ammo.falloffStart());
+        component.setFalloffPerUnit(ammo.falloffPerUnit());
+        component.setGravity(ammo.gravity());
+        component.setMaxAgeTicks(Math.max(1,
+                (int) Math.ceil(ammo.maxRange() / Math.max(1.0, ammo.velocity()) * ctx.settings().tickRate())));
+        projectile.put(ProjectileComponent.class, component);
+    }
+}

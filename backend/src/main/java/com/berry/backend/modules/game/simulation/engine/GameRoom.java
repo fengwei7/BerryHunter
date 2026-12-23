@@ -1,6 +1,9 @@
 package com.berry.backend.modules.game.simulation.engine;
 
 import com.berry.backend.modules.game.simulation.command.GameCommand;
+import com.berry.backend.modules.game.simulation.combat.CombatConfig;
+import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
+import com.berry.backend.modules.game.simulation.component.ArmorComponent;
 import com.berry.backend.modules.game.simulation.component.ColliderComponent;
 import com.berry.backend.modules.game.simulation.component.HealthComponent;
 import com.berry.backend.modules.game.simulation.component.InputComponent;
@@ -9,21 +12,29 @@ import com.berry.backend.modules.game.simulation.component.PlayerStateComponent;
 import com.berry.backend.modules.game.simulation.component.StatComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.component.VelocityComponent;
+import com.berry.backend.modules.game.simulation.component.WeaponHolderComponent;
+import com.berry.backend.modules.game.simulation.component.WeaponState;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.event.SimEventBus;
 import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEndPayload;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEventEntry;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEventPayload;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidResultSummary;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
 import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
 import com.berry.backend.modules.game.simulation.protocol.OutboundFrame;
 import com.berry.backend.modules.game.simulation.protocol.PlayerState;
+import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
 import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
 import com.berry.backend.modules.game.simulation.random.RngStreams;
 import com.berry.backend.modules.game.simulation.replay.SimulationStateHasher;
+import com.berry.backend.modules.game.simulation.system.ExplosionSystem;
 import com.berry.backend.modules.game.simulation.system.InputSystem;
 import com.berry.backend.modules.game.simulation.system.MovementPhysicsSystem;
+import com.berry.backend.modules.game.simulation.system.ProjectileSystem;
+import com.berry.backend.modules.game.simulation.system.WeaponSystem;
 import com.berry.backend.modules.game.simulation.system.RaidFlowSystem;
 import com.berry.backend.modules.game.simulation.system.SnapshotSystem;
 import com.berry.backend.modules.game.simulation.world.EntityType;
@@ -66,15 +77,27 @@ public final class GameRoom implements RoomContext {
     private final CommandQueue commandQueue;
     private final Queue<OutboundDelivery> outbound = new ConcurrentLinkedQueue<>();
     private final Map<String, PlayerSlot> players = new LinkedHashMap<>();
+    private final List<RaidEventEntry> pendingEvents = new ArrayList<>();
     private final long durationTicks;
+    private long nextEventCode = 1L;
     private RoomState state = RoomState.WAITING;
+
+    public static List<System> defaultSystems(CombatConfig combatConfig) {
+        return List.of(
+                new RaidFlowSystem(),
+                new InputSystem(),
+                new MovementPhysicsSystem(),
+                new WeaponSystem(combatConfig),
+                new ProjectileSystem(combatConfig),
+                new ExplosionSystem(combatConfig),
+                new SnapshotSystem());
+    }
 
     public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
                     MapGenerationMode mapMode, String mapSeed, int durationSeconds,
                     ConfigSnapshot config, SimulationSettings settings) {
         this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
-                TileMap.testArena(),
-                List.of(new RaidFlowSystem(), new InputSystem(), new MovementPhysicsSystem(), new SnapshotSystem()));
+                TileMap.testArena(), defaultSystems(CombatConfig.defaults()));
     }
 
     public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
@@ -132,6 +155,7 @@ public final class GameRoom implements RoomContext {
                 system.tick(this, currentTick, dt);
             }
         }
+        flushEvents();
         clock.advance();
     }
 
@@ -263,11 +287,43 @@ public final class GameRoom implements RoomContext {
         entity.put(HealthComponent.class, new HealthComponent(100, 100));
         entity.put(StatComponent.class, StatComponent.defaults());
         entity.put(PlayerStateComponent.class, new PlayerStateComponent(PlayerState.IDLE, true));
+        entity.put(ArmorComponent.class, new ArmorComponent(0, 0, false, false));
+        entity.put(WeaponHolderComponent.class, createDefaultWeaponHolder(CombatConfig.defaults()));
         PlayerSlot slot = new PlayerSlot(userCode);
         slot.setEntityId(entity.getId());
         slot.setEntityCode(entity.getCode());
         players.put(userCode, slot);
         return true;
+    }
+
+    private WeaponHolderComponent createDefaultWeaponHolder(CombatConfig combatConfig) {
+        WeaponHolderComponent holder = new WeaponHolderComponent();
+        for (String weaponId : combatConfig.defaultLoadout()) {
+            WeaponConfig weapon = combatConfig.weapon(weaponId);
+            WeaponState state = new WeaponState();
+            state.setWeaponId(weapon.id());
+            state.setAmmoInMag(weapon.magazineSize());
+            state.setReserveAmmo(weapon.reserveAmmo());
+            holder.getSlots().add(state);
+        }
+        holder.setActiveSlot(0);
+        return holder;
+    }
+
+    @Override
+    public void emitEvent(RaidEventType type, Object data) {
+        pendingEvents.add(new RaidEventEntry(type.wire(), data));
+    }
+
+    private void flushEvents() {
+        if (pendingEvents.isEmpty()) {
+            return;
+        }
+        List<RaidEventEntry> events = List.copyOf(pendingEvents);
+        pendingEvents.clear();
+        long eventCode = nextEventCode++;
+        broadcast(GameMessageType.RAID_EVENT,
+                new RaidEventPayload(eventCode, clock.tick(), events));
     }
 
     @Override

@@ -16,6 +16,7 @@ public final class TileMap {
     private final int width;
     private final int height;
     private final TileType[][] tiles;
+    private final MaterialType[][] materials;
 
     public TileMap(int width, int height) {
         if (width <= 0 || height <= 0) {
@@ -24,9 +25,11 @@ public final class TileMap {
         this.width = width;
         this.height = height;
         this.tiles = new TileType[height][width];
+        this.materials = new MaterialType[height][width];
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 tiles[y][x] = TileType.EMPTY;
+                materials[y][x] = MaterialType.CONCRETE;
             }
         }
     }
@@ -72,6 +75,19 @@ public final class TileMap {
         if (tileX >= 0 && tileX < width && tileY >= 0 && tileY < height) {
             tiles[tileY][tileX] = type;
         }
+    }
+
+    public void setMaterial(int tileX, int tileY, MaterialType material) {
+        if (tileX >= 0 && tileX < width && tileY >= 0 && tileY < height && material != null) {
+            materials[tileY][tileX] = material;
+        }
+    }
+
+    public MaterialType materialAt(int tileX, int tileY) {
+        if (tileX < 0 || tileX >= width || tileY < 0 || tileY >= height) {
+            return MaterialType.CONCRETE;
+        }
+        return materials[tileY][tileX];
     }
 
     public TileType tileAt(int tileX, int tileY) {
