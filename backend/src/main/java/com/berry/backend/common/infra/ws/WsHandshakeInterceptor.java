@@ -1,6 +1,8 @@
 package com.berry.backend.common.infra.ws;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.berry.backend.modules.system.domain.User;
+import com.berry.backend.modules.system.domain.assembler.UserDomainAssembler;
 import com.berry.backend.modules.system.entity.SysUser;
 import com.berry.backend.modules.system.mapper.SysUserMapper;
 import lombok.RequiredArgsConstructor;
@@ -47,8 +49,9 @@ public class WsHandshakeInterceptor implements HandshakeInterceptor {
             return false;
         }
         Long userId = Long.valueOf(loginId.toString());
-        SysUser user = sysUserMapper.selectById(userId);
-        if (user == null || user.isDisabled() || user.isRemoved()) {
+        SysUser userDO = sysUserMapper.selectById(userId);
+        User user = UserDomainAssembler.toUser(userDO);
+        if (user == null || !user.canLogin()) {
             log.debug("WS handshake rejected: user invalid, id={}", userId);
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
             return false;

@@ -2,15 +2,12 @@ package com.berry.backend.modules.system.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.berry.backend.common.base.BaseEntity;
-import com.berry.backend.common.constants.CommonConstants;
 import com.berry.backend.modules.system.enums.SysStatus;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 用户实体 —— 人员聚合根
- * <p>
- * 封装用户领域行为，维护用户状态与业务规则一致性
+ * 用户实体（数据库映射）
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -38,34 +35,4 @@ public class SysUser extends BaseEntity {
     private String remark;
 
     private SysStatus status = SysStatus.ENABLED;
-
-    /** 是否启用 */
-    public boolean isEnabled() {
-        return SysStatus.ENABLED == this.status;
-    }
-
-    /** 是否禁用 */
-    public boolean isDisabled() {
-        return SysStatus.DISABLED == this.status;
-    }
-
-    /** 启用账号 */
-    public void enable() {
-        this.status = SysStatus.ENABLED;
-    }
-
-    /** 禁用账号 */
-    public void disable() {
-        this.status = SysStatus.DISABLED;
-    }
-
-    /** 逻辑删除 */
-    public void remove() {
-        this.deleted = CommonConstants.DELETED_YES;
-    }
-
-    /** 是否已删除 */
-    public boolean isRemoved() {
-        return CommonConstants.DELETED_YES.equals(this.deleted);
-    }
 }
