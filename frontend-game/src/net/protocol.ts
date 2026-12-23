@@ -5,7 +5,7 @@
  */
 
 export const PROTOCOL_VERSION = 1;
-export const DEFAULT_MAP_TEMPLATE_CODE = 'test_arena';
+export const DEFAULT_MAP_TEMPLATE_CODE = 'factory';
 export const DEFAULT_EXTRACT_POINT_CODE = 'extract-default';
 export const DEFAULT_RAID_DURATION_SECONDS = 1800;
 

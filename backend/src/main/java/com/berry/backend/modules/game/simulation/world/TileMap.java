@@ -17,6 +17,10 @@ public final class TileMap {
     private final int height;
     private final TileType[][] tiles;
     private final MaterialType[][] materials;
+    private double spawnX;
+    private double spawnY;
+    private int extractPointX;
+    private int extractPointY;
 
     public TileMap(int width, int height) {
         if (width <= 0 || height <= 0) {
@@ -60,6 +64,10 @@ public final class TileMap {
         for (int y = 12; y < GROUND_ROW; y++) {
             map.setTile(4, y, TileType.LADDER);
         }
+        map.setSpawnPoint(2 * PhysicsConstants.TILE_SIZE,
+                GROUND_ROW * PhysicsConstants.TILE_SIZE - PhysicsConstants.PLAYER_HEIGHT);
+        map.setExtractPoint(45 * PhysicsConstants.TILE_SIZE,
+                GROUND_ROW * PhysicsConstants.TILE_SIZE - (int) PhysicsConstants.PLAYER_HEIGHT);
         return map;
     }
 
@@ -136,20 +144,30 @@ public final class TileMap {
         return isLadder(tx, ty);
     }
 
+    public void setSpawnPoint(double spawnX, double spawnY) {
+        this.spawnX = spawnX;
+        this.spawnY = spawnY;
+    }
+
+    public void setExtractPoint(int extractPointX, int extractPointY) {
+        this.extractPointX = extractPointX;
+        this.extractPointY = extractPointY;
+    }
+
     public double spawnX() {
-        return 2 * PhysicsConstants.TILE_SIZE;
+        return spawnX;
     }
 
     public double spawnY() {
-        return GROUND_ROW * PhysicsConstants.TILE_SIZE - PhysicsConstants.PLAYER_HEIGHT;
+        return spawnY;
     }
 
     public int extractPointX() {
-        return 45 * PhysicsConstants.TILE_SIZE;
+        return extractPointX;
     }
 
     public int extractPointY() {
-        return GROUND_ROW * PhysicsConstants.TILE_SIZE - (int) PhysicsConstants.PLAYER_HEIGHT;
+        return extractPointY;
     }
 
     /**

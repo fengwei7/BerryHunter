@@ -79,13 +79,6 @@ public final class RaidFlowSystem implements System {
     }
 
     private RaidStartPayload buildRaidStart(RoomContext ctx) {
-        TileMap map = ctx.tileMap();
-        List<ChunkPlacement> chunks = List.of(new ChunkPlacement(TileMap.TEST_ARENA_CHUNK_CODE, 0, 0));
-        List<ExtractPointInfo> extracts = List.of(new ExtractPointInfo(
-                GameDefaults.DEFAULT_EXTRACT_POINT_CODE,
-                map.extractPointX(),
-                map.extractPointY(),
-                "fixed"));
         return new RaidStartPayload(
                 GameDefaults.PROTOCOL_VERSION,
                 ctx.roomCode(),
@@ -93,9 +86,9 @@ public final class RaidFlowSystem implements System {
                 ctx.mapTemplateCode(),
                 ctx.mapMode().wire(),
                 ctx.mapSeed(),
-                map.layoutHash(),
-                chunks,
-                extracts,
+                ctx.layoutHash(),
+                ctx.chunkPlacements(),
+                ctx.extractPoints(),
                 ctx.config().version(),
                 ctx.currentTick(),
                 ctx.settings().tickRate(),

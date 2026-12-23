@@ -3,6 +3,8 @@ package com.berry.backend.modules.game.simulation.engine;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.event.SimEventBus;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ChunkPlacement;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExtractPointInfo;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
 import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
 import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
@@ -44,6 +46,12 @@ public interface RoomContext {
     World world();
 
     TileMap tileMap();
+
+    List<ChunkPlacement> chunkPlacements();
+
+    List<ExtractPointInfo> extractPoints();
+
+    String layoutHash();
 
     long currentTick();
 

@@ -18,6 +18,9 @@ import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.event.SimEventBus;
 import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
+import com.berry.backend.modules.game.simulation.protocol.GameDefaults;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ChunkPlacement;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExtractPointInfo;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEndPayload;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEventEntry;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEventPayload;
@@ -28,6 +31,8 @@ import com.berry.backend.modules.game.simulation.protocol.OutboundFrame;
 import com.berry.backend.modules.game.simulation.protocol.PlayerState;
 import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
 import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
+import com.berry.backend.modules.game.simulation.map.GeneratedMap;
+import com.berry.backend.modules.game.simulation.map.MapGenerator;
 import com.berry.backend.modules.game.simulation.random.RngStreams;
 import com.berry.backend.modules.game.simulation.replay.SimulationStateHasher;
 import com.berry.backend.modules.game.simulation.system.ExplosionSystem;
@@ -73,6 +78,9 @@ public final class GameRoom implements RoomContext {
     private final SimEventBus events = new SimEventBus();
     private final World world = new World();
     private final TileMap tileMap;
+    private final List<ChunkPlacement> chunkPlacements;
+    private final List<ExtractPointInfo> extractPoints;
+    private final String layoutHash;
     private final SystemRegistry systemRegistry;
     private final CommandQueue commandQueue;
     private final Queue<OutboundDelivery> outbound = new ConcurrentLinkedQueue<>();
@@ -97,13 +105,31 @@ public final class GameRoom implements RoomContext {
                     MapGenerationMode mapMode, String mapSeed, int durationSeconds,
                     ConfigSnapshot config, SimulationSettings settings) {
         this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
-                TileMap.testArena(), defaultSystems(CombatConfig.defaults()));
+                testArenaGeneratedMap(mapTemplateCode, mapSeed, mapMode),
+                defaultSystems(CombatConfig.defaults()));
     }
 
     public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
                     MapGenerationMode mapMode, String mapSeed, int durationSeconds,
-                    ConfigSnapshot config, SimulationSettings settings,
-                    TileMap tileMap, List<System> systems) {
+                    ConfigSnapshot config, SimulationSettings settings, GeneratedMap generatedMap) {
+        this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
+                generatedMap, defaultSystems(CombatConfig.defaults()));
+    }
+
+    private GameRoom(String roomCode, String raidCode, String mapTemplateCode,
+                     MapGenerationMode mapMode, String mapSeed, int durationSeconds,
+                     ConfigSnapshot config, SimulationSettings settings,
+                     GeneratedMap generatedMap, List<System> systems) {
+        this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
+                generatedMap.tileMap(), generatedMap.chunkPlacements(), generatedMap.extractPoints(),
+                generatedMap.layoutHash(), systems);
+    }
+
+    private GameRoom(String roomCode, String raidCode, String mapTemplateCode,
+                     MapGenerationMode mapMode, String mapSeed, int durationSeconds,
+                     ConfigSnapshot config, SimulationSettings settings,
+                     TileMap tileMap, List<ChunkPlacement> chunkPlacements,
+                     List<ExtractPointInfo> extractPoints, String layoutHash, List<System> systems) {
         this.roomCode = roomCode;
         this.raidCode = raidCode;
         this.mapTemplateCode = mapTemplateCode;
@@ -115,9 +141,24 @@ public final class GameRoom implements RoomContext {
         this.clock = new SimClock(settings.tickRate());
         this.rng = new RngStreams(RngStreams.seedFromString(mapSeed));
         this.tileMap = tileMap;
+        this.chunkPlacements = List.copyOf(chunkPlacements);
+        this.extractPoints = List.copyOf(extractPoints);
+        this.layoutHash = layoutHash;
         this.systemRegistry = new SystemRegistry(systems);
         this.commandQueue = new CommandQueue(settings.commandQueueCapacity());
         this.durationTicks = settings.durationTicks(durationSeconds);
+    }
+
+    private static GeneratedMap testArenaGeneratedMap(String mapTemplateCode, String mapSeed,
+                                                       MapGenerationMode mapMode) {
+        TileMap tileMap = TileMap.testArena();
+        List<ChunkPlacement> chunks = List.of(new ChunkPlacement(TileMap.TEST_ARENA_CHUNK_CODE, 0, 0));
+        List<ExtractPointInfo> extracts = List.of(new ExtractPointInfo(
+                GameDefaults.DEFAULT_EXTRACT_POINT_CODE,
+                tileMap.extractPointX(), tileMap.extractPointY(), "fixed"));
+        return new GeneratedMap(mapTemplateCode, mapSeed, mapMode, tileMap.layoutHash(),
+                List.of(), chunks, extracts, List.of(), List.of(),
+                new GeneratedMap.NavGraph(List.of(), List.of()), tileMap);
     }
 
     public boolean submit(GameCommand command) {
@@ -234,6 +275,21 @@ public final class GameRoom implements RoomContext {
     @Override
     public TileMap tileMap() {
         return tileMap;
+    }
+
+    @Override
+    public List<ChunkPlacement> chunkPlacements() {
+        return chunkPlacements;
+    }
+
+    @Override
+    public List<ExtractPointInfo> extractPoints() {
+        return extractPoints;
+    }
+
+    @Override
+    public String layoutHash() {
+        return layoutHash;
     }
 
     @Override

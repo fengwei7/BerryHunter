@@ -47,7 +47,7 @@ class GameSimulationEngineTest {
         SimulationSettings settings = SimulationSettings.defaults();
         GameSimulationEngine engine = new GameSimulationEngine(scheduler, settings, deliveries::add);
 
-        GameRoom room = engine.createSoloRoom("user-code-1", "test_arena",
+        GameRoom room = engine.createSoloRoom("user-code-1", "factory",
                 MapGenerationMode.STANDARD, "seed-1", 60, ConfigSnapshot.empty());
         assertEquals(1, engine.roomCount());
         scheduler.runAll();
@@ -57,7 +57,7 @@ class GameSimulationEngineTest {
         assertTrue(deliveries.stream().anyMatch(d -> d.frame().type().equals(GameMessageType.RAID_SNAPSHOT.wire())));
 
         GameException duplicate = assertThrows(GameException.class, () ->
-                engine.createSoloRoom("user-code-1", "test_arena", MapGenerationMode.STANDARD,
+                engine.createSoloRoom("user-code-1", "factory", MapGenerationMode.STANDARD,
                         "seed-2", 60, ConfigSnapshot.empty()));
         assertEquals(GameErrorCode.RAID_IN_PROGRESS.getCode(), duplicate.getCode());
 

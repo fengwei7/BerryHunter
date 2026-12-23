@@ -4,6 +4,8 @@ import com.berry.backend.modules.game.exception.GameErrorCode;
 import com.berry.backend.modules.game.exception.GameException;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
+import com.berry.backend.modules.game.simulation.map.GeneratedMap;
+import com.berry.backend.modules.game.simulation.map.MapGenerator;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
 import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
 import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
@@ -25,14 +27,21 @@ public final class GameSimulationEngine implements AutoCloseable {
     private final RoomScheduler scheduler;
     private final SimulationSettings settings;
     private final Consumer<OutboundDelivery> outboundSink;
+    private final MapGenerator mapGenerator;
     private final Map<String, GameRoom> roomsByCode = new ConcurrentHashMap<>();
     private final Map<String, String> roomCodeByUser = new ConcurrentHashMap<>();
 
     public GameSimulationEngine(RoomScheduler scheduler, SimulationSettings settings,
                                 Consumer<OutboundDelivery> outboundSink) {
+        this(scheduler, settings, outboundSink, MapGenerator.defaults());
+    }
+
+    public GameSimulationEngine(RoomScheduler scheduler, SimulationSettings settings,
+                                Consumer<OutboundDelivery> outboundSink, MapGenerator mapGenerator) {
         this.scheduler = scheduler;
         this.settings = settings;
         this.outboundSink = outboundSink;
+        this.mapGenerator = mapGenerator;
     }
 
     public GameRoom createSoloRoom(String userCode, String mapTemplateCode, MapGenerationMode mapMode,
@@ -43,8 +52,9 @@ public final class GameSimulationEngine implements AutoCloseable {
         }
         String roomCode = "room-" + UUID.randomUUID();
         String raidCode = "raid-" + UUID.randomUUID();
+        GeneratedMap generatedMap = mapGenerator.generate(mapTemplateCode, mapSeed, mapMode);
         GameRoom room = new GameRoom(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed,
-                durationSeconds, config, settings);
+                durationSeconds, config, settings, generatedMap);
         roomsByCode.put(roomCode, room);
         roomCodeByUser.put(userCode, roomCode);
         room.submit(new GameCommand.JoinRoom(userCode));
