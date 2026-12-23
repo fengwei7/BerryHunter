@@ -3,6 +3,7 @@ package com.berry.backend.modules.game.simulation.affix;
 import com.berry.backend.modules.game.simulation.stat.ModifierOp;
 import com.berry.backend.modules.game.simulation.stat.StatKey;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +17,7 @@ public final class AffixConfig {
     private final Map<String, AffixDefinition> definitions;
 
     public AffixConfig(Map<String, AffixDefinition> definitions) {
-        this.definitions = Map.copyOf(definitions);
+        this.definitions = Collections.unmodifiableMap(new LinkedHashMap<>(definitions));
     }
 
     public Map<String, AffixDefinition> definitions() {

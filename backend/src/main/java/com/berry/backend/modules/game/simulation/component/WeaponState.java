@@ -15,5 +15,6 @@ public class WeaponState {
     private int fireCooldownTicks;
     private int reloadTicksRemaining;
     private int consecutiveShots;
+    private int ticksSinceLastShot;
     private long shotsFired;
 }

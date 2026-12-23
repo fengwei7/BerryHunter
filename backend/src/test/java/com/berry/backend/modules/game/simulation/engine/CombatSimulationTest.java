@@ -13,6 +13,7 @@ import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExplosionEvent;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.PlayerSnapshot;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ProjectileFiredEvent;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidEventPayload;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidSnapshotPayload;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CombatSimulationTest {
@@ -195,6 +197,42 @@ class CombatSimulationTest {
         assertEquals("PM 手枪", snapshot.weapons().get(1).name());
         assertEquals(180.0, snapshot.walkSpeed(), 1e-6);
         assertEquals(300.0, snapshot.sprintSpeed(), 1e-6);
+    }
+
+    @Test
+    void ak_firstShotIsAccurate_thenRecoilAndSpreadGrow() {
+        GameRoom room = newRoom();
+        join(room);
+        room.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        List<ProjectileFiredEvent> first = projectileFiredEvents(tickFor(room, 1));
+        assertEquals(1, first.size());
+        assertEquals(0.0, first.get(0).angle(), 1e-9, "first AK shot should be exactly on aim");
+
+        // 冷却结束后连续第二发：仍在连发恢复窗口内，散射与向上后坐力生效
+        tickFor(room, 6);
+        room.submit(new GameCommand.Fire(USER_CODE, 2, 0, 0.0));
+        List<ProjectileFiredEvent> second = projectileFiredEvents(tickFor(room, 1));
+        assertEquals(1, second.size());
+        assertTrue(second.get(0).angle() < 0.0,
+                "second shot should climb upward from recoil, angle=" + second.get(0).angle());
+        assertFalse(Math.abs(second.get(0).angle()) < 1e-9);
+    }
+
+    private List<ProjectileFiredEvent> projectileFiredEvents(List<OutboundDelivery> deliveries) {
+        List<ProjectileFiredEvent> events = new ArrayList<>();
+        for (OutboundDelivery delivery : deliveries) {
+            if (!delivery.frame().type().equals(GameMessageType.RAID_EVENT.wire())) {
+                continue;
+            }
+            RaidEventPayload payload = (RaidEventPayload) delivery.frame().data();
+            for (var entry : payload.events()) {
+                if (entry.type().equals(RaidEventType.PROJECTILE_FIRED.wire())
+                        && entry.data() instanceof ProjectileFiredEvent event) {
+                    events.add(event);
+                }
+            }
+        }
+        return events;
     }
 
     @Test

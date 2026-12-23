@@ -357,6 +357,8 @@ export class HideoutScene extends Phaser.Scene {
       `弹匣: ${weapon.magazineSize} 发`,
       `备弹: ${weapon.reserveAmmo} 发`,
       `换弹: ${weapon.reloadSeconds.toFixed(1)}s`,
+      `连发散布: +${weapon.spreadPerShotDegrees}°/发（上限 ${weapon.maxSpreadDegrees}°）`,
+      `后坐力: ${weapon.recoilPerShotDegrees}°/发（上限 ${weapon.maxRecoilDegrees}°）`,
     ].join('  |  ');
     stats.style.cssText = 'font-size:13px;color:#dddddd;line-height:1.6;margin-bottom:6px;';
     card.appendChild(stats);

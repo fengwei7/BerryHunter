@@ -4,6 +4,7 @@ import com.berry.backend.modules.game.entity.PlayerHideout;
 import com.berry.backend.modules.game.repository.PlayerCharacterRepository;
 import com.berry.backend.modules.game.repository.PlayerHideoutRepository;
 import com.berry.backend.modules.game.service.impl.GameSaveServiceImpl;
+import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,13 +27,16 @@ class GameSaveServiceTest {
     private PlayerHideoutRepository hideoutRepository;
     @Mock
     private PlayerCharacterRepository characterRepository;
+    @Mock
+    private GameConfigService gameConfigService;
 
     private final ObjectMapper objectMapper = JsonMapper.builder().build();
     private GameSaveServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new GameSaveServiceImpl(hideoutRepository, characterRepository, objectMapper);
+        org.mockito.Mockito.lenient().when(gameConfigService.loadSnapshot()).thenReturn(ConfigSnapshot.empty());
+        service = new GameSaveServiceImpl(hideoutRepository, characterRepository, objectMapper, gameConfigService);
     }
 
     @Test

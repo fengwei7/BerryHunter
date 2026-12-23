@@ -14,6 +14,10 @@ export interface WeaponCatalogEntry {
   magazineSize: number;
   reserveAmmo: number;
   reloadSeconds: number;
+  spreadPerShotDegrees: number;
+  maxSpreadDegrees: number;
+  recoilPerShotDegrees: number;
+  maxRecoilDegrees: number;
   description: string;
   defaultCarried: boolean;
 }
@@ -29,7 +33,11 @@ export const WEAPON_CATALOG: WeaponCatalogEntry[] = [
     magazineSize: 30,
     reserveAmmo: 90,
     reloadSeconds: 1.5,
-    description: '默认主武器，中近距离火力稳定，30 发弹匣搭配 90 发备弹。',
+    spreadPerShotDegrees: 0.35,
+    maxSpreadDegrees: 4.0,
+    recoilPerShotDegrees: 0.4,
+    maxRecoilDegrees: 3.2,
+    description: '默认主武器，首发完全精准；连续开火后后坐力与散布逐步增大，停火约 0.6 秒后恢复首发精度。',
     defaultCarried: true,
   },
   {
@@ -42,6 +50,10 @@ export const WEAPON_CATALOG: WeaponCatalogEntry[] = [
     magazineSize: 8,
     reserveAmmo: 24,
     reloadSeconds: 1.0,
+    spreadPerShotDegrees: 0.45,
+    maxSpreadDegrees: 3.0,
+    recoilPerShotDegrees: 0.3,
+    maxRecoilDegrees: 1.8,
     description: '默认副武器，轻便自卫手枪，主武器换弹或近距离应急时使用。',
     defaultCarried: true,
   },

@@ -6,6 +6,7 @@ import com.berry.backend.modules.game.exception.GameErrorCode;
 import com.berry.backend.modules.game.exception.GameException;
 import com.berry.backend.modules.game.repository.PlayerCharacterRepository;
 import com.berry.backend.modules.game.repository.PlayerHideoutRepository;
+import com.berry.backend.modules.game.service.GameConfigService;
 import com.berry.backend.modules.game.service.GameSaveService;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
@@ -38,6 +39,7 @@ public class GameSaveServiceImpl implements GameSaveService {
     private final PlayerHideoutRepository hideoutRepository;
     private final PlayerCharacterRepository characterRepository;
     private final ObjectMapper objectMapper;
+    private final GameConfigService gameConfigService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -116,7 +118,7 @@ public class GameSaveServiceImpl implements GameSaveService {
         }
         List<PlayerLoadout.DeployedWeapon> selected = new ArrayList<>();
         Set<String> usedItemCodes = new HashSet<>();
-        List<String> weaponPriority = CombatConfig.defaults().defaultLoadout();
+        List<String> weaponPriority = gameConfigService.loadSnapshot().combatConfig().defaultLoadout();
         for (String weaponCode : weaponPriority) {
             if (selected.size() >= MAX_DEPLOYED_WEAPONS) {
                 break;
@@ -137,7 +139,7 @@ public class GameSaveServiceImpl implements GameSaveService {
     }
 
     private List<ItemInstance> starterItems() {
-        LootConfig loot = LootConfig.defaults();
+        LootConfig loot = gameConfigService.loadSnapshot().lootConfig();
         return List.of(
                 starterItem(loot, CombatConfig.AK74M, "starter-ak74m-1"),
                 starterItem(loot, CombatConfig.AK74M, "starter-ak74m-2"),

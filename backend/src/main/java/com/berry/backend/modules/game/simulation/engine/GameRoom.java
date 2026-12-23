@@ -95,6 +95,10 @@ public final class GameRoom implements RoomContext {
     private final int durationSeconds;
     private final int maxPlayers;
     private final ConfigSnapshot config;
+    private final CombatConfig combatConfig;
+    private final LootConfig lootConfig;
+    private final AffixConfig affixConfig;
+    private final AiConfig aiConfig;
     private final SimulationSettings settings;
     private final SimClock clock;
     private final RngStreams rng;
@@ -120,10 +124,12 @@ public final class GameRoom implements RoomContext {
     private long raidStartEpochMillis;
     private RoomEndedEvent lastRoomEndedEvent;
 
-    public static List<System> defaultSystems(CombatConfig combatConfig) {
-        LootConfig lootConfig = LootConfig.defaults();
-        AffixConfig affixConfig = AffixConfig.defaults();
-        AiConfig aiConfig = AiConfig.defaults();
+    public static List<System> defaultSystems(ConfigSnapshot config) {
+        ConfigSnapshot actual = normalizeConfig(config);
+        CombatConfig combatConfig = actual.combatConfig();
+        LootConfig lootConfig = actual.lootConfig();
+        AffixConfig affixConfig = actual.affixConfig();
+        AiConfig aiConfig = actual.aiConfig();
         WeaponSystem weaponSystem = new WeaponSystem(combatConfig);
         return List.of(
                 new RaidFlowSystem(aiConfig, combatConfig),
@@ -135,7 +141,7 @@ public final class GameRoom implements RoomContext {
                 new ExplosionSystem(combatConfig),
                 new LootInteractionSystem(lootConfig, affixConfig),
                 new CorpseLootSystem(lootConfig, affixConfig),
-                new DogTagSystem(DogTagConfig.defaults(), lootConfig, affixConfig),
+                new DogTagSystem(actual.dogTagConfig(), lootConfig, affixConfig),
                 new EndlessStreamingSystem(),
                 new SnapshotSystem(combatConfig));
     }
@@ -151,14 +157,14 @@ public final class GameRoom implements RoomContext {
                     ConfigSnapshot config, SimulationSettings settings, int maxPlayers) {
         this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
                 testArenaGeneratedMap(mapTemplateCode, mapSeed, mapMode),
-                defaultSystems(CombatConfig.defaults()), maxPlayers);
+                defaultSystems(config), maxPlayers);
     }
 
     public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
                     MapGenerationMode mapMode, String mapSeed, int durationSeconds,
                     ConfigSnapshot config, SimulationSettings settings, GeneratedMap generatedMap) {
         this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
-                generatedMap, defaultSystems(CombatConfig.defaults()), 1);
+                generatedMap, defaultSystems(config), 1);
     }
 
     public GameRoom(String roomCode, String raidCode, String mapTemplateCode,
@@ -166,7 +172,7 @@ public final class GameRoom implements RoomContext {
                     ConfigSnapshot config, SimulationSettings settings, GeneratedMap generatedMap,
                     int maxPlayers) {
         this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
-                generatedMap, defaultSystems(CombatConfig.defaults()), maxPlayers);
+                generatedMap, defaultSystems(config), maxPlayers);
     }
 
     private GameRoom(String roomCode, String raidCode, String mapTemplateCode,
@@ -193,7 +199,11 @@ public final class GameRoom implements RoomContext {
         this.mapSeed = mapSeed;
         this.durationSeconds = durationSeconds;
         this.maxPlayers = Math.max(1, maxPlayers);
-        this.config = config == null ? ConfigSnapshot.empty() : config;
+        this.config = normalizeConfig(config);
+        this.combatConfig = this.config.combatConfig();
+        this.lootConfig = this.config.lootConfig();
+        this.affixConfig = this.config.affixConfig();
+        this.aiConfig = this.config.aiConfig();
         this.settings = settings;
         this.clock = new SimClock(settings.tickRate());
         this.rng = new RngStreams(RngStreams.seedFromString(mapSeed));
@@ -210,6 +220,10 @@ public final class GameRoom implements RoomContext {
         for (System system : this.systemRegistry.systems()) {
             system.onAttach(this);
         }
+    }
+
+    private static ConfigSnapshot normalizeConfig(ConfigSnapshot config) {
+        return config == null ? ConfigSnapshot.empty() : config;
     }
 
     private static GeneratedMap testArenaGeneratedMap(String mapTemplateCode, String mapSeed,
@@ -381,8 +395,6 @@ public final class GameRoom implements RoomContext {
         for (LootAnchor anchor : appended.lootAnchors()) {
             spawnContainer(anchor);
         }
-        AiConfig aiConfig = AiConfig.defaults();
-        CombatConfig combatConfig = CombatConfig.defaults();
         for (AiSpawnAnchor anchor : appended.aiSpawns()) {
             AiEntityFactory.spawn(world, anchor.rank(), anchor.x(), anchor.y(), aiConfig, combatConfig);
         }
@@ -491,17 +503,16 @@ public final class GameRoom implements RoomContext {
         entity.put(HealthComponent.class, new HealthComponent(100, 100));
         StatComponent stat = StatComponent.defaults();
         InventoryComponent inventory = new InventoryComponent();
-        LootConfig lootDefaults = LootConfig.defaults();
-        inventory.setMaxSlots(lootDefaults.inventoryMaxSlots());
-        inventory.setMaxWeight(lootDefaults.inventoryMaxWeight());
-        PlayerStatCalculator.recompute(stat, inventory, AffixConfig.defaults());
+        inventory.setMaxSlots(lootConfig.inventoryMaxSlots());
+        inventory.setMaxWeight(lootConfig.inventoryMaxWeight());
+        PlayerStatCalculator.recompute(stat, inventory, affixConfig);
         entity.put(StatComponent.class, stat);
         entity.put(InventoryComponent.class, inventory);
         entity.put(PlayerStatsComponent.class, new PlayerStatsComponent());
         entity.put(PlayerStateComponent.class, new PlayerStateComponent(PlayerState.IDLE, true));
         entity.put(ArmorComponent.class, new ArmorComponent(0, 0, false, false));
         entity.put(WeaponHolderComponent.class,
-                WeaponHolderFactory.createFromLoadout(CombatConfig.defaults(), actualLoadout));
+                WeaponHolderFactory.createFromLoadout(combatConfig, actualLoadout));
         PlayerSlot slot = new PlayerSlot(userCode);
         slot.setEntityId(entity.getId());
         slot.setEntityCode(entity.getCode());
@@ -612,10 +623,9 @@ public final class GameRoom implements RoomContext {
         if (holder == null) {
             return List.of();
         }
-        LootConfig loot = LootConfig.defaults();
         List<ItemInstance> items = new ArrayList<>();
         for (WeaponState state : holder.getSlots()) {
-            var def = loot.item(state.getWeaponId());
+            var def = lootConfig.item(state.getWeaponId());
             String code = state.getItemInstanceCode() == null || state.getItemInstanceCode().isBlank()
                     ? "weapon-" + state.getWeaponId() : state.getItemInstanceCode();
             items.add(new ItemInstance(code, def.id(), def.name(), def.category(), def.weight(),

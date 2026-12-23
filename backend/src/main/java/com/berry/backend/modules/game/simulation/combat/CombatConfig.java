@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 战斗配置聚合（当前使用内置安全默认值，后续接入 ConfigSnapshot 配置表）。
+ * 战斗配置聚合（由配置表 combat 加载；defaults() 为配置缺失时的安全兜底）。
  */
 public final class CombatConfig {
 
@@ -41,9 +41,9 @@ public final class CombatConfig {
 
     public static CombatConfig defaults() {
         WeaponConfig ak74m = new WeaponConfig(AK74M, "AK-74M", 36, 650.0, 30, 90, 90,
-                2.0, 0.8, AMMO_545);
+                0.0, 0.35, 4.0, 0.4, 3.2, 35, AMMO_545);
         WeaponConfig pm = new WeaponConfig(PM, "PM 手枪", 18, 300.0, 8, 24, 60,
-                1.5, 0.6, AMMO_918);
+                0.25, 0.45, 3.0, 0.3, 1.8, 30, AMMO_918);
         AmmoConfig ammo545 = new AmmoConfig(AMMO_545, 900.0, 40.0, 1.0, 25.0, 15.0,
                 1500.0, 800.0, 0.001, 0.15);
         AmmoConfig ammo918 = new AmmoConfig(AMMO_918, 600.0, 35.0, 1.0, 12.0, 8.0,

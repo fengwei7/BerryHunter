@@ -67,6 +67,7 @@ public final class WeaponSystem implements System {
                 continue;
             }
             for (WeaponState state : holder.getSlots()) {
+                WeaponConfig weapon = config.weapon(state.getWeaponId());
                 if (state.getFireCooldownTicks() > 0) {
                     state.setFireCooldownTicks(state.getFireCooldownTicks() - 1);
                 }
@@ -76,7 +77,11 @@ public final class WeaponSystem implements System {
                         finishReload(state);
                     }
                 }
-                if (state.getFireCooldownTicks() > 0) {
+                if (state.getTicksSinceLastShot() < Integer.MAX_VALUE) {
+                    state.setTicksSinceLastShot(state.getTicksSinceLastShot() + 1);
+                }
+                if (state.getConsecutiveShots() > 0
+                        && state.getTicksSinceLastShot() >= Math.max(1, weapon.recoilRecoveryTicks())) {
                     state.setConsecutiveShots(0);
                 }
             }
@@ -127,16 +132,23 @@ public final class WeaponSystem implements System {
                 || state.getAmmoInMag() <= 0) {
             return;
         }
+        int burstShotIndex = state.getConsecutiveShots();
         state.setAmmoInMag(state.getAmmoInMag() - 1);
         state.setFireCooldownTicks(fireIntervalTicks(weapon, ctx.settings().tickRate()));
-        state.setConsecutiveShots(state.getConsecutiveShots() + 1);
+        state.setConsecutiveShots(burstShotIndex + 1);
+        state.setTicksSinceLastShot(0);
         state.setShotsFired(state.getShotsFired() + 1);
 
-        double spread = weapon.spreadDegrees()
-                + Math.min(4.0, state.getConsecutiveShots() * weapon.recoilPerShotDegrees());
+        // 首发散射使用 spreadDegrees（AK 为 0 -> 首发必定精准），之后按连发数叠加随机散射与向上后坐力
+        double spread = Math.min(weapon.maxSpreadDegrees(),
+                weapon.spreadDegrees() + burstShotIndex * weapon.spreadPerShotDegrees());
+        double recoilClimb = Math.min(weapon.maxRecoilDegrees(),
+                burstShotIndex * weapon.recoilPerShotDegrees());
         RngStream rng = ctx.rng().stream("combat." + entity.getCode() + ".shot." + state.getShotsFired());
-        double angleOffset = (rng.nextDouble() * 2.0 - 1.0) * Math.toRadians(spread);
-        double angle = aimAngle + angleOffset;
+        double spreadOffset = (rng.nextDouble() * 2.0 - 1.0) * Math.toRadians(spread);
+        double facing = Math.cos(aimAngle) >= 0.0 ? 1.0 : -1.0;
+        double recoilOffset = -facing * Math.toRadians(recoilClimb);
+        double angle = aimAngle + spreadOffset + recoilOffset;
 
         TransformComponent transform = entity.require(TransformComponent.class);
         ColliderComponent collider = entity.require(ColliderComponent.class);
