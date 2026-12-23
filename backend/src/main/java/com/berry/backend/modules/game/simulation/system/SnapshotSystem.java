@@ -123,7 +123,9 @@ public final class SnapshotSystem implements System {
             }
             List<ItemInstance> items = container.getState() == ContainerState.SEARCHED
                     ? List.copyOf(container.getItems()) : List.of();
-            containerSnapshots.add(new ContainerSnapshot(entity.getCode(), container.getContainerType(),
+            String containerCode = container.getContainerCode() == null || container.getContainerCode().isBlank()
+                    ? entity.getCode() : container.getContainerCode();
+            containerSnapshots.add(new ContainerSnapshot(containerCode, container.getContainerType(),
                     transform.getX(), transform.getY(), container.getState().name().toLowerCase(),
                     container.getSearchTicksRemaining(), items));
         }

@@ -1,6 +1,8 @@
 package com.berry.backend.modules.game.simulation.engine;
 
 import com.berry.backend.modules.game.simulation.command.GameCommand;
+import com.berry.backend.modules.game.simulation.combat.CombatConfig;
+import com.berry.backend.modules.game.simulation.combat.WeaponHolderFactory;
 import com.berry.backend.modules.game.simulation.component.AiComponent;
 import com.berry.backend.modules.game.simulation.component.AiRank;
 import com.berry.backend.modules.game.simulation.component.ColliderComponent;
@@ -11,6 +13,7 @@ import com.berry.backend.modules.game.simulation.component.InventoryComponent;
 import com.berry.backend.modules.game.simulation.component.PlayerComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.component.VelocityComponent;
+import com.berry.backend.modules.game.simulation.component.WeaponHolderComponent;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.item.ItemCategory;
 import com.berry.backend.modules.game.simulation.item.ItemInstance;
@@ -175,6 +178,48 @@ class LootAndDogTagSimulationTest {
         assertTrue(dogTags.stream().allMatch(i -> i.itemId().equals(LootConfig.DOG_TAG_BOSS)));
         assertTrue(dogTags.stream().allMatch(i -> !i.affixes().isEmpty()));
         assertTrue(hasEvent(deliveries, RaidEventType.DOG_TAG_DRAWN));
+    }
+
+    @Test
+    void killedAi_leavesSearchableCorpseWithWeaponsAndLoot() {
+        GameRoom room = newFactoryRoom();
+        join(room);
+        SimEntity dummy = spawnDummy(room, AiRank.SCAV, 30);
+        WeaponHolderComponent holder = WeaponHolderFactory.createDefault(CombatConfig.defaults());
+        holder.setActiveSlot(1);
+        dummy.put(WeaponHolderComponent.class, holder);
+        room.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        tickFor(room, 30);
+
+        SimEntity corpse = room.world().getByCode(dummy.getCode());
+        assertNotNull(corpse);
+        ContainerComponent container = corpse.get(ContainerComponent.class);
+        assertNotNull(container, "killed AI should become a searchable corpse container");
+        assertEquals("corpse", container.getContainerType());
+        assertEquals(ContainerState.SEARCHED, container.getState());
+        assertFalse(container.getItems().isEmpty());
+        assertTrue(container.getItems().stream().anyMatch(i -> i.itemId().equals("pm")),
+                "corpse should include the AI's active weapon");
+
+        List<OutboundDelivery> afterKill = tickFor(room, 3);
+        boolean snapshotHasCorpse = afterKill.stream()
+                .filter(d -> d.frame().type().equals(GameMessageType.RAID_SNAPSHOT.wire()))
+                .map(d -> (RaidSnapshotPayload) d.frame().data())
+                .flatMap(s -> s.containers().stream())
+                .anyMatch(c -> c.containerCode().equals(container.getContainerCode()) && !c.items().isEmpty());
+        assertTrue(snapshotHasCorpse, "snapshot should expose corpse container with items");
+
+        ItemInstance weapon = container.getItems().stream()
+                .filter(i -> i.itemId().equals("pm")).findFirst().orElseThrow();
+        int before = container.getItems().size();
+        room.submit(new GameCommand.Interact(USER_CODE, 2, weapon.itemInstanceCode(), InteractAction.PICKUP));
+        room.tick();
+        room.drainOutbound();
+        SimEntity player = room.world().getById(room.findPlayer(USER_CODE).getEntityId());
+        InventoryComponent inventory = player.require(InventoryComponent.class);
+        assertTrue(inventory.getItems().stream()
+                .anyMatch(i -> i.itemInstanceCode().equals(weapon.itemInstanceCode())));
+        assertEquals(before - 1, container.getItems().size());
     }
 
     @Test

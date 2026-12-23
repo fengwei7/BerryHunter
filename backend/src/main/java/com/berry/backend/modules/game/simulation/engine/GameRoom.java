@@ -52,6 +52,7 @@ import com.berry.backend.modules.game.simulation.map.GeneratedMap.LootAnchor;
 import com.berry.backend.modules.game.simulation.map.MapGenerator;
 import com.berry.backend.modules.game.simulation.random.RngStreams;
 import com.berry.backend.modules.game.simulation.replay.SimulationStateHasher;
+import com.berry.backend.modules.game.simulation.system.CorpseLootSystem;
 import com.berry.backend.modules.game.simulation.system.EndlessStreamingSystem;
 import com.berry.backend.modules.game.simulation.system.ExplosionSystem;
 import com.berry.backend.modules.game.simulation.system.InputSystem;
@@ -132,6 +133,7 @@ public final class GameRoom implements RoomContext {
                 new ProjectileSystem(combatConfig),
                 new ExplosionSystem(combatConfig),
                 new LootInteractionSystem(lootConfig, affixConfig),
+                new CorpseLootSystem(lootConfig, affixConfig),
                 new DogTagSystem(DogTagConfig.defaults(), lootConfig, affixConfig),
                 new EndlessStreamingSystem(),
                 new SnapshotSystem(combatConfig));

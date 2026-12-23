@@ -124,7 +124,8 @@ public final class GamePayloads {
     public record RaidEventPayload(long eventCode, long tick, List<RaidEventEntry> events) {
     }
 
-    public record ProjectileFiredEvent(String entityCode, String weaponId, double angle) {
+    public record ProjectileFiredEvent(String entityCode, String weaponId,
+                                       double originX, double originY, double angle) {
     }
 
     public record ReloadEvent(String entityCode, String weaponId, int reloadTicks) {

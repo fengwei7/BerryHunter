@@ -348,7 +348,11 @@ export class GameScene extends Phaser.Scene {
     for (const c of this.containers) {
       seen.add(c.containerCode);
       let rect = this.containerRects.get(c.containerCode);
-      const color = c.state === 'searched' ? 0x4ad94a : (c.state === 'searching' ? 0xd9b04a : 0x777777);
+      const isCorpse = c.containerType === 'corpse';
+      const hasLoot = (c.items?.length ?? 0) > 0;
+      const color = isCorpse
+        ? (hasLoot ? 0xd97a4a : 0x555555)
+        : (c.state === 'searched' ? 0x4ad94a : (c.state === 'searching' ? 0xd9b04a : 0x777777));
       if (!rect) {
         rect = this.add.rectangle(c.x, c.y, 30, 24, color).setOrigin(0, 0).setDepth(3)
           .setStrokeStyle(1, 0xeeeeee);
@@ -398,7 +402,8 @@ export class GameScene extends Phaser.Scene {
     const x = this.scale.width - 480;
     const y = 90;
     this.panelRect(x, y, 450, 360);
-    this.panelText(x + 15, y + 12, `容器 ${this.lootContainerCode}`, '#4a90d9', '18px');
+    const isCorpse = container?.containerType === 'corpse';
+    this.panelText(x + 15, y + 12, isCorpse ? '尸体（点击拾取）' : `容器 ${this.lootContainerCode}`, '#4a90d9', '18px');
     this.panelText(x + 380, y + 12, '[关闭]', '#ffaa66', '14px', () => this.closePanels());
     if (!container) {
       this.panelText(x + 15, y + 50, '离开范围或等待同步...', '#888888');
@@ -539,6 +544,31 @@ export class GameScene extends Phaser.Scene {
           duration: 500,
           onComplete: () => text.destroy(),
         });
+      } else if (event.type === 'projectile_fired') {
+        const data = event.data as {
+          entityCode?: string;
+          weaponId?: string;
+          originX: number;
+          originY: number;
+          angle: number;
+        };
+        const maxDistance = 1200;
+        const distance = this.raycastBulletDistance(data.originX, data.originY, data.angle, maxDistance);
+        const endX = data.originX + Math.cos(data.angle) * distance;
+        const endY = data.originY + Math.sin(data.angle) * distance;
+        const tracer = this.add.graphics().setDepth(8);
+        tracer.lineStyle(2, 0xffd34a, 0.9);
+        tracer.lineBetween(data.originX, data.originY, endX, endY);
+        const flash = this.add.circle(data.originX, data.originY, 4, 0xfff0b0, 0.9).setDepth(8);
+        this.tweens.add({
+          targets: [tracer, flash],
+          alpha: 0,
+          duration: 120,
+          onComplete: () => {
+            tracer.destroy();
+            flash.destroy();
+          },
+        });
       } else if (event.type === 'dog_tag_drawn') {
         const data = event.data as { itemId: string; userCode?: string };
         if (data.userCode === this.userCode) {
@@ -549,6 +579,29 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  /** 客户端仅用于曳光显示的地图射线检测：返回子弹碰到墙体/地图边界前的视觉距离 */
+  private raycastBulletDistance(x: number, y: number, angle: number, maxDistance: number): number {
+    const step = 4;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const tile = this.mapTileSize;
+    for (let d = step; d <= maxDistance; d += step) {
+      const tileX = Math.floor((x + cos * d) / tile);
+      const tileY = Math.floor((y + sin * d) / tile);
+      if (tileY < 0 || tileY >= this.mapRows.length) {
+        return d;
+      }
+      const row = this.mapRows[tileY] ?? '';
+      if (tileX < 0 || tileX >= row.length) {
+        continue;
+      }
+      if (row[tileX] === '#') {
+        return d;
+      }
+    }
+    return maxDistance;
   }
 
   private handleEnd(payload: RaidEndPayload): void {
@@ -731,8 +784,10 @@ export class GameScene extends Phaser.Scene {
     if (nearExtract) {
       this.hintText.setText(`按 F 撤离 (${nearExtract.code})`);
     } else if (nearContainer) {
-      const action = nearContainer.state === 'unsearched' ? '搜索容器'
-        : (nearContainer.state === 'searching' ? '搜索中...' : '查看/拾取');
+      const action = nearContainer.containerType === 'corpse'
+        ? '搜刮尸体'
+        : (nearContainer.state === 'unsearched' ? '搜索容器'
+          : (nearContainer.state === 'searching' ? '搜索中...' : '查看/拾取'));
       this.hintText.setText(`按 F ${action}  |  1/2 切枪  |  Tab 背包`);
     } else {
       this.hintText.setText('1/2 切枪  |  Tab 背包  |  靠近容器按 F 搜索  |  撤离点按 F 撤离');

@@ -147,7 +147,7 @@ public final class WeaponSystem implements System {
         spawnProjectile(ctx, entity.getCode(), entity.getId(), weapon.id(), ammo, muzzleX, muzzleY, angle,
                 damageMultiplier);
         ctx.emitEvent(RaidEventType.PROJECTILE_FIRED,
-                new ProjectileFiredEvent(entity.getCode(), weapon.id(), angle));
+                new ProjectileFiredEvent(entity.getCode(), weapon.id(), muzzleX, muzzleY, angle));
         double noiseRadius = Math.max(weapon.spreadDegrees() * 100.0, 500.0);
         ctx.events().publish(new NoiseEvent(muzzleX, muzzleY, noiseRadius, entity.getCode()));
     }
