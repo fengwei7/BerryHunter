@@ -1,23 +1,41 @@
 import axios, {AxiosError, AxiosInstance, AxiosRequestConfig} from 'axios';
+import {GameMessageType, type GameFrame} from '../net/protocol';
 
 /**
  * 网络抽象层（全局单例）
  *
  * 职责：
  * 1. 封装所有 HTTP 请求（自动附加 Sa-Token、Result.data 提取、统一错误处理）
- * 2. 预留 WebSocket 接口（联机阶段启用）
+ * 2. 封装游戏 WebSocket 连接（鉴权、心跳、断线重连、帧分发、发送队列）
  * 3. 提供网络状态监控
  *
- * 业务代码禁止直接调用 axios，全部通过此管理器。
+ * 业务代码禁止直接调用 axios / WebSocket，全部通过此管理器。
  */
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const WS_BASE_URL =
+  import.meta.env.VITE_WS_BASE_URL ||
+  API_BASE_URL.replace(/^http/i, 'ws') + '/ws/game';
+
+const WS_HEARTBEAT_INTERVAL_MS = 20_000;
+const WS_MAX_RECONNECT_DELAY_MS = 10_000;
+const WS_MAX_QUEUED_FRAMES = 64;
+
+export type WsListener<T = unknown> = (data: T) => void;
 
 export class NetworkManager {
   private static instance: NetworkManager;
   private http: AxiosInstance;
+
   private ws: WebSocket | null = null;
-  private wsListeners: Map<string, ((data: unknown) => void)[]> = new Map();
+  private wsListeners: Map<string, WsListener[]> = new Map();
+  private wsQueue: string[] = [];
+  private wsHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private wsReconnectAttempts = 0;
+  private wsManualClose = false;
+  private wsConnected = false;
+  private serverTimeOffset = 0;
   private _isOnline = true;
   private _latency = 0;
 
@@ -121,34 +139,200 @@ export class NetworkManager {
     return this.request<T>({ method: 'DELETE', url });
   }
 
-  // ========== WebSocket 预留接口 ==========
+  // ========== WebSocket 游戏连接 ==========
 
-  wsConnect(url: string): void {
-    console.warn(`[NetworkManager] WS connect reserved: ${url}`);
-  }
-
-  wsSend(event: string, data: unknown): void {
-    console.warn(`[NetworkManager] WS send reserved: ${event}`, data);
-  }
-
-  wsOn(event: string, callback: (data: unknown) => void): void {
-    if (!this.wsListeners.has(event)) {
-      this.wsListeners.set(event, []);
+  /**
+   * 连接游戏 WebSocket。默认使用 VITE_WS_BASE_URL 或 http 基址推导的 /ws/game，
+   * 自动从 localStorage 读取 Sa-Token 作为查询参数。
+   */
+  wsConnect(url?: string): void {
+    const token = localStorage.getItem('access_token');
+    if (!token) {
+      console.warn('[NetworkManager] WS connect skipped: missing access_token');
+      return;
     }
-    this.wsListeners.get(event)!.push(callback);
+    this.wsManualClose = false;
+    this.clearReconnectTimer();
+    this.closeExistingSocket();
+
+    const base = url || WS_BASE_URL;
+    const sep = base.includes('?') ? '&' : '?';
+    const wsUrl = `${base}${sep}token=${encodeURIComponent(token)}`;
+    try {
+      const socket = new WebSocket(wsUrl);
+      this.ws = socket;
+
+      socket.onopen = () => {
+        if (this.ws !== socket) return;
+        this.wsConnected = true;
+        this.wsReconnectAttempts = 0;
+        this.startHeartbeat();
+        this.flushQueue();
+      };
+
+      socket.onmessage = (event) => {
+        if (this.ws !== socket) return;
+        this.handleWsMessage(event.data);
+      };
+
+      socket.onerror = () => {
+        if (this.ws !== socket) return;
+        console.warn('[NetworkManager] WS error');
+      };
+
+      socket.onclose = () => {
+        if (this.ws !== socket) return;
+        this.wsConnected = false;
+        this.stopHeartbeat();
+        this.ws = null;
+        if (!this.wsManualClose) {
+          this.scheduleReconnect(url);
+        }
+      };
+    } catch (error) {
+      console.warn('[NetworkManager] WS connect failed', error);
+      this.scheduleReconnect(url);
+    }
   }
 
-  wsOff(event: string, callback: (data: unknown) => void): void {
+  wsSend(event: GameMessageType | string, data: unknown): boolean {
+    const payload = JSON.stringify({ type: event, data });
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(payload);
+      return true;
+    }
+    if (this.wsQueue.length >= WS_MAX_QUEUED_FRAMES) {
+      this.wsQueue.shift();
+    }
+    this.wsQueue.push(payload);
+    return false;
+  }
+
+  wsOn<T = unknown>(event: GameMessageType | string, callback: WsListener<T>): void {
+    const list = this.wsListeners.get(event) || [];
+    list.push(callback as WsListener);
+    this.wsListeners.set(event, list);
+  }
+
+  wsOff<T = unknown>(event: GameMessageType | string, callback: WsListener<T>): void {
     const callbacks = this.wsListeners.get(event);
     if (!callbacks) return;
-    const idx = callbacks.indexOf(callback);
+    const idx = callbacks.indexOf(callback as WsListener);
     if (idx !== -1) callbacks.splice(idx, 1);
   }
 
   wsDisconnect(): void {
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
+    this.wsManualClose = true;
+    this.clearReconnectTimer();
+    this.stopHeartbeat();
+    this.wsQueue = [];
+    this.closeExistingSocket();
+    this.wsConnected = false;
+  }
+
+  get wsIsConnected(): boolean {
+    return this.wsConnected;
+  }
+
+  /** 服务端时间 - 本地时间，用于客户端时钟偏移估算 */
+  get serverTimeDelta(): number {
+    return this.serverTimeOffset;
+  }
+
+  private handleWsMessage(raw: string): void {
+    let frame: GameFrame;
+    try {
+      frame = JSON.parse(raw) as GameFrame;
+    } catch {
+      console.warn('[NetworkManager] Invalid WS frame');
+      return;
+    }
+    if (!frame || typeof frame.type !== 'string') return;
+
+    if (frame.type === GameMessageType.Pong) {
+      const data = frame.data as { serverTime?: number } | undefined;
+      if (data?.serverTime) {
+        this.serverTimeOffset = data.serverTime - Date.now();
+        this._latency = Math.max(0, Date.now() - (data.serverTime - this.serverTimeOffset));
+      }
+      return;
+    }
+
+    const callbacks = this.wsListeners.get(frame.type);
+    if (callbacks) {
+      for (const cb of [...callbacks]) {
+        try {
+          cb(frame.data);
+        } catch (error) {
+          console.error(`[NetworkManager] WS listener error for ${frame.type}`, error);
+        }
+      }
+    }
+    const wildcard = this.wsListeners.get('*');
+    if (wildcard) {
+      for (const cb of [...wildcard]) {
+        try {
+          cb(frame);
+        } catch (error) {
+          console.error('[NetworkManager] WS wildcard listener error', error);
+        }
+      }
+    }
+  }
+
+  private flushQueue(): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    while (this.wsQueue.length > 0) {
+      const payload = this.wsQueue.shift();
+      if (payload) this.ws.send(payload);
+    }
+  }
+
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    this.wsHeartbeatTimer = setInterval(() => {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.wsSend(GameMessageType.Ping, {});
+      }
+    }, WS_HEARTBEAT_INTERVAL_MS);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.wsHeartbeatTimer) {
+      clearInterval(this.wsHeartbeatTimer);
+      this.wsHeartbeatTimer = null;
+    }
+  }
+
+  private scheduleReconnect(url?: string): void {
+    if (this.wsManualClose || this.wsReconnectTimer) return;
+    const delay = Math.min(1000 * Math.pow(2, this.wsReconnectAttempts), WS_MAX_RECONNECT_DELAY_MS);
+    this.wsReconnectAttempts += 1;
+    this.wsReconnectTimer = setTimeout(() => {
+      this.wsReconnectTimer = null;
+      this.wsConnect(url);
+    }, delay);
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.wsReconnectTimer) {
+      clearTimeout(this.wsReconnectTimer);
+      this.wsReconnectTimer = null;
+    }
+  }
+
+  private closeExistingSocket(): void {
+    if (!this.ws) return;
+    const old = this.ws;
+    this.ws = null;
+    old.onopen = null;
+    old.onmessage = null;
+    old.onerror = null;
+    old.onclose = null;
+    try {
+      old.close();
+    } catch {
+      // ignore
     }
   }
 
