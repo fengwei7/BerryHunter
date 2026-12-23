@@ -103,9 +103,40 @@ export class GameScene extends Phaser.Scene {
     this.matchmaking = !!data?.matchmaking;
     this.maxPlayers = data?.maxPlayers;
     this.roomCode = data?.roomCode;
+
+    // Phaser 会复用同一个 Scene 实例：进入新战局前必须重置全部局内状态，
+    // 否则上一局的 returningToHideout/started 等标记残留会导致结算后无法返回藏身处。
+    this.readySent = false;
+    this.started = false;
+    this.ended = false;
+    this.startPayload = null;
+    this.extractPoints = [];
+    this.mapRows = [];
+    this.mapWidthTiles = 0;
+    this.mapHeightTiles = 24;
+    this.mapTileSize = 32;
+    this.latestSnapshot = null;
+    this.selfEntityCode = '';
+    this.selfHealth = 100;
+    this.raidStartedAt = 0;
+    this.containers = [];
+    this.selfInventory = [];
     this.selfWeapons = [];
     this.activeWeaponSlot = 0;
     this.pendingSwitchSlot = null;
+    this.lootContainerCode = null;
+    this.inventoryOpen = false;
+    this.settlementTimer = null;
+    this.returningToHideout = false;
+    this.lastSentKeys = -1;
+    this.lastInputSentAt = 0;
+    this.lastFireSentAt = 0;
+    this.frameCounter = 0;
+    this.predictor = new LocalPredictor();
+    this.containerRects.clear();
+    this.remoteRects.clear();
+    this.aiRects.clear();
+    this.panelObjects = [];
   }
 
   create(): void {
@@ -376,10 +407,11 @@ export class GameScene extends Phaser.Scene {
     this.inventoryOpen = false;
   }
 
-  private panelText(x: number, y: number, text: string, color = '#eeeeee', size = '15px', onClick?: () => void): Phaser.GameObjects.Text {
+  private panelText(x: number, y: number, text: string, color = '#eeeeee', size = '15px',
+    onClick?: () => void, originX = 0, originY = 0): Phaser.GameObjects.Text {
     const t = this.add.text(x, y, text, {
       fontSize: size, fontFamily: 'monospace', color,
-    }).setScrollFactor(0).setDepth(210);
+    }).setOrigin(originX, originY).setScrollFactor(0).setDepth(210);
     if (onClick) {
       t.setInteractive({ useHandCursor: true });
       t.on('pointerdown', onClick);
@@ -665,7 +697,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.panelText(x + panelW / 2, y + panelH - 48, '[ 返回藏身处 ]', '#4ad94a', '20px', () => {
       void this.returnToHideout();
-    }).setOrigin(0.5, 0);
+    }, 0.5, 0);
     this.settlementTimer = this.time.delayedCall(10_000, () => {
       if (!this.returningToHideout) void this.returnToHideout();
     });
@@ -682,7 +714,13 @@ export class GameScene extends Phaser.Scene {
       console.warn('[GameScene] Reload save failed after raid end', e);
     }
     this.raidClient.disconnect();
-    await GameManager.getInstance().switchScene(SceneKey.HIDEOUT);
+    try {
+      await GameManager.getInstance().switchScene(SceneKey.HIDEOUT);
+    } catch (e) {
+      console.error('[GameScene] Return to hideout failed', e);
+      this.returningToHideout = false;
+      this.hintText.setText('返回藏身处失败，请重试');
+    }
   }
 
   update(time: number, delta: number): void {
