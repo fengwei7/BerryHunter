@@ -1,5 +1,6 @@
 package com.berry.backend.modules.game.simulation.system;
 
+import com.berry.backend.modules.game.simulation.component.HealthComponent;
 import com.berry.backend.modules.game.simulation.component.PlayerStateComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.component.VelocityComponent;
@@ -7,8 +8,10 @@ import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
 import com.berry.backend.modules.game.simulation.engine.RoomState;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.EntitySnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.PlayerSnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.RaidSnapshotPayload;
+import com.berry.backend.modules.game.simulation.world.EntityType;
 import com.berry.backend.modules.game.simulation.world.SimEntity;
 import com.berry.backend.modules.game.simulation.world.System;
 
@@ -59,7 +62,23 @@ public final class SnapshotSystem implements System {
                     state.isOnGround(),
                     slot.getLastProcessedSeq()));
         }
+        List<EntitySnapshot> aiSnapshots = new ArrayList<>();
+        for (SimEntity entity : ctx.world().entities()) {
+            if (entity.getType() != EntityType.AI) {
+                continue;
+            }
+            TransformComponent transform = entity.get(TransformComponent.class);
+            VelocityComponent velocity = entity.get(VelocityComponent.class);
+            PlayerStateComponent state = entity.get(PlayerStateComponent.class);
+            HealthComponent health = entity.get(HealthComponent.class);
+            if (transform == null || velocity == null || state == null || health == null) {
+                continue;
+            }
+            aiSnapshots.add(new EntitySnapshot(entity.getCode(), EntityType.AI.wire(),
+                    transform.getX(), transform.getY(), velocity.getVx(), velocity.getVy(),
+                    state.getState().wire(), state.isOnGround(), health.getCurrent()));
+        }
         ctx.broadcast(GameMessageType.RAID_SNAPSHOT,
-                new RaidSnapshotPayload(tick, java.lang.System.currentTimeMillis(), snapshots));
+                new RaidSnapshotPayload(tick, java.lang.System.currentTimeMillis(), snapshots, aiSnapshots));
     }
 }

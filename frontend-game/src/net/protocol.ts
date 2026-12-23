@@ -143,10 +143,23 @@ export interface PlayerSnapshot {
   lastProcessedSeq: number;
 }
 
+export interface EntitySnapshot {
+  entityCode: string;
+  entityType: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  state: PlayerState | string;
+  onGround: boolean;
+  health: number;
+}
+
 export interface RaidSnapshotPayload {
   tick: number;
   serverTime: number;
   players: PlayerSnapshot[];
+  ai: EntitySnapshot[];
 }
 
 export interface RaidEventPayload {
@@ -159,6 +172,37 @@ export interface RaidResultSummary {
   raidCode: string;
   status: RaidStatus | string;
   durationSeconds: number;
+  killsAi: number;
+  extractedItems: ItemInstance[];
+  lostItems: ItemInstance[];
+  dogTags: ItemInstance[];
+}
+
+export interface ItemInstance {
+  itemInstanceCode: string;
+  itemId: string;
+  name: string;
+  category: string;
+  weight: number;
+  gridWidth: number;
+  gridHeight: number;
+  affixes: AffixInstance[];
+}
+
+export interface AffixInstance {
+  affixId: string;
+  name: string;
+  flavorText: string;
+  slot: string;
+  tier: number;
+  stats: AffixStatValue[];
+}
+
+export interface AffixStatValue {
+  statKey: string;
+  op: string;
+  group: string;
+  value: number;
 }
 
 export interface RaidEndPayload {

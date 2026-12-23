@@ -17,6 +17,7 @@ import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
 import com.berry.backend.modules.game.simulation.engine.RoomState;
 import com.berry.backend.modules.game.simulation.event.EntityKilledEvent;
+import com.berry.backend.modules.game.simulation.event.NoiseEvent;
 import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
 import com.berry.backend.modules.game.simulation.protocol.GameDefaults;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.DamageEvent;
@@ -148,6 +149,7 @@ public final class ExplosionSystem implements System {
         double cy = center.getY();
         ctx.emitEvent(RaidEventType.EXPLOSION,
                 new ExplosionEvent(entity.getCode(), cx, cy, spec.radius()));
+        ctx.events().publish(new NoiseEvent(cx, cy, spec.radius() * 2.0, entity.getCode()));
 
         List<SimEntity> targets = new ArrayList<>(ctx.world().entities());
         for (SimEntity target : targets) {

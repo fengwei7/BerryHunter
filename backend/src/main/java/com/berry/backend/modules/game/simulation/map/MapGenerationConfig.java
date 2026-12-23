@@ -51,13 +51,13 @@ public final class MapGenerationConfig {
                         List.of(new PlatformSpec(6, 14, 4, TileType.SOLID)),
                         List.of(new LadderSpec(4, 12, 6)),
                         List.of(new LootAnchorSpec("loot-start-a", "drawer", 10, ground - 1, "common")),
-                        List.of(new AiSpawnSpec(9, ground - 1))),
+                        List.of()),
                 chunk("start_gate_b", ChunkRole.START, 14, h, 10, 2.0, 0,
                         List.of(new PlatformSpec(5, 14, 4, TileType.SOLID),
                                 new PlatformSpec(10, 13, 3, TileType.ONE_WAY)),
                         List.of(),
                         List.of(new LootAnchorSpec("loot-start-b", "crate", 11, ground - 1, "common")),
-                        List.of(new AiSpawnSpec(10, ground - 1))));
+                        List.of()));
         List<ChunkTemplateConfig> combatPool = List.of(
                 chunk("factory_combat_a", ChunkRole.COMBAT, 16, h, 12, 0, 0,
                         List.of(new PlatformSpec(4, 14, 4, TileType.SOLID),

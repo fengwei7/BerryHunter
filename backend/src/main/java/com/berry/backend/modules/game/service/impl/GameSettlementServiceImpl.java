@@ -1,0 +1,152 @@
+package com.berry.backend.modules.game.service.impl;
+
+import com.berry.backend.modules.game.entity.PlayerCharacter;
+import com.berry.backend.modules.game.entity.PlayerHideout;
+import com.berry.backend.modules.game.entity.RaidLog;
+import com.berry.backend.modules.game.enums.RaidLogStatus;
+import com.berry.backend.modules.game.repository.PlayerCharacterRepository;
+import com.berry.backend.modules.game.repository.PlayerHideoutRepository;
+import com.berry.backend.modules.game.repository.RaidLogRepository;
+import com.berry.backend.modules.game.service.GameSaveService;
+import com.berry.backend.modules.game.service.GameSettlementService;
+import com.berry.backend.modules.game.simulation.item.ItemInstance;
+import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
+import com.berry.backend.modules.game.simulation.protocol.RoomEndedEvent;
+import com.berry.backend.modules.system.entity.SysUser;
+import com.berry.backend.modules.system.repository.SysUserRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 战局结算持久化：幂等写 raid_log、把带出物品（含狗牌纪念收藏）写入藏身处、更新统计。
+ * 狗牌不参与永久属性成长（属性仅在局内战局中生效）。
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class GameSettlementServiceImpl implements GameSettlementService {
+
+    private static final String STATS_TOTAL_RAIDS = "totalRaids";
+    private static final String STATS_DEATHS = "deaths";
+    private static final String EMPTY_OBJECT = "{}";
+    private static final String EMPTY_ARRAY = "[]";
+
+    private final GameSaveService gameSaveService;
+    private final SysUserRepository sysUserRepository;
+    private final RaidLogRepository raidLogRepository;
+    private final PlayerHideoutRepository hideoutRepository;
+    private final PlayerCharacterRepository characterRepository;
+    private final ObjectMapper objectMapper;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void settle(RoomEndedEvent event) {
+        if (event == null || event.raidCode() == null) {
+            return;
+        }
+        if (raidLogRepository.findByRaidCode(event.raidCode()) != null) {
+            log.debug("Raid settlement already applied: raidCode={}", event.raidCode());
+            return;
+        }
+        SysUser user = sysUserRepository.findByCode(event.userCode());
+        if (user == null) {
+            log.warn("Settlement skipped, user not found: userCode={}, raidCode={}",
+                    event.userCode(), event.raidCode());
+            return;
+        }
+        RaidStatus raidStatus = RaidStatus.fromWire(event.result().status()).orElse(RaidStatus.ABORTED);
+        LocalDateTime now = LocalDateTime.now();
+        RaidLog logEntity = new RaidLog();
+        logEntity.setUserId(user.getId());
+        logEntity.setRaidCode(event.raidCode());
+        logEntity.setMapId(event.mapTemplateCode());
+        logEntity.setMapSeed(event.mapSeed());
+        logEntity.setDurationSeconds(event.result().durationSeconds());
+        logEntity.setStatus(RaidLogStatus.fromRaidStatus(raidStatus));
+        logEntity.setKillsAi(event.result().killsAi());
+        logEntity.setKillsPlayer(0);
+        logEntity.setLootValue(0L);
+        logEntity.setLootItems(writeJson(event.result().extractedItems()));
+        logEntity.setLostItems(writeJson(event.result().lostItems()));
+        logEntity.setExpGained(EMPTY_OBJECT);
+        logEntity.setConfigVersion(event.configVersion());
+        logEntity.setLayoutHash(event.layoutHash());
+        logEntity.setMapMode(event.mapMode());
+        logEntity.setCreateTime(now);
+        logEntity.setUpdateTime(now);
+        raidLogRepository.save(logEntity);
+
+        PlayerHideout hideout = gameSaveService.loadOrCreateHideout(user.getId());
+        if (!event.result().extractedItems().isEmpty()) {
+            hideout.setStashItems(appendStashItems(hideout.getStashItems(), event.result().extractedItems()));
+            hideoutRepository.save(hideout);
+        }
+        PlayerCharacter character = gameSaveService.loadOrCreateCharacter(user.getId());
+        character.setStats(updateStats(character.getStats(), raidStatus));
+        characterRepository.save(character);
+    }
+
+    private String writeJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value == null ? List.of() : value);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to serialize settlement json", e);
+        }
+    }
+
+    private String appendStashItems(String existingJson, List<ItemInstance> extractedItems) {
+        ArrayNode array;
+        try {
+            JsonNode node = existingJson == null || existingJson.isBlank()
+                    ? objectMapper.readTree(EMPTY_ARRAY) : objectMapper.readTree(existingJson);
+            if (node instanceof ArrayNode existingArray) {
+                array = existingArray;
+            } else {
+                array = objectMapper.createArrayNode();
+            }
+        } catch (Exception e) {
+            array = objectMapper.createArrayNode();
+        }
+        for (ItemInstance item : extractedItems) {
+            array.add(objectMapper.valueToTree(item));
+        }
+        try {
+            return objectMapper.writeValueAsString(array);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to serialize stash items", e);
+        }
+    }
+
+    private String updateStats(String existingJson, RaidStatus status) {
+        ObjectNode node;
+        try {
+            JsonNode parsed = existingJson == null || existingJson.isBlank()
+                    ? objectMapper.readTree(EMPTY_OBJECT) : objectMapper.readTree(existingJson);
+            if (parsed instanceof ObjectNode objectNode) {
+                node = objectNode;
+            } else {
+                node = objectMapper.createObjectNode();
+            }
+        } catch (Exception e) {
+            node = objectMapper.createObjectNode();
+        }
+        int totalRaids = node.path(STATS_TOTAL_RAIDS).asInt(0) + 1;
+        int deaths = node.path(STATS_DEATHS).asInt(0) + (status == RaidStatus.DIED ? 1 : 0);
+        node.put(STATS_TOTAL_RAIDS, totalRaids);
+        node.put(STATS_DEATHS, deaths);
+        try {
+            return objectMapper.writeValueAsString(node);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to serialize character stats", e);
+        }
+    }
+}

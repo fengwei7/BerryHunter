@@ -33,7 +33,7 @@ public final class MovementPhysicsSystem implements System {
     public void tick(RoomContext ctx, long tick, double dtSeconds) {
         TileMap map = ctx.tileMap();
         for (SimEntity entity : ctx.world().entities()) {
-            if (entity.getType() != EntityType.PLAYER) {
+            if (entity.getType() != EntityType.PLAYER && entity.getType() != EntityType.AI) {
                 continue;
             }
             TransformComponent position = entity.get(TransformComponent.class);

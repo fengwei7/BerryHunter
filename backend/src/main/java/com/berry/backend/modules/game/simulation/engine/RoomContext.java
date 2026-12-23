@@ -56,6 +56,8 @@ public interface RoomContext {
 
     List<GeneratedMap.LootAnchor> lootAnchors();
 
+    List<GeneratedMap.AiSpawnAnchor> aiSpawns();
+
     String nextItemInstanceCode();
 
     long currentTick();

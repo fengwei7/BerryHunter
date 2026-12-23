@@ -8,6 +8,7 @@ import com.berry.backend.modules.game.simulation.map.GeneratedMap;
 import com.berry.backend.modules.game.simulation.map.MapGenerator;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
 import com.berry.backend.modules.game.simulation.protocol.OutboundDelivery;
+import com.berry.backend.modules.game.simulation.protocol.RoomEndedEvent;
 import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
 import lombok.extern.slf4j.Slf4j;
 
@@ -28,20 +29,31 @@ public final class GameSimulationEngine implements AutoCloseable {
     private final SimulationSettings settings;
     private final Consumer<OutboundDelivery> outboundSink;
     private final MapGenerator mapGenerator;
+    private final Consumer<RoomEndedEvent> roomEndedHandler;
     private final Map<String, GameRoom> roomsByCode = new ConcurrentHashMap<>();
     private final Map<String, String> roomCodeByUser = new ConcurrentHashMap<>();
 
     public GameSimulationEngine(RoomScheduler scheduler, SimulationSettings settings,
                                 Consumer<OutboundDelivery> outboundSink) {
-        this(scheduler, settings, outboundSink, MapGenerator.defaults());
+        this(scheduler, settings, outboundSink, MapGenerator.defaults(), event -> {
+        });
     }
 
     public GameSimulationEngine(RoomScheduler scheduler, SimulationSettings settings,
                                 Consumer<OutboundDelivery> outboundSink, MapGenerator mapGenerator) {
+        this(scheduler, settings, outboundSink, mapGenerator, event -> {
+        });
+    }
+
+    public GameSimulationEngine(RoomScheduler scheduler, SimulationSettings settings,
+                                Consumer<OutboundDelivery> outboundSink, MapGenerator mapGenerator,
+                                Consumer<RoomEndedEvent> roomEndedHandler) {
         this.scheduler = scheduler;
         this.settings = settings;
         this.outboundSink = outboundSink;
         this.mapGenerator = mapGenerator;
+        this.roomEndedHandler = roomEndedHandler == null ? event -> {
+        } : roomEndedHandler;
     }
 
     public GameRoom createSoloRoom(String userCode, String mapTemplateCode, MapGenerationMode mapMode,
@@ -107,6 +119,7 @@ public final class GameSimulationEngine implements AutoCloseable {
                     }
                 }
                 if (room.getState().isTerminal()) {
+                    notifyEnded(room);
                     cleanup(room);
                 }
             } catch (Exception e) {
@@ -119,11 +132,24 @@ public final class GameSimulationEngine implements AutoCloseable {
                 } catch (Exception ignored) {
                     log.debug("Abort delivery failed: room={}", room.roomCode());
                 } finally {
+                    notifyEnded(room);
                     cleanup(room);
                 }
             }
         };
         scheduler.schedule(room.roomCode(), task, 0L, settings.tickPeriodNanos());
+    }
+
+    private void notifyEnded(GameRoom room) {
+        if (room.lastRoomEndedEvent() == null) {
+            return;
+        }
+        try {
+            roomEndedHandler.accept(room.lastRoomEndedEvent());
+        } catch (Exception e) {
+            log.error("Room ended handler failed: room={}, raidCode={}",
+                    room.roomCode(), room.raidCode(), e);
+        }
     }
 
     private void cleanup(GameRoom room) {

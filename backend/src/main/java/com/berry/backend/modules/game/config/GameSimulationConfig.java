@@ -2,10 +2,12 @@ package com.berry.backend.modules.game.config;
 
 import com.berry.backend.common.infra.ws.WebSocketSessionManager;
 import com.berry.backend.common.infra.ws.WsEnvelope;
+import com.berry.backend.modules.game.service.GameSettlementService;
 import com.berry.backend.modules.game.simulation.engine.GameSimulationEngine;
 import com.berry.backend.modules.game.simulation.engine.RoomScheduler;
 import com.berry.backend.modules.game.simulation.engine.SimulationSettings;
 import com.berry.backend.modules.game.simulation.engine.WorkerShardRoomScheduler;
+import com.berry.backend.modules.game.simulation.map.MapGenerator;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,9 +37,12 @@ public class GameSimulationConfig {
     @Bean(destroyMethod = "shutdown")
     public GameSimulationEngine gameSimulationEngine(RoomScheduler roomScheduler,
                                                      SimulationSettings simulationSettings,
-                                                     WebSocketSessionManager sessionManager) {
+                                                     WebSocketSessionManager sessionManager,
+                                                     GameSettlementService settlementService) {
         return new GameSimulationEngine(roomScheduler, simulationSettings,
                 delivery -> sessionManager.sendToUserCode(delivery.userCode(),
-                        new WsEnvelope(delivery.frame().type(), delivery.frame().data())));
+                        new WsEnvelope(delivery.frame().type(), delivery.frame().data())),
+                MapGenerator.defaults(),
+                settlementService::settle);
     }
 }

@@ -2,6 +2,8 @@ package com.berry.backend.modules.game.simulation.engine;
 
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.affix.AffixConfig;
+import com.berry.backend.modules.game.simulation.ai.AiConfig;
+import com.berry.backend.modules.game.simulation.ai.AiSystem;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
 import com.berry.backend.modules.game.simulation.component.ArmorComponent;
@@ -9,6 +11,7 @@ import com.berry.backend.modules.game.simulation.component.ColliderComponent;
 import com.berry.backend.modules.game.simulation.component.HealthComponent;
 import com.berry.backend.modules.game.simulation.component.InputComponent;
 import com.berry.backend.modules.game.simulation.component.InventoryComponent;
+import com.berry.backend.modules.game.simulation.component.PlayerStatsComponent;
 import com.berry.backend.modules.game.simulation.component.PlayerComponent;
 import com.berry.backend.modules.game.simulation.component.PlayerStateComponent;
 import com.berry.backend.modules.game.simulation.component.StatComponent;
@@ -35,8 +38,12 @@ import com.berry.backend.modules.game.simulation.protocol.OutboundFrame;
 import com.berry.backend.modules.game.simulation.protocol.PlayerState;
 import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
 import com.berry.backend.modules.game.simulation.protocol.RaidStatus;
+import com.berry.backend.modules.game.simulation.protocol.RoomEndedEvent;
 import com.berry.backend.modules.game.simulation.item.LootConfig;
+import com.berry.backend.modules.game.simulation.item.ItemCategory;
+import com.berry.backend.modules.game.simulation.item.ItemInstance;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap;
+import com.berry.backend.modules.game.simulation.map.GeneratedMap.AiSpawnAnchor;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap.LootAnchor;
 import com.berry.backend.modules.game.simulation.random.RngStreams;
 import com.berry.backend.modules.game.simulation.replay.SimulationStateHasher;
@@ -90,6 +97,7 @@ public final class GameRoom implements RoomContext {
     private final List<ExtractPointInfo> extractPoints;
     private final String layoutHash;
     private final List<LootAnchor> lootAnchors;
+    private final List<AiSpawnAnchor> aiSpawns;
     private final SystemRegistry systemRegistry;
     private final CommandQueue commandQueue;
     private final Queue<OutboundDelivery> outbound = new ConcurrentLinkedQueue<>();
@@ -99,15 +107,19 @@ public final class GameRoom implements RoomContext {
     private long nextEventCode = 1L;
     private long nextItemSequence = 1L;
     private RoomState state = RoomState.WAITING;
+    private RoomEndedEvent lastRoomEndedEvent;
 
     public static List<System> defaultSystems(CombatConfig combatConfig) {
         LootConfig lootConfig = LootConfig.defaults();
         AffixConfig affixConfig = AffixConfig.defaults();
+        AiConfig aiConfig = AiConfig.defaults();
+        WeaponSystem weaponSystem = new WeaponSystem(combatConfig);
         return List.of(
-                new RaidFlowSystem(),
+                new RaidFlowSystem(aiConfig, combatConfig),
                 new InputSystem(),
+                new AiSystem(aiConfig, combatConfig, weaponSystem),
                 new MovementPhysicsSystem(),
-                new WeaponSystem(combatConfig),
+                weaponSystem,
                 new ProjectileSystem(combatConfig),
                 new ExplosionSystem(combatConfig),
                 new LootInteractionSystem(lootConfig, affixConfig),
@@ -136,7 +148,7 @@ public final class GameRoom implements RoomContext {
                      GeneratedMap generatedMap, List<System> systems) {
         this(roomCode, raidCode, mapTemplateCode, mapMode, mapSeed, durationSeconds, config, settings,
                 generatedMap.tileMap(), generatedMap.chunkPlacements(), generatedMap.extractPoints(),
-                generatedMap.layoutHash(), generatedMap.lootAnchors(), systems);
+                generatedMap.layoutHash(), generatedMap.lootAnchors(), generatedMap.aiSpawns(), systems);
     }
 
     private GameRoom(String roomCode, String raidCode, String mapTemplateCode,
@@ -144,7 +156,7 @@ public final class GameRoom implements RoomContext {
                      ConfigSnapshot config, SimulationSettings settings,
                      TileMap tileMap, List<ChunkPlacement> chunkPlacements,
                      List<ExtractPointInfo> extractPoints, String layoutHash,
-                     List<LootAnchor> lootAnchors, List<System> systems) {
+                     List<LootAnchor> lootAnchors, List<AiSpawnAnchor> aiSpawns, List<System> systems) {
         this.roomCode = roomCode;
         this.raidCode = raidCode;
         this.mapTemplateCode = mapTemplateCode;
@@ -160,6 +172,7 @@ public final class GameRoom implements RoomContext {
         this.extractPoints = List.copyOf(extractPoints);
         this.layoutHash = layoutHash;
         this.lootAnchors = List.copyOf(lootAnchors);
+        this.aiSpawns = List.copyOf(aiSpawns);
         this.systemRegistry = new SystemRegistry(systems);
         this.commandQueue = new CommandQueue(settings.commandQueueCapacity());
         this.durationTicks = settings.durationTicks(durationSeconds);
@@ -317,6 +330,11 @@ public final class GameRoom implements RoomContext {
     }
 
     @Override
+    public List<AiSpawnAnchor> aiSpawns() {
+        return aiSpawns;
+    }
+
+    @Override
     public String nextItemInstanceCode() {
         return "item-" + nextItemSequence++;
     }
@@ -378,6 +396,7 @@ public final class GameRoom implements RoomContext {
         PlayerStatCalculator.recompute(stat, inventory, AffixConfig.defaults());
         entity.put(StatComponent.class, stat);
         entity.put(InventoryComponent.class, inventory);
+        entity.put(PlayerStatsComponent.class, new PlayerStatsComponent());
         entity.put(PlayerStateComponent.class, new PlayerStateComponent(PlayerState.IDLE, true));
         entity.put(ArmorComponent.class, new ArmorComponent(0, 0, false, false));
         entity.put(WeaponHolderComponent.class, createDefaultWeaponHolder(CombatConfig.defaults()));
@@ -439,8 +458,40 @@ public final class GameRoom implements RoomContext {
         }
         state = RoomState.ENDED;
         int elapsedSeconds = (int) Math.min(Integer.MAX_VALUE, clock.tick() / clock.tickRate());
-        RaidResultSummary result = new RaidResultSummary(raidCode, status.wire(), elapsedSeconds);
+        List<ItemInstance> allItems = new ArrayList<>();
+        int killsAi = 0;
+        String ownerUserCode = null;
+        for (PlayerSlot slot : players.values()) {
+            if (ownerUserCode == null) {
+                ownerUserCode = slot.getUserCode();
+            }
+            SimEntity entity = world.getById(slot.getEntityId());
+            if (entity == null) {
+                continue;
+            }
+            InventoryComponent inventory = entity.get(InventoryComponent.class);
+            if (inventory != null) {
+                allItems.addAll(inventory.getItems());
+            }
+            PlayerStatsComponent stats = entity.get(PlayerStatsComponent.class);
+            if (stats != null) {
+                killsAi += stats.getKillsAi();
+            }
+        }
+        List<ItemInstance> dogTags = allItems.stream()
+                .filter(item -> item.category() == ItemCategory.DOG_TAG).toList();
+        List<ItemInstance> extractedItems = status == RaidStatus.EXTRACTED ? List.copyOf(allItems) : List.of();
+        List<ItemInstance> lostItems = status == RaidStatus.EXTRACTED ? List.of() : List.copyOf(allItems);
+        List<ItemInstance> collectedDogTags = status == RaidStatus.EXTRACTED ? dogTags : List.of();
+        RaidResultSummary result = new RaidResultSummary(raidCode, status.wire(), elapsedSeconds,
+                killsAi, extractedItems, lostItems, collectedDogTags);
+        this.lastRoomEndedEvent = new RoomEndedEvent(roomCode, raidCode, ownerUserCode,
+                mapTemplateCode, mapSeed, mapMode.wire(), layoutHash, config.version(), result);
         broadcast(GameMessageType.RAID_END, new RaidEndPayload(roomCode, raidCode, status.wire(), result));
+    }
+
+    public RoomEndedEvent lastRoomEndedEvent() {
+        return lastRoomEndedEvent;
     }
 
     @Override

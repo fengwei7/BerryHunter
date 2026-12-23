@@ -1,7 +1,11 @@
 package com.berry.backend.modules.game.simulation.system;
 
+import com.berry.backend.modules.game.simulation.ai.AiConfig;
+import com.berry.backend.modules.game.simulation.ai.AiEntityFactory;
+import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.component.ContainerComponent;
+import com.berry.backend.modules.game.simulation.component.HealthComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
@@ -29,6 +33,14 @@ import java.util.List;
 public final class RaidFlowSystem implements System {
 
     public static final int ORDER = 10;
+
+    private final AiConfig aiConfig;
+    private final CombatConfig combatConfig;
+
+    public RaidFlowSystem(AiConfig aiConfig, CombatConfig combatConfig) {
+        this.aiConfig = aiConfig;
+        this.combatConfig = combatConfig;
+    }
 
     @Override
     public int order() {
@@ -58,8 +70,20 @@ public final class RaidFlowSystem implements System {
 
     @Override
     public void tick(RoomContext ctx, long tick, double dtSeconds) {
-        if (ctx.state() == RoomState.RUNNING && tick >= ctx.durationTicks()) {
+        if (ctx.state() != RoomState.RUNNING) {
+            return;
+        }
+        if (tick >= ctx.durationTicks()) {
             ctx.endRaid(RaidStatus.MISSING);
+            return;
+        }
+        for (PlayerSlot slot : ctx.players()) {
+            SimEntity player = ctx.world().getById(slot.getEntityId());
+            HealthComponent health = player == null ? null : player.get(HealthComponent.class);
+            if (health != null && health.getCurrent() <= 0) {
+                ctx.endRaid(RaidStatus.DIED);
+                return;
+            }
         }
     }
 
@@ -71,6 +95,7 @@ public final class RaidFlowSystem implements System {
             return;
         }
         spawnContainers(ctx);
+        spawnAi(ctx);
         ctx.markRunning();
         ctx.broadcast(GameMessageType.ROOM_STATE, buildRoomState(ctx));
         ctx.broadcast(GameMessageType.RAID_START, buildRaidStart(ctx));
@@ -85,6 +110,12 @@ public final class RaidFlowSystem implements System {
             component.setContainerType(anchor.containerType());
             component.setLootTableId(anchor.lootTableId());
             container.put(ContainerComponent.class, component);
+        }
+    }
+
+    private void spawnAi(RoomContext ctx) {
+        for (GeneratedMap.AiSpawnAnchor anchor : ctx.aiSpawns()) {
+            AiEntityFactory.spawn(ctx.world(), anchor.rank(), anchor.x(), anchor.y(), aiConfig, combatConfig);
         }
     }
 

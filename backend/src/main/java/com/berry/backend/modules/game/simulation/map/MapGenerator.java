@@ -10,6 +10,7 @@ import com.berry.backend.modules.game.simulation.map.GeneratedMap.NavEdge;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap.NavGraph;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap.NavNode;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap.PlacedChunk;
+import com.berry.backend.modules.game.simulation.component.AiRank;
 import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
 import com.berry.backend.modules.game.simulation.protocol.GameDefaults;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ChunkPlacement;
@@ -204,10 +205,13 @@ public final class MapGenerator {
                         chunk.code()));
             }
             for (AiSpawnSpec spec : chunk.aiSpawns()) {
+                AiRank rank = (chunk.role() == ChunkRole.HIGH_VALUE || chunk.role() == ChunkRole.HIDDEN)
+                        ? AiRank.RAIDER : AiRank.SCAV;
                 aiSpawns.add(new AiSpawnAnchor(
                         (offsetTiles + spec.xTiles()) * T,
-                        spec.yTiles() * T,
-                        chunk.code()));
+                        (spec.yTiles() + 1) * T - PhysicsConstants.PLAYER_HEIGHT,
+                        chunk.code(),
+                        rank));
             }
 
             String westNode = "chunk-" + chunkIndex + "-west";

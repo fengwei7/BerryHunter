@@ -55,10 +55,25 @@ public final class GamePayloads {
             long lastProcessedSeq) {
     }
 
-    public record RaidSnapshotPayload(long tick, long serverTime, List<PlayerSnapshot> players) {
+    public record EntitySnapshot(
+            String entityCode,
+            String entityType,
+            double x,
+            double y,
+            double vx,
+            double vy,
+            String state,
+            boolean onGround,
+            int health) {
     }
 
-    public record RaidResultSummary(String raidCode, String status, int durationSeconds) {
+    public record RaidSnapshotPayload(long tick, long serverTime, List<PlayerSnapshot> players,
+                                      List<EntitySnapshot> ai) {
+    }
+
+    public record RaidResultSummary(String raidCode, String status, int durationSeconds,
+                                    int killsAi, List<ItemInstance> extractedItems,
+                                    List<ItemInstance> lostItems, List<ItemInstance> dogTags) {
     }
 
     public record RaidEndPayload(String roomCode, String raidCode, String status, RaidResultSummary result) {

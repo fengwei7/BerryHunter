@@ -1,5 +1,6 @@
 package com.berry.backend.modules.game.simulation.map;
 
+import com.berry.backend.modules.game.simulation.component.AiRank;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ChunkPlacement;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExtractPointInfo;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
@@ -30,7 +31,7 @@ public record GeneratedMap(
                              double x, double y, String chunkCode) {
     }
 
-    public record AiSpawnAnchor(double x, double y, String chunkCode) {
+    public record AiSpawnAnchor(double x, double y, String chunkCode, AiRank rank) {
     }
 
     public record NavNode(String code, double x, double y, String kind) {

@@ -15,6 +15,7 @@ import com.berry.backend.modules.game.simulation.component.WeaponState;
 import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
 import com.berry.backend.modules.game.simulation.engine.RoomState;
+import com.berry.backend.modules.game.simulation.event.NoiseEvent;
 import com.berry.backend.modules.game.simulation.physics.PhysicsConstants;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ProjectileFiredEvent;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ReloadEvent;
@@ -99,6 +100,23 @@ public final class WeaponSystem implements System {
         if (slotIndex < 0 || slotIndex >= holder.getSlots().size()) {
             slotIndex = holder.getActiveSlot();
         }
+        fireEntity(ctx, entity, slotIndex, fire.aimAngle());
+    }
+
+    /**
+     * 实体开火（玩家/AI 共用，不处理客户端 seq；seq 由外部入口校验）。
+     */
+    public void fireEntity(RoomContext ctx, SimEntity entity, int slotIndex, double aimAngle) {
+        if (entity == null) {
+            return;
+        }
+        WeaponHolderComponent holder = entity.get(WeaponHolderComponent.class);
+        if (holder == null || holder.getSlots().isEmpty()) {
+            return;
+        }
+        if (slotIndex < 0 || slotIndex >= holder.getSlots().size()) {
+            slotIndex = holder.getActiveSlot();
+        }
         if (slotIndex < 0 || slotIndex >= holder.getSlots().size()) {
             return;
         }
@@ -118,7 +136,7 @@ public final class WeaponSystem implements System {
                 + Math.min(4.0, state.getConsecutiveShots() * weapon.recoilPerShotDegrees());
         RngStream rng = ctx.rng().stream("combat." + entity.getCode() + ".shot." + state.getShotsFired());
         double angleOffset = (rng.nextDouble() * 2.0 - 1.0) * Math.toRadians(spread);
-        double angle = fire.aimAngle() + angleOffset;
+        double angle = aimAngle + angleOffset;
 
         TransformComponent transform = entity.require(TransformComponent.class);
         ColliderComponent collider = entity.require(ColliderComponent.class);
@@ -130,6 +148,8 @@ public final class WeaponSystem implements System {
                 damageMultiplier);
         ctx.emitEvent(RaidEventType.PROJECTILE_FIRED,
                 new ProjectileFiredEvent(entity.getCode(), weapon.id(), angle));
+        double noiseRadius = Math.max(weapon.spreadDegrees() * 100.0, 500.0);
+        ctx.events().publish(new NoiseEvent(muzzleX, muzzleY, noiseRadius, entity.getCode()));
     }
 
     private void handleReload(RoomContext ctx, GameCommand.Reload reload) {

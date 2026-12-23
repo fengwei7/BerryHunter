@@ -7,6 +7,7 @@ import com.berry.backend.modules.game.simulation.component.AiComponent;
 import com.berry.backend.modules.game.simulation.component.AiRank;
 import com.berry.backend.modules.game.simulation.component.InventoryComponent;
 import com.berry.backend.modules.game.simulation.component.PlayerComponent;
+import com.berry.backend.modules.game.simulation.component.PlayerStatsComponent;
 import com.berry.backend.modules.game.simulation.component.StatComponent;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
 import com.berry.backend.modules.game.simulation.engine.RoomState;
@@ -19,6 +20,7 @@ import com.berry.backend.modules.game.simulation.protocol.GamePayloads.DogTagDra
 import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
 import com.berry.backend.modules.game.simulation.random.RngStream;
 import com.berry.backend.modules.game.simulation.stat.PlayerStatCalculator;
+import com.berry.backend.modules.game.simulation.world.EntityType;
 import com.berry.backend.modules.game.simulation.world.SimEntity;
 import com.berry.backend.modules.game.simulation.world.System;
 
@@ -72,6 +74,10 @@ public final class DogTagSystem implements System {
             return;
         }
         AiComponent ai = victim.get(AiComponent.class);
+        PlayerStatsComponent statsComponent = killer.get(PlayerStatsComponent.class);
+        if (statsComponent != null && victim.getType() == EntityType.AI) {
+            statsComponent.setKillsAi(statsComponent.getKillsAi() + 1);
+        }
         AiRank rank = ai == null ? AiRank.SCAV : (ai.getRank() == null ? AiRank.SCAV : ai.getRank());
         boolean boss = rank == AiRank.BOSS;
         RngStream rng = ctx.rng().stream((boss ? "gacha.boss." : "gacha.scav.") + victim.getCode());
