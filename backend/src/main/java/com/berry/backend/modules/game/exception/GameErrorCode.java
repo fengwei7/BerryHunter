@@ -15,6 +15,7 @@ public enum GameErrorCode implements ErrorCode {
     SAVE_NOT_FOUND(404, "存档不存在"),
     SAVE_VERSION_CONFLICT(409, "存档版本冲突，请刷新后重试"),
     SAVE_SYNC_FAILED(500, "存档同步失败"),
+    SAVE_INVALID_DATA(400, "存档变更数据非法"),
 
     // 战局相关
     RAID_IN_PROGRESS(409, "已有进行中的战局"),

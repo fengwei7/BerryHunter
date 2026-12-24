@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS t_game_raid_log (
     update_time      TIMESTAMP(3),
     deleted          SMALLINT    NOT NULL DEFAULT 0,
     version          INTEGER     NOT NULL DEFAULT 1,
-    CONSTRAINT uk_game_raid_log_raid UNIQUE (raid_id)
+    CONSTRAINT uk_game_raid_log_user_raid UNIQUE (user_id, raid_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_game_raid_log_user ON t_game_raid_log (user_id);

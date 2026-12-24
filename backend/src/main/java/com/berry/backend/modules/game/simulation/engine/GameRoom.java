@@ -47,6 +47,7 @@ import com.berry.backend.modules.game.simulation.item.LootConfig;
 import com.berry.backend.modules.game.simulation.item.ItemCategory;
 import com.berry.backend.modules.game.simulation.item.ItemInstance;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap;
+import com.berry.backend.modules.game.simulation.map.MapGenerationConfig;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap.AiSpawnAnchor;
 import com.berry.backend.modules.game.simulation.map.GeneratedMap.LootAnchor;
 import com.berry.backend.modules.game.simulation.map.MapGenerator;
@@ -110,12 +111,14 @@ public final class GameRoom implements RoomContext {
     private final String layoutHash;
     private final List<LootAnchor> lootAnchors;
     private final List<AiSpawnAnchor> aiSpawns;
-    private final MapGenerator mapGenerator = MapGenerator.defaults();
+    private final MapGenerator mapGenerator;
     private final SystemRegistry systemRegistry;
     private final CommandQueue commandQueue;
     private final Queue<OutboundDelivery> outbound = new ConcurrentLinkedQueue<>();
     private final Map<String, PlayerSlot> players = new LinkedHashMap<>();
     private final List<RaidEventEntry> pendingEvents = new ArrayList<>();
+    private final List<RoomEndedEvent> pendingEndedEvents = new ArrayList<>();
+    private final List<String> releasedUsers = new ArrayList<>();
     private final long durationTicks;
     private long nextEventCode = 1L;
     private long nextItemSequence = 1L;
@@ -204,6 +207,7 @@ public final class GameRoom implements RoomContext {
         this.lootConfig = this.config.lootConfig();
         this.affixConfig = this.config.affixConfig();
         this.aiConfig = this.config.aiConfig();
+        this.mapGenerator = new MapGenerator(this.config.mapGenerationConfig());
         this.settings = settings;
         this.clock = new SimClock(settings.tickRate());
         this.rng = new RngStreams(RngStreams.seedFromString(mapSeed));
@@ -543,9 +547,13 @@ public final class GameRoom implements RoomContext {
         if (slot == null) {
             return false;
         }
-        SimEntity entity = world.getById(slot.getEntityId());
-        if (entity != null) {
-            world.remove(entity);
+        releasedUsers.add(userCode);
+        // 阵亡玩家的实体保留为尸体容器，供队友继续搜刮；存活玩家主动离开才移除实体
+        if (!slot.isDead()) {
+            SimEntity entity = world.getById(slot.getEntityId());
+            if (entity != null) {
+                world.remove(entity);
+            }
         }
         return true;
     }
@@ -570,45 +578,72 @@ public final class GameRoom implements RoomContext {
             return;
         }
         state = RoomState.ENDED;
+        for (PlayerSlot slot : new ArrayList<>(players.values())) {
+            if (!slot.isSettled()) {
+                settlePlayerSlot(slot, status);
+            }
+        }
+    }
+
+    @Override
+    public void settlePlayer(String userCode, RaidStatus status) {
+        if (state.isTerminal()) {
+            return;
+        }
+        PlayerSlot slot = players.get(userCode);
+        if (slot == null || slot.isSettled()) {
+            return;
+        }
+        settlePlayerSlot(slot, status);
+    }
+
+    private void settlePlayerSlot(PlayerSlot slot, RaidStatus status) {
         int elapsedSeconds = (int) Math.min(Integer.MAX_VALUE, clock.tick() / clock.tickRate());
-        List<ItemInstance> allItems = new ArrayList<>();
+        SimEntity entity = world.getById(slot.getEntityId());
+        List<ItemInstance> playerItems = new ArrayList<>();
         int killsAi = 0;
-        String ownerUserCode = null;
-        PlayerSlot ownerSlot = null;
-        for (PlayerSlot slot : players.values()) {
-            if (ownerUserCode == null) {
-                ownerUserCode = slot.getUserCode();
-                ownerSlot = slot;
-            }
-            SimEntity entity = world.getById(slot.getEntityId());
-            if (entity == null) {
-                continue;
-            }
+        if (entity != null) {
             InventoryComponent inventory = entity.get(InventoryComponent.class);
             if (inventory != null) {
-                allItems.addAll(inventory.getItems());
+                playerItems.addAll(inventory.getItems());
             }
             PlayerStatsComponent stats = entity.get(PlayerStatsComponent.class);
             if (stats != null) {
-                killsAi += stats.getKillsAi();
+                killsAi = stats.getKillsAi();
             }
         }
-        List<ItemInstance> dogTags = allItems.stream()
-                .filter(item -> item.category() == ItemCategory.DOG_TAG).toList();
-        List<ItemInstance> extractedItems = status == RaidStatus.EXTRACTED ? List.copyOf(allItems) : List.of();
+        List<ItemInstance> extractedItems = status == RaidStatus.EXTRACTED
+                ? List.copyOf(playerItems) : List.of();
         List<ItemInstance> lostItems = new ArrayList<>();
         if (status != RaidStatus.EXTRACTED) {
-            lostItems.addAll(allItems);
-            lostItems.addAll(deployedWeaponItems(ownerSlot));
+            lostItems.addAll(playerItems);
+            lostItems.addAll(deployedWeaponItems(slot));
         }
-        List<ItemInstance> collectedDogTags = status == RaidStatus.EXTRACTED ? dogTags : List.of();
+        List<ItemInstance> collectedDogTags = status == RaidStatus.EXTRACTED
+                ? playerItems.stream().filter(item -> item.category() == ItemCategory.DOG_TAG).toList()
+                : List.of();
         RaidResultSummary result = new RaidResultSummary(raidCode, status.wire(), elapsedSeconds,
                 killsAi, extractedItems, List.copyOf(lostItems), collectedDogTags);
-        List<String> deployedWeaponCodes = ownerSlot == null ? List.of() : ownerSlot.getDeployedWeaponCodes();
-        this.lastRoomEndedEvent = new RoomEndedEvent(roomCode, raidCode, ownerUserCode,
+        RoomEndedEvent event = new RoomEndedEvent(roomCode, raidCode, slot.getUserCode(),
                 mapTemplateCode, mapSeed, mapMode.wire(), layoutHash, config.version(), result,
-                deployedWeaponCodes);
-        broadcast(GameMessageType.RAID_END, new RaidEndPayload(roomCode, raidCode, status.wire(), result));
+                slot.getDeployedWeaponCodes());
+        slot.setSettled(true);
+        pendingEndedEvents.add(event);
+        this.lastRoomEndedEvent = event;
+        sendTo(slot.getUserCode(), GameMessageType.RAID_END,
+                new RaidEndPayload(roomCode, raidCode, status.wire(), result));
+    }
+
+    public List<RoomEndedEvent> drainEndedEvents() {
+        List<RoomEndedEvent> drained = new ArrayList<>(pendingEndedEvents);
+        pendingEndedEvents.clear();
+        return drained;
+    }
+
+    public List<String> drainReleasedUsers() {
+        List<String> drained = new ArrayList<>(releasedUsers);
+        releasedUsers.clear();
+        return drained;
     }
 
     private List<ItemInstance> deployedWeaponItems(PlayerSlot slot) {

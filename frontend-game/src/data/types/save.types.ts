@@ -52,6 +52,8 @@ export interface HideoutChanges {
   rubles?: number;
   hideoutLevel?: number;
   facilityLevels?: Record<string, number>;
+  loadoutPresets?: LoadoutPreset[];
+  safeBoxSize?: number;
 }
 
 export interface PlayerSkills {

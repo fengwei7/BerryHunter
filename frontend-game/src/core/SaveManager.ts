@@ -58,6 +58,14 @@ class SaveManagerClass {
 
   // ========== 增量同步 ==========
 
+  /** 本地乐观更新（等待防抖同步期间界面立即可见） */
+  updateLocalSave(partial: Partial<HideoutData>): void {
+    if (!this.saveData) return;
+    this.saveData = { ...this.saveData, ...partial };
+    void this.cacheSave(this.saveData);
+    EventBus.emit('save_synced', this.saveData);
+  }
+
   /**
    * 触发防抖同步（藏身处操作调用）
    */

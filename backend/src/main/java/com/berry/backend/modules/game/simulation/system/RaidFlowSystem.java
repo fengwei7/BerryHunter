@@ -95,12 +95,32 @@ public final class RaidFlowSystem implements System {
             ctx.endRaid(RaidStatus.MISSING);
             return;
         }
+        // 多人模式：单人阵亡先单独结算并留尸，等队友全部死亡才结束房间
+        List<PlayerSlot> newlyDead = new ArrayList<>();
+        int aliveCount = 0;
         for (PlayerSlot slot : ctx.players()) {
             SimEntity player = ctx.world().getById(slot.getEntityId());
             HealthComponent health = player == null ? null : player.get(HealthComponent.class);
-            if (health != null && health.getCurrent() <= 0) {
+            if (health == null) {
+                continue;
+            }
+            if (health.getCurrent() <= 0) {
+                if (!slot.isDead()) {
+                    newlyDead.add(slot);
+                }
+            } else {
+                aliveCount++;
+            }
+        }
+        if (!newlyDead.isEmpty()) {
+            for (PlayerSlot slot : newlyDead) {
+                slot.setDead(true);
+                if (aliveCount > 0) {
+                    ctx.settlePlayer(slot.getUserCode(), RaidStatus.DIED);
+                }
+            }
+            if (aliveCount == 0) {
                 ctx.endRaid(RaidStatus.DIED);
-                return;
             }
         }
     }

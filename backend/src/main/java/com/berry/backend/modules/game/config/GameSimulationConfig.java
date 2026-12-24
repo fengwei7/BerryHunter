@@ -2,6 +2,7 @@ package com.berry.backend.modules.game.config;
 
 import com.berry.backend.common.infra.ws.WebSocketSessionManager;
 import com.berry.backend.common.infra.ws.WsEnvelope;
+import com.berry.backend.modules.game.service.GameConfigService;
 import com.berry.backend.modules.game.service.GameSettlementService;
 import com.berry.backend.modules.game.simulation.engine.GameSimulationEngine;
 import com.berry.backend.modules.game.simulation.engine.RoomScheduler;
@@ -38,11 +39,14 @@ public class GameSimulationConfig {
     public GameSimulationEngine gameSimulationEngine(RoomScheduler roomScheduler,
                                                      SimulationSettings simulationSettings,
                                                      WebSocketSessionManager sessionManager,
-                                                     GameSettlementService settlementService) {
+                                                     GameSettlementService settlementService,
+                                                     GameConfigService gameConfigService) {
+        MapGenerator mapGenerator = new MapGenerator(
+                gameConfigService.loadSnapshot().mapGenerationConfig());
         return new GameSimulationEngine(roomScheduler, simulationSettings,
                 delivery -> sessionManager.sendToUserCode(delivery.userCode(),
                         new WsEnvelope(delivery.frame().type(), delivery.frame().data())),
-                MapGenerator.defaults(),
+                mapGenerator,
                 settlementService::settle);
     }
 }

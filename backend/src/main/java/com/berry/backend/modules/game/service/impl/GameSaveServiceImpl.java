@@ -94,11 +94,85 @@ public class GameSaveServiceImpl implements GameSaveService {
             throw new GameException(GameErrorCode.SAVE_VERSION_CONFLICT);
         }
 
-        // TODO: MVP1 阶段简化处理，直接保存变更 JSON
-        // 后续应解析 changes JSON，逐项校验并更新
+        applyHideoutChanges(userId, current, changes);
         hideoutRepository.save(current);
 
         return hideoutRepository.findByUserId(userId);
+    }
+
+    private void applyHideoutChanges(Long userId, PlayerHideout hideout, String changesJson) {
+        if (changesJson == null || changesJson.isBlank()) {
+            return;
+        }
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(changesJson);
+        } catch (Exception e) {
+            throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+        }
+        if (!(root instanceof tools.jackson.databind.node.ObjectNode)) {
+            throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+        }
+        if (root.has("rubles")) {
+            JsonNode node = root.get("rubles");
+            if (!node.isNumber() || node.asLong() < 0) {
+                throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+            }
+            hideout.setRubles(node.asLong());
+        }
+        if (root.has("hideoutLevel")) {
+            JsonNode node = root.get("hideoutLevel");
+            if (!node.isNumber() || node.asInt() < 1) {
+                throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+            }
+            hideout.setHideoutLevel(node.asInt());
+        }
+        if (root.has("safeBoxSize")) {
+            JsonNode node = root.get("safeBoxSize");
+            if (!node.isNumber() || node.asInt() < 1) {
+                throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+            }
+            hideout.setSafeBoxSize(node.asInt());
+        }
+        if (root.has("facilityLevels")) {
+            JsonNode node = root.get("facilityLevels");
+            if (!node.isObject()) {
+                throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+            }
+            for (var entry : node.properties()) {
+                if (!entry.getValue().isNumber() || entry.getValue().asInt() < 0) {
+                    throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+                }
+            }
+            hideout.setFacilityLevels(writeJson(node));
+        }
+        if (root.has("stash")) {
+            JsonNode node = root.get("stash");
+            if (!node.isArray()) {
+                throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+            }
+            for (JsonNode item : node) {
+                if (!item.isObject() || (item.path("itemId").asText("").isBlank()
+                        && item.path("id").asText("").isBlank())) {
+                    throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+                }
+            }
+            hideout.setStashItems(writeJson(node));
+        }
+        if (root.has("loadoutPresets")) {
+            JsonNode node = root.get("loadoutPresets");
+            if (!node.isArray()) {
+                throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+            }
+            for (JsonNode preset : node) {
+                if (!preset.isObject() || preset.path("id").asText("").isBlank()
+                        || !preset.path("items").isArray()) {
+                    throw new GameException(GameErrorCode.SAVE_INVALID_DATA);
+                }
+            }
+            hideout.setLoadoutPresets(writeJson(node));
+        }
+        log.debug("Hideout sync applied: userId={}, fields={}", userId, root.properties().size());
     }
 
     @Override
@@ -116,14 +190,91 @@ public class GameSaveServiceImpl implements GameSaveService {
         if (!(root instanceof ArrayNode array)) {
             return new PlayerLoadout(List.of());
         }
+        var combatConfig = gameConfigService.loadSnapshot().combatConfig();
+        List<PlayerLoadout.DeployedWeapon> selected = selectFromActivePreset(
+                hideout.getLoadoutPresets(), array, combatConfig);
+        if (selected.isEmpty()) {
+            selected = selectAutoByPriority(array, combatConfig.defaultLoadout());
+        }
+        return new PlayerLoadout(selected);
+    }
+
+    private List<PlayerLoadout.DeployedWeapon> selectFromActivePreset(String presetsJson,
+                                                                     ArrayNode stash,
+                                                                     CombatConfig combatConfig) {
+        if (presetsJson == null || presetsJson.isBlank()) {
+            return List.of();
+        }
+        JsonNode presets;
+        try {
+            presets = objectMapper.readTree(presetsJson);
+        } catch (Exception e) {
+            return List.of();
+        }
+        if (!(presets instanceof ArrayNode presetArray)) {
+            return List.of();
+        }
+        for (JsonNode preset : presetArray) {
+            if (!"active".equals(preset.path("id").asText(""))) {
+                continue;
+            }
+            JsonNode items = preset.path("items");
+            if (!items.isArray()) {
+                return List.of();
+            }
+            List<PlayerLoadout.DeployedWeapon> selected = new ArrayList<>();
+            Set<String> usedItemCodes = new HashSet<>();
+            for (JsonNode entry : items) {
+                if (selected.size() >= MAX_DEPLOYED_WEAPONS) {
+                    break;
+                }
+                String requestedCode = entry.path("id").asText("");
+                if (requestedCode.isBlank()) {
+                    requestedCode = entry.path("itemInstanceCode").asText("");
+                }
+                String requestedWeapon = entry.path("itemId").asText("");
+                JsonNode matched = findStashItem(stash, requestedCode, requestedWeapon);
+                if (matched == null) {
+                    continue;
+                }
+                String weaponCode = matched.path("itemId").asText("");
+                String itemCode = itemInstanceCode(matched);
+                if (!combatConfig.hasWeapon(weaponCode) || itemCode.isBlank()
+                        || !usedItemCodes.add(itemCode)) {
+                    continue;
+                }
+                selected.add(new PlayerLoadout.DeployedWeapon(weaponCode, itemCode));
+            }
+            return selected;
+        }
+        return List.of();
+    }
+
+    private JsonNode findStashItem(ArrayNode stash, String itemCode, String weaponCode) {
+        for (JsonNode item : stash) {
+            if (!itemCode.isBlank() && !itemCode.equals(itemInstanceCode(item))) {
+                continue;
+            }
+            String itemId = item.path("itemId").asText("");
+            if (!weaponCode.isBlank() && !weaponCode.equals(itemId)) {
+                continue;
+            }
+            if (itemId.isBlank()) {
+                continue;
+            }
+            return item;
+        }
+        return null;
+    }
+
+    private List<PlayerLoadout.DeployedWeapon> selectAutoByPriority(ArrayNode stash, List<String> weaponPriority) {
         List<PlayerLoadout.DeployedWeapon> selected = new ArrayList<>();
         Set<String> usedItemCodes = new HashSet<>();
-        List<String> weaponPriority = gameConfigService.loadSnapshot().combatConfig().defaultLoadout();
         for (String weaponCode : weaponPriority) {
             if (selected.size() >= MAX_DEPLOYED_WEAPONS) {
                 break;
             }
-            for (JsonNode item : array) {
+            for (JsonNode item : stash) {
                 if (!weaponCode.equals(item.path("itemId").asText(""))) {
                     continue;
                 }
@@ -135,7 +286,7 @@ public class GameSaveServiceImpl implements GameSaveService {
                 break;
             }
         }
-        return new PlayerLoadout(selected);
+        return selected;
     }
 
     private List<ItemInstance> starterItems() {

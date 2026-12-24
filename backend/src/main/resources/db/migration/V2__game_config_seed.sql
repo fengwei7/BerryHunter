@@ -566,3 +566,575 @@ VALUES
 $config$::jsonb,
      'system', now(), 'system', now(), 0, 1)
 ON CONFLICT (config_name) DO NOTHING;
+
+INSERT INTO t_game_config_version
+    (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
+VALUES
+    ('map_generation', '2026-12-24-1', NULL, $config$
+{
+  "templates": {
+    "factory": {
+      "code": "factory",
+      "minChunks": 8,
+      "maxChunks": 14,
+      "heightTiles": 24,
+      "groundRow": 18,
+      "hiddenBranchChance": 0.2,
+      "endlessInitialChunks": 8,
+      "pools": {
+        "START": [
+          {
+            "code": "start_gate_a",
+            "role": "START",
+            "widthTiles": 14,
+            "heightTiles": 24,
+            "weight": 10,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 6,
+                "yTiles": 14,
+                "widthTiles": 4,
+                "type": "SOLID"
+              }
+            ],
+            "ladders": [
+              {
+                "xTiles": 4,
+                "yTiles": 12,
+                "heightTiles": 6
+              }
+            ],
+            "lootAnchors": [
+              {
+                "id": "loot-start-a",
+                "containerType": "drawer",
+                "xTiles": 10,
+                "yTiles": 17,
+                "lootTableId": "common"
+              }
+            ],
+            "aiSpawns": [],
+            "spawnOffsetTiles": 2.0,
+            "extractOffsetTiles": 0.0
+          },
+          {
+            "code": "start_gate_b",
+            "role": "START",
+            "widthTiles": 14,
+            "heightTiles": 24,
+            "weight": 10,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 5,
+                "yTiles": 14,
+                "widthTiles": 4,
+                "type": "SOLID"
+              },
+              {
+                "xTiles": 10,
+                "yTiles": 13,
+                "widthTiles": 3,
+                "type": "ONE_WAY"
+              }
+            ],
+            "ladders": [],
+            "lootAnchors": [
+              {
+                "id": "loot-start-b",
+                "containerType": "crate",
+                "xTiles": 11,
+                "yTiles": 17,
+                "lootTableId": "common"
+              }
+            ],
+            "aiSpawns": [],
+            "spawnOffsetTiles": 2.0,
+            "extractOffsetTiles": 0.0
+          }
+        ],
+        "COMBAT": [
+          {
+            "code": "factory_combat_a",
+            "role": "COMBAT",
+            "widthTiles": 16,
+            "heightTiles": 24,
+            "weight": 12,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 4,
+                "yTiles": 14,
+                "widthTiles": 4,
+                "type": "SOLID"
+              },
+              {
+                "xTiles": 9,
+                "yTiles": 15,
+                "widthTiles": 4,
+                "type": "ONE_WAY"
+              }
+            ],
+            "ladders": [
+              {
+                "xTiles": 12,
+                "yTiles": 12,
+                "heightTiles": 6
+              }
+            ],
+            "lootAnchors": [
+              {
+                "id": "loot-combat-a",
+                "containerType": "weapon_box",
+                "xTiles": 12,
+                "yTiles": 17,
+                "lootTableId": "military"
+              }
+            ],
+            "aiSpawns": [
+              {
+                "xTiles": 7,
+                "yTiles": 17
+              },
+              {
+                "xTiles": 13,
+                "yTiles": 17
+              }
+            ],
+            "spawnOffsetTiles": 0.0,
+            "extractOffsetTiles": 0.0
+          },
+          {
+            "code": "factory_combat_b",
+            "role": "COMBAT",
+            "widthTiles": 18,
+            "heightTiles": 24,
+            "weight": 10,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 3,
+                "yTiles": 13,
+                "widthTiles": 5,
+                "type": "SOLID"
+              },
+              {
+                "xTiles": 9,
+                "yTiles": 11,
+                "widthTiles": 5,
+                "type": "SOLID"
+              },
+              {
+                "xTiles": 14,
+                "yTiles": 15,
+                "widthTiles": 3,
+                "type": "ONE_WAY"
+              }
+            ],
+            "ladders": [
+              {
+                "xTiles": 8,
+                "yTiles": 10,
+                "heightTiles": 8
+              }
+            ],
+            "lootAnchors": [
+              {
+                "id": "loot-combat-b",
+                "containerType": "locker",
+                "xTiles": 14,
+                "yTiles": 17,
+                "lootTableId": "common"
+              }
+            ],
+            "aiSpawns": [
+              {
+                "xTiles": 6,
+                "yTiles": 17
+              },
+              {
+                "xTiles": 15,
+                "yTiles": 17
+              }
+            ],
+            "spawnOffsetTiles": 0.0,
+            "extractOffsetTiles": 0.0
+          },
+          {
+            "code": "factory_combat_c",
+            "role": "COMBAT",
+            "widthTiles": 16,
+            "heightTiles": 24,
+            "weight": 8,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 5,
+                "yTiles": 14,
+                "widthTiles": 5,
+                "type": "SOLID"
+              },
+              {
+                "xTiles": 11,
+                "yTiles": 12,
+                "widthTiles": 4,
+                "type": "SOLID"
+              }
+            ],
+            "ladders": [],
+            "lootAnchors": [
+              {
+                "id": "loot-combat-c",
+                "containerType": "ammo_box",
+                "xTiles": 12,
+                "yTiles": 17,
+                "lootTableId": "ammo"
+              }
+            ],
+            "aiSpawns": [
+              {
+                "xTiles": 8,
+                "yTiles": 17
+              }
+            ],
+            "spawnOffsetTiles": 0.0,
+            "extractOffsetTiles": 0.0
+          }
+        ],
+        "HIGH_VALUE": [
+          {
+            "code": "factory_vault_a",
+            "role": "HIGH_VALUE",
+            "widthTiles": 16,
+            "heightTiles": 24,
+            "weight": 10,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 5,
+                "yTiles": 14,
+                "widthTiles": 6,
+                "type": "SOLID"
+              },
+              {
+                "xTiles": 10,
+                "yTiles": 11,
+                "widthTiles": 4,
+                "type": "SOLID"
+              }
+            ],
+            "ladders": [
+              {
+                "xTiles": 4,
+                "yTiles": 11,
+                "heightTiles": 7
+              }
+            ],
+            "lootAnchors": [
+              {
+                "id": "loot-vault-a1",
+                "containerType": "safe",
+                "xTiles": 11,
+                "yTiles": 17,
+                "lootTableId": "rare"
+              },
+              {
+                "id": "loot-vault-a2",
+                "containerType": "weapon_box",
+                "xTiles": 12,
+                "yTiles": 12,
+                "lootTableId": "rare"
+              }
+            ],
+            "aiSpawns": [
+              {
+                "xTiles": 8,
+                "yTiles": 17
+              },
+              {
+                "xTiles": 13,
+                "yTiles": 17
+              }
+            ],
+            "spawnOffsetTiles": 0.0,
+            "extractOffsetTiles": 0.0
+          }
+        ],
+        "CONNECTOR": [
+          {
+            "code": "factory_corridor_a",
+            "role": "CONNECTOR",
+            "widthTiles": 12,
+            "heightTiles": 24,
+            "weight": 10,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 4,
+                "yTiles": 15,
+                "widthTiles": 4,
+                "type": "ONE_WAY"
+              }
+            ],
+            "ladders": [],
+            "lootAnchors": [
+              {
+                "id": "loot-conn-a",
+                "containerType": "drawer",
+                "xTiles": 7,
+                "yTiles": 17,
+                "lootTableId": "common"
+              }
+            ],
+            "aiSpawns": [
+              {
+                "xTiles": 6,
+                "yTiles": 17
+              }
+            ],
+            "spawnOffsetTiles": 0.0,
+            "extractOffsetTiles": 0.0
+          },
+          {
+            "code": "factory_corridor_b",
+            "role": "CONNECTOR",
+            "widthTiles": 12,
+            "heightTiles": 24,
+            "weight": 10,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 6,
+                "yTiles": 14,
+                "widthTiles": 3,
+                "type": "SOLID"
+              }
+            ],
+            "ladders": [],
+            "lootAnchors": [
+              {
+                "id": "loot-conn-b",
+                "containerType": "crate",
+                "xTiles": 8,
+                "yTiles": 17,
+                "lootTableId": "common"
+              }
+            ],
+            "aiSpawns": [
+              {
+                "xTiles": 5,
+                "yTiles": 17
+              }
+            ],
+            "spawnOffsetTiles": 0.0,
+            "extractOffsetTiles": 0.0
+          }
+        ],
+        "HIDDEN": [
+          {
+            "code": "factory_secret_a",
+            "role": "HIDDEN",
+            "widthTiles": 12,
+            "heightTiles": 24,
+            "weight": 10,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 2,
+                "yTiles": 15,
+                "widthTiles": 3,
+                "type": "SOLID"
+              },
+              {
+                "xTiles": 7,
+                "yTiles": 14,
+                "widthTiles": 3,
+                "type": "SOLID"
+              }
+            ],
+            "ladders": [],
+            "lootAnchors": [
+              {
+                "id": "loot-secret-a1",
+                "containerType": "safe",
+                "xTiles": 8,
+                "yTiles": 17,
+                "lootTableId": "rare"
+              }
+            ],
+            "aiSpawns": [
+              {
+                "xTiles": 6,
+                "yTiles": 17
+              }
+            ],
+            "spawnOffsetTiles": 0.0,
+            "extractOffsetTiles": 0.0
+          }
+        ],
+        "END": [
+          {
+            "code": "factory_exit_a",
+            "role": "END",
+            "widthTiles": 14,
+            "heightTiles": 24,
+            "weight": 10,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 4,
+                "yTiles": 14,
+                "widthTiles": 4,
+                "type": "SOLID"
+              }
+            ],
+            "ladders": [],
+            "lootAnchors": [
+              {
+                "id": "loot-exit-a",
+                "containerType": "crate",
+                "xTiles": 7,
+                "yTiles": 17,
+                "lootTableId": "common"
+              }
+            ],
+            "aiSpawns": [
+              {
+                "xTiles": 6,
+                "yTiles": 17
+              }
+            ],
+            "spawnOffsetTiles": 0.0,
+            "extractOffsetTiles": 11.0
+          },
+          {
+            "code": "factory_exit_b",
+            "role": "END",
+            "widthTiles": 14,
+            "heightTiles": 24,
+            "weight": 10,
+            "entries": [
+              "WEST",
+              "EAST"
+            ],
+            "exits": [
+              "WEST",
+              "EAST"
+            ],
+            "platforms": [
+              {
+                "xTiles": 3,
+                "yTiles": 14,
+                "widthTiles": 4,
+                "type": "SOLID"
+              }
+            ],
+            "ladders": [
+              {
+                "xTiles": 9,
+                "yTiles": 12,
+                "heightTiles": 6
+              }
+            ],
+            "lootAnchors": [
+              {
+                "id": "loot-exit-b",
+                "containerType": "drawer",
+                "xTiles": 5,
+                "yTiles": 17,
+                "lootTableId": "common"
+              }
+            ],
+            "aiSpawns": [
+              {
+                "xTiles": 8,
+                "yTiles": 17
+              }
+            ],
+            "spawnOffsetTiles": 0.0,
+            "extractOffsetTiles": 11.0
+          }
+        ]
+      },
+      "midRoleWeights": {
+        "COMBAT": 0.55,
+        "HIGH_VALUE": 0.15,
+        "CONNECTOR": 0.3
+      }
+    }
+  }
+}
+$config$::jsonb,
+     'system', now(), 'system', now(), 0, 1)
+ON CONFLICT (config_name) DO NOTHING;

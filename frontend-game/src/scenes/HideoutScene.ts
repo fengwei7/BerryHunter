@@ -5,12 +5,17 @@ import {SaveManager} from '../core/SaveManager';
 import {hideoutStore} from '../stores/hideout.store';
 import {playerStore} from '../stores/player.store';
 import {
+  ACTIVE_PRESET_ID,
   MAX_RAID_WEAPONS,
   WEAPON_CATALOG,
+  buildActivePreset,
   countStashWeapons,
-  selectAutomaticLoadout,
+  selectRequestedLoadout,
+  weaponInstanceCode,
+  type AutomaticLoadoutSlot,
   type WeaponCatalogEntry,
 } from '../config/weapon.catalog';
+import type {LoadoutPreset} from '../data/types/save.types';
 import {resolveItemName, type StashDisplayItem} from '../config/item.catalog';
 
 /**
@@ -100,7 +105,8 @@ export class HideoutScene extends Phaser.Scene {
       color: '#888888',
     });
 
-    const automaticLoadout = selectAutomaticLoadout((saveData?.stash ?? []) as StashDisplayItem[]);
+    const automaticLoadout = selectRequestedLoadout(
+      (saveData?.stash ?? []) as StashDisplayItem[], saveData?.loadoutPresets ?? []);
     const loadoutSummary = automaticLoadout.length > 0
       ? automaticLoadout.map((slot) => slot.weapon.name).join(' / ')
       : '无可用武器';
@@ -262,7 +268,7 @@ export class HideoutScene extends Phaser.Scene {
     ]));
 
     const weaponCounts = countStashWeapons(stash);
-    const automatic = selectAutomaticLoadout(stash);
+    const automatic = selectRequestedLoadout(stash, saveData?.loadoutPresets ?? []);
     const weaponSummary = WEAPON_CATALOG
       .map((weapon) => `${weapon.name} ×${weaponCounts[weapon.code] ?? 0}`)
       .join(' / ');
@@ -309,35 +315,101 @@ export class HideoutScene extends Phaser.Scene {
   private renderLoadout(body: HTMLDivElement): void {
     const saveData = SaveManager.getSaveData();
     const stash = (saveData?.stash ?? []) as StashDisplayItem[];
-    const counts = countStashWeapons(stash);
-    const automatic = selectAutomaticLoadout(stash);
+    const presets: LoadoutPreset[] = saveData?.loadoutPresets ?? [];
+    const requested = selectRequestedLoadout(stash, presets);
     const carriedSlotByCode = new Map<string, number>();
-    automatic.forEach((slot, index) => carriedSlotByCode.set(slot.weapon.code, index));
+    requested.forEach((slot, index) => carriedSlotByCode.set(slot.weapon.code, index));
+    const activePreset = presets.find((preset) => preset.id === ACTIVE_PRESET_ID);
 
     const intro = document.createElement('div');
-    intro.textContent = '出击时服务端会从仓库自动带入最多 2 把武器（优先 AK-74M，其次 PM 手枪）；进入战局后按 1 / 2 切换武器，按 R 换弹。';
+    intro.textContent = '点击下方仓库武器可自定义带入武器（最多 2 把，顺序即槽位顺序）；不选择时按 AK-74M → PM 手枪优先级自动带入。进入战局后按 1 / 2 切换武器，按 R 换弹。';
     intro.style.cssText = 'font-size:13px;color:#aaaaaa;line-height:1.6;';
     body.appendChild(intro);
 
-    const stockLines = WEAPON_CATALOG.map((weapon) => {
-      const carriedSlot = carriedSlotByCode.get(weapon.code);
-      const count = counts[weapon.code] ?? 0;
-      return `${weapon.name} ×${count}${carriedSlot != null ? ` — 本次带入槽位 ${carriedSlot + 1}` : ''}`;
-    });
-    stockLines.push(automatic.length > 0
-      ? '阵亡/迷失：本次带入武器从仓库扣除；撤离：保留带入武器并存入战利品。'
-      : '仓库中没有可用武器，当前无法出击（后续开放商人购买补货）。');
-    body.appendChild(this.createPanelSection('仓库武器库存', stockLines));
+    const stockSection = document.createElement('div');
+    const stockTitle = document.createElement('div');
+    stockTitle.textContent = `选择出击武器（当前：${activePreset ? '自定义配装' : '自动推荐'}）`;
+    stockTitle.style.cssText = 'margin-bottom:8px;font-size:15px;color:#4ad94a;font-weight:bold;';
+    stockSection.appendChild(stockTitle);
+
+    const weaponInstances = stash.filter((item) => WEAPON_CATALOG.some((weapon) => weapon.code === (item.itemId || '')));
+    if (weaponInstances.length === 0) {
+      const empty = document.createElement('div');
+      empty.textContent = '仓库中没有可用武器，当前无法出击。';
+      empty.style.cssText = 'padding:10px;border:1px dashed #444;color:#d94a4a;font-size:13px;';
+      stockSection.appendChild(empty);
+    } else {
+      const selectedCodes = new Set(requested.map((slot) => weaponInstanceCode(slot.item)));
+      for (const item of weaponInstances) {
+        const weapon = WEAPON_CATALOG.find((entry) => entry.code === (item.itemId || ''));
+        if (!weapon) continue;
+        const instanceCode = weaponInstanceCode(item);
+        const selected = selectedCodes.has(instanceCode);
+        const slotIndex = requested.findIndex((slot) => weaponInstanceCode(slot.item) === instanceCode);
+        const row = document.createElement('div');
+        row.textContent = `${selected ? '☑' : '☐'} ${weapon.name}  [${instanceCode}]`
+          + (selected && slotIndex >= 0 ? ` — 槽位 ${slotIndex + 1}` : '')
+          + (selected ? '' : ' — 点击选择');
+        row.style.cssText = `padding:8px 10px;margin-bottom:6px;border:1px solid ${selected ? '#4a90d9' : '#333'};background:#1b1b1b;color:${selected ? '#4a90d9' : '#dddddd'};font-size:13px;cursor:pointer;`;
+        row.addEventListener('click', () => {
+          this.toggleActiveLoadoutWeapon(stash, presets, requested, item, body);
+        });
+        stockSection.appendChild(row);
+      }
+    }
+
+    if (activePreset) {
+      const resetBtn = document.createElement('div');
+      resetBtn.textContent = '[ 恢复自动推荐配装 ]';
+      resetBtn.style.cssText = 'margin-top:4px;padding:4px 0;font-size:13px;color:#ffaa66;cursor:pointer;';
+      resetBtn.addEventListener('click', () => {
+        const nextPresets = presets.filter((preset) => preset.id !== ACTIVE_PRESET_ID);
+        hideoutStore.getState().setLoadoutPresets(nextPresets);
+        body.innerHTML = '';
+        this.renderLoadout(body);
+      });
+      stockSection.appendChild(resetBtn);
+    }
+    stockSection.appendChild(this.createPanelSection('损耗规则', [
+      '阵亡/迷失：本次带入武器从仓库扣除；撤离：保留带入武器并存入战利品。',
+    ]));
+    body.appendChild(stockSection);
 
     WEAPON_CATALOG.forEach((weapon) => {
       body.appendChild(this.createWeaponCard(weapon, carriedSlotByCode.get(weapon.code)));
     });
 
-    const presets = saveData?.loadoutPresets ?? [];
-    body.appendChild(this.createPanelSection('自定义配装预设', [
-      `已保存预设: ${presets.length} 个`,
-      '自定义配装/仓库手动选择将在后续版本开放（当前按仓库库存自动带入）。',
+    body.appendChild(this.createPanelSection('配装说明', [
+      `已保存配装预设: ${presets.length} 个（其中 active 为当前出击配装）`,
+      '仓库/配装修改会在离开藏身处时立即同步到服务端。',
     ]));
+  }
+
+  private toggleActiveLoadoutWeapon(stash: StashDisplayItem[], presets: LoadoutPreset[],
+    requested: AutomaticLoadoutSlot[], item: StashDisplayItem, body: HTMLDivElement): void {
+    const code = weaponInstanceCode(item);
+    const selected = requested.map((slot) => weaponInstanceCode(slot.item));
+    let nextSelected: string[];
+    if (selected.includes(code)) {
+      nextSelected = selected.filter((entry) => entry !== code);
+    } else {
+      if (selected.length >= MAX_RAID_WEAPONS) return;
+      nextSelected = [...selected, code];
+    }
+    const nextSlots: AutomaticLoadoutSlot[] = [];
+    for (const selectedCode of nextSelected) {
+      const matchedItem = stash.find((candidate) => weaponInstanceCode(candidate) === selectedCode);
+      if (!matchedItem) continue;
+      const weapon = WEAPON_CATALOG.find((entry) => entry.code === (matchedItem.itemId || ''));
+      if (weapon) nextSlots.push({weapon, item: matchedItem});
+    }
+    const nextPresets = presets.filter((preset) => preset.id !== ACTIVE_PRESET_ID);
+    if (nextSlots.length > 0) {
+      nextPresets.push(buildActivePreset(nextSlots));
+    }
+    hideoutStore.getState().setLoadoutPresets(nextPresets);
+    body.innerHTML = '';
+    this.renderLoadout(body);
   }
 
   private createWeaponCard(weapon: WeaponCatalogEntry, carriedSlot?: number): HTMLDivElement {

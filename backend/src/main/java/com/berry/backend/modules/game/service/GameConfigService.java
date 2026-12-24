@@ -25,4 +25,7 @@ public interface GameConfigService extends IService<GameConfigVersion> {
      * 加载不可变配置快照（房间开局时绑定，整局不变）
      */
     ConfigSnapshot loadSnapshot();
+
+    /** 重新从数据库加载并解析全部配置表到缓存 */
+    void refreshCache();
 }

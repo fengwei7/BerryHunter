@@ -763,6 +763,10 @@ export class GameScene extends Phaser.Scene {
     } catch (e) {
       console.warn('[GameScene] Reload save failed after raid end', e);
     }
+    // 主动离场（含多人阵亡后离开）：先通知服务端离开，阵亡槽位保留尸体并释放用户房间映射
+    if (this.started) {
+      this.raidClient.leaveRoom();
+    }
     this.raidClient.disconnect();
     try {
       await GameManager.getInstance().switchScene(SceneKey.HIDEOUT);

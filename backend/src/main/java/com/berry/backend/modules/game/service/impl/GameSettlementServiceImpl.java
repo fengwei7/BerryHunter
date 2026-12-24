@@ -54,14 +54,15 @@ public class GameSettlementServiceImpl implements GameSettlementService {
         if (event == null || event.raidCode() == null) {
             return;
         }
-        if (raidLogRepository.findByRaidCode(event.raidCode()) != null) {
-            log.debug("Raid settlement already applied: raidCode={}", event.raidCode());
-            return;
-        }
         SysUser user = sysUserRepository.findByCode(event.userCode());
         if (user == null) {
             log.warn("Settlement skipped, user not found: userCode={}, raidCode={}",
                     event.userCode(), event.raidCode());
+            return;
+        }
+        if (raidLogRepository.findByUserIdAndRaidCode(user.getId(), event.raidCode()) != null) {
+            log.debug("Raid settlement already applied: userId={}, raidCode={}",
+                    user.getId(), event.raidCode());
             return;
         }
         RaidStatus raidStatus = RaidStatus.fromWire(event.result().status()).orElse(RaidStatus.ABORTED);

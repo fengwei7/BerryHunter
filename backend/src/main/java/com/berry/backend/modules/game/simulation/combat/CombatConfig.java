@@ -66,6 +66,10 @@ public final class CombatConfig {
                 List.of(AK74M, PM), 5.0, 0.2, 0.25);
     }
 
+    public boolean hasWeapon(String id) {
+        return weapons.containsKey(id);
+    }
+
     public WeaponConfig weapon(String id) {
         WeaponConfig config = weapons.get(id);
         if (config == null) {

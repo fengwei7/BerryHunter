@@ -14,6 +14,8 @@ public final class PlayerSlot {
     private long lastProcessedSeq;
     private boolean ready;
     private boolean connected = true;
+    private boolean dead;
+    private boolean settled;
     private List<String> deployedWeaponCodes = new ArrayList<>();
 
     public PlayerSlot(String userCode) {
@@ -73,6 +75,22 @@ public final class PlayerSlot {
 
     public void setDeployedWeaponCodes(List<String> deployedWeaponCodes) {
         this.deployedWeaponCodes = deployedWeaponCodes == null ? new ArrayList<>() : new ArrayList<>(deployedWeaponCodes);
+    }
+
+    public boolean isDead() {
+        return dead;
+    }
+
+    public void setDead(boolean dead) {
+        this.dead = dead;
+    }
+
+    public boolean isSettled() {
+        return settled;
+    }
+
+    public void setSettled(boolean settled) {
+        this.settled = settled;
     }
 
     public boolean isConnected() {

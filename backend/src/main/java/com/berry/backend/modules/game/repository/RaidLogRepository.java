@@ -22,4 +22,13 @@ public class RaidLogRepository extends BaseRepository<RaidLogMapper, RaidLog> {
                         .eq(RaidLog::getRaidCode, raidCode)
                         .last("LIMIT 1"));
     }
+
+    /** 结算幂等按（用户 + 战局）判定：多人同战局每个玩家各自一条日志 */
+    public RaidLog findByUserIdAndRaidCode(Long userId, String raidCode) {
+        return mapper.selectOne(
+                Wrappers.<RaidLog>lambdaQuery()
+                        .eq(RaidLog::getUserId, userId)
+                        .eq(RaidLog::getRaidCode, raidCode)
+                        .last("LIMIT 1"));
+    }
 }

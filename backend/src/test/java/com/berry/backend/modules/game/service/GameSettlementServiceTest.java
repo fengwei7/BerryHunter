@@ -60,7 +60,7 @@ class GameSettlementServiceTest {
         user.setId(101L);
         user.setCode("user-code-1");
         when(sysUserRepository.findByCode("user-code-1")).thenReturn(user);
-        when(raidLogRepository.findByRaidCode("raid-1")).thenReturn(null);
+        when(raidLogRepository.findByUserIdAndRaidCode(101L, "raid-1")).thenReturn(null);
         PlayerHideout hideout = new PlayerHideout();
         hideout.setId(1L);
         hideout.setUserId(101L);
@@ -97,7 +97,7 @@ class GameSettlementServiceTest {
         verify(characterRepository).save(character);
 
         // 幂等：第二次直接跳过
-        when(raidLogRepository.findByRaidCode("raid-1")).thenReturn(saved);
+        when(raidLogRepository.findByUserIdAndRaidCode(101L, "raid-1")).thenReturn(saved);
         service.settle(event);
         verify(raidLogRepository, times(1)).save(any(RaidLog.class));
     }
@@ -108,7 +108,7 @@ class GameSettlementServiceTest {
         user.setId(102L);
         user.setCode("user-code-2");
         when(sysUserRepository.findByCode("user-code-2")).thenReturn(user);
-        when(raidLogRepository.findByRaidCode("raid-2")).thenReturn(null);
+        when(raidLogRepository.findByUserIdAndRaidCode(102L, "raid-2")).thenReturn(null);
         PlayerHideout hideout = new PlayerHideout();
         hideout.setId(2L);
         hideout.setUserId(102L);
@@ -134,5 +134,60 @@ class GameSettlementServiceTest {
         assertFalse(hideout.getStashItems().contains("starter-ak74m-1"));
         assertTrue(hideout.getStashItems().contains("starter-pm-1"));
         verify(hideoutRepository).save(hideout);
+    }
+
+    @Test
+    void settle_multiplePlayersSameRaidWritePerUserLogsAndStashes() {
+        SysUser userA = new SysUser();
+        userA.setId(201L);
+        userA.setCode("user-a");
+        SysUser userB = new SysUser();
+        userB.setId(202L);
+        userB.setCode("user-b");
+        when(sysUserRepository.findByCode("user-a")).thenReturn(userA);
+        when(sysUserRepository.findByCode("user-b")).thenReturn(userB);
+        when(raidLogRepository.findByUserIdAndRaidCode(201L, "raid-shared")).thenReturn(null);
+        when(raidLogRepository.findByUserIdAndRaidCode(202L, "raid-shared")).thenReturn(null);
+
+        PlayerHideout hideoutA = new PlayerHideout();
+        hideoutA.setId(11L);
+        hideoutA.setStashItems("[]");
+        PlayerHideout hideoutB = new PlayerHideout();
+        hideoutB.setId(12L);
+        hideoutB.setStashItems("[]");
+        when(gameSaveService.loadOrCreateHideout(201L)).thenReturn(hideoutA);
+        when(gameSaveService.loadOrCreateHideout(202L)).thenReturn(hideoutB);
+        PlayerCharacter charA = new PlayerCharacter();
+        charA.setId(21L);
+        charA.setStats("{}");
+        PlayerCharacter charB = new PlayerCharacter();
+        charB.setId(22L);
+        charB.setStats("{}");
+        when(gameSaveService.loadOrCreateCharacter(201L)).thenReturn(charA);
+        when(gameSaveService.loadOrCreateCharacter(202L)).thenReturn(charB);
+
+        ItemInstance itemA = new ItemInstance("item-a", "gold_chain", "金链",
+                ItemCategory.VALUABLE, 0.5, 1, 1, List.of());
+        ItemInstance itemB = new ItemInstance("item-b", "hard_drive", "硬盘",
+                ItemCategory.VALUABLE, 0.3, 1, 1, List.of());
+        RoomEndedEvent eventA = new RoomEndedEvent("room-s", "raid-shared", "user-a",
+                "factory", "seed", "standard", "layout", "cfg",
+                new RaidResultSummary("raid-shared", "extracted", 60, 1,
+                        List.of(itemA), List.of(), List.of()), List.of());
+        RoomEndedEvent eventB = new RoomEndedEvent("room-s", "raid-shared", "user-b",
+                "factory", "seed", "standard", "layout", "cfg",
+                new RaidResultSummary("raid-shared", "extracted", 60, 2,
+                        List.of(itemB), List.of(), List.of()), List.of());
+
+        service.settle(eventA);
+        service.settle(eventB);
+
+        verify(raidLogRepository, times(2)).save(any(RaidLog.class));
+        assertTrue(hideoutA.getStashItems().contains("item-a"));
+        assertTrue(hideoutB.getStashItems().contains("item-b"));
+        verify(hideoutRepository).save(hideoutA);
+        verify(hideoutRepository).save(hideoutB);
+        verify(characterRepository).save(charA);
+        verify(characterRepository).save(charB);
     }
 }

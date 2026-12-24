@@ -132,4 +132,32 @@ class GameConfigServiceTest {
         assertEquals(36, snapshot.combatConfig().weapon("ak74m").damage());
         assertEquals(0.0, snapshot.combatConfig().weapon("ak74m").spreadDegrees(), 1e-9);
     }
+
+    @Test
+    void refreshCache_parsesMapGenerationTable() {
+        String chunk = """
+                {"code":"start_a","role":"START","widthTiles":12,"heightTiles":24,"weight":10,
+                 "entries":["WEST","EAST"],"exits":["WEST","EAST"],
+                 "platforms":[{"xTiles":4,"yTiles":14,"widthTiles":4,"type":"SOLID"}],
+                 "ladders":[{"xTiles":2,"yTiles":12,"heightTiles":6}],
+                 "lootAnchors":[{"id":"loot-a","containerType":"crate","xTiles":8,"yTiles":17,"lootTableId":"common"}],
+                 "aiSpawns":[{"xTiles":6,"yTiles":17}],
+                 "spawnOffsetTiles":2.0,"extractOffsetTiles":0.0}
+                """;
+        String map = """
+                {"templates":{"test_map":{"minChunks":2,"maxChunks":3,"heightTiles":24,"groundRow":18,
+                  "hiddenBranchChance":0.1,"endlessInitialChunks":2,
+                  "pools":{"START":[%s],"END":[%s],"COMBAT":[%s]},
+                  "midRoleWeights":{"COMBAT":1.0}}}}
+                """.formatted(chunk, chunk.replace("start_a", "end_a").replace("START", "END"),
+                chunk.replace("start_a", "combat_a").replace("START", "COMBAT"));
+        when(configRepository.findAll()).thenReturn(List.of(row("map_generation", "m1", map)));
+        GameConfigServiceImpl service = new GameConfigServiceImpl(configRepository, objectMapper);
+
+        ConfigSnapshot snapshot = service.loadSnapshot();
+
+        assertTrue(snapshot.mapGenerationConfig().hasTemplate("test_map"));
+        assertEquals("start_a", snapshot.mapGenerationConfig().template("test_map")
+                .pool(com.berry.backend.modules.game.simulation.map.ChunkRole.START).get(0).code());
+    }
 }

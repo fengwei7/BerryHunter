@@ -5,6 +5,7 @@ import com.berry.backend.modules.game.simulation.ai.AiConfig;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.dogtag.DogTagConfig;
 import com.berry.backend.modules.game.simulation.item.LootConfig;
+import com.berry.backend.modules.game.simulation.map.MapGenerationConfig;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -26,15 +27,18 @@ public final class ConfigSnapshot {
     private final AffixConfig affixConfig;
     private final AiConfig aiConfig;
     private final DogTagConfig dogTagConfig;
+    private final MapGenerationConfig mapGenerationConfig;
 
     public ConfigSnapshot(String version, Map<String, String> tableVersions, Map<String, String> rawTables) {
         this(version, tableVersions, rawTables, CombatConfig.defaults(), LootConfig.defaults(),
-                AffixConfig.defaults(), AiConfig.defaults(), DogTagConfig.defaults());
+                AffixConfig.defaults(), AiConfig.defaults(), DogTagConfig.defaults(),
+                MapGenerationConfig.defaults());
     }
 
     public ConfigSnapshot(String version, Map<String, String> tableVersions, Map<String, String> rawTables,
                           CombatConfig combatConfig, LootConfig lootConfig, AffixConfig affixConfig,
-                          AiConfig aiConfig, DogTagConfig dogTagConfig) {
+                          AiConfig aiConfig, DogTagConfig dogTagConfig,
+                          MapGenerationConfig mapGenerationConfig) {
         this.version = version == null || version.isBlank() ? EMPTY_VERSION : version;
         this.tableVersions = Collections.unmodifiableMap(new LinkedHashMap<>(tableVersions));
         this.rawTables = Collections.unmodifiableMap(new LinkedHashMap<>(rawTables));
@@ -43,6 +47,8 @@ public final class ConfigSnapshot {
         this.affixConfig = affixConfig == null ? AffixConfig.defaults() : affixConfig;
         this.aiConfig = aiConfig == null ? AiConfig.defaults() : aiConfig;
         this.dogTagConfig = dogTagConfig == null ? DogTagConfig.defaults() : dogTagConfig;
+        this.mapGenerationConfig = mapGenerationConfig == null
+                ? MapGenerationConfig.defaults() : mapGenerationConfig;
     }
 
     public static ConfigSnapshot empty() {
@@ -87,5 +93,9 @@ public final class ConfigSnapshot {
 
     public DogTagConfig dogTagConfig() {
         return dogTagConfig;
+    }
+
+    public MapGenerationConfig mapGenerationConfig() {
+        return mapGenerationConfig;
     }
 }

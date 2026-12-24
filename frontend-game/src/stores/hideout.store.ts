@@ -82,6 +82,8 @@ export const hideoutStore = createStore<HideoutState>((set, get) => ({
 
   setLoadoutPresets: (loadoutPresets) => {
     set({ loadoutPresets });
+    SaveManager.updateLocalSave({ loadoutPresets });
+    SaveManager.debounceSync({ loadoutPresets });
   },
 
   initFromSave: (save) => {

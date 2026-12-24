@@ -95,5 +95,8 @@ public interface RoomContext {
 
     void endRaid(RaidStatus status);
 
+    /** 单人提前结算（多人战局中某玩家阵亡但队友仍存活时使用，不结束房间） */
+    void settlePlayer(String userCode, RaidStatus status);
+
     List<OutboundDelivery> drainOutbound();
 }

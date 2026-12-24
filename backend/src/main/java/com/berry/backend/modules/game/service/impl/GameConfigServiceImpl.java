@@ -14,6 +14,7 @@ import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.dogtag.DogTagConfig;
 import com.berry.backend.modules.game.simulation.item.LootConfig;
+import com.berry.backend.modules.game.simulation.map.MapGenerationConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -49,7 +50,9 @@ public class GameConfigServiceImpl extends ServiceImpl<GameConfigVersionMapper, 
 
     @EventListener(ApplicationReadyEvent.class)
     public void loadCacheOnStartup() {
-        refreshCache();
+        if (!cacheLoaded) {
+            refreshCache();
+        }
     }
 
     @Override
@@ -85,12 +88,14 @@ public class GameConfigServiceImpl extends ServiceImpl<GameConfigVersionMapper, 
     /**
      * 重新从数据库加载并解析全部配置表到缓存（启动时调用；也可用于手动刷新）。
      */
+    @Override
     public synchronized void refreshCache() {
         CombatConfig combatConfig = CombatConfig.defaults();
         LootConfig lootConfig = LootConfig.defaults();
         AffixConfig affixConfig = AffixConfig.defaults();
         AiConfig aiConfig = AiConfig.defaults();
         DogTagConfig dogTagConfig = DogTagConfig.defaults();
+        MapGenerationConfig mapGenerationConfig = MapGenerationConfig.defaults();
 
         Map<String, String> versions = new LinkedHashMap<>();
         Map<String, String> contents = new LinkedHashMap<>();
@@ -124,6 +129,7 @@ public class GameConfigServiceImpl extends ServiceImpl<GameConfigVersionMapper, 
                     case "affix" -> affixConfig = GameConfigParser.parseAffix(root);
                     case "ai" -> aiConfig = GameConfigParser.parseAi(root);
                     case "dog_tag" -> dogTagConfig = GameConfigParser.parseDogTag(root);
+                    case "map_generation" -> mapGenerationConfig = GameConfigParser.parseMapGeneration(root);
                     default -> log.debug("Unknown game config table '{}', kept as raw data", name);
                 }
             } catch (Exception e) {
@@ -132,7 +138,7 @@ public class GameConfigServiceImpl extends ServiceImpl<GameConfigVersionMapper, 
         }
         String version = versions.isEmpty() ? ConfigSnapshot.EMPTY_VERSION : sha256Hex(hashInput.toString());
         cachedSnapshot = new ConfigSnapshot(version, versions, contents,
-                combatConfig, lootConfig, affixConfig, aiConfig, dogTagConfig);
+                combatConfig, lootConfig, affixConfig, aiConfig, dogTagConfig, mapGenerationConfig);
         cacheLoaded = true;
         log.info("Game config cache loaded: version={}, tables={}", version, versions.keySet());
     }

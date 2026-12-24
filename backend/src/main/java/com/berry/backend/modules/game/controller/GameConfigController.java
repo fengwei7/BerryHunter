@@ -7,6 +7,7 @@ import com.berry.backend.modules.game.service.GameConfigService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,6 +30,15 @@ public class GameConfigController {
      */
     @GetMapping("/version")
     public Result<Map<String, String>> version() {
+        return Result.success(gameConfigService.getAllVersions());
+    }
+
+    /**
+     * 手动刷新配置缓存（修改配置表 content 后重启或调用此接口生效）
+     */
+    @PostMapping("/refresh")
+    public Result<Map<String, String>> refresh() {
+        gameConfigService.refreshCache();
         return Result.success(gameConfigService.getAllVersions());
     }
 

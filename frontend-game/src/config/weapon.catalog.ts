@@ -1,4 +1,5 @@
 import type {StashDisplayItem} from './item.catalog';
+import type {GridItem, LoadoutPreset} from '../data/types/save.types';
 
 /**
  * 客户端武器展示目录（与服务端 CombatConfig 默认值保持一致）。
@@ -65,6 +66,11 @@ export const DEFAULT_WEAPON_LOADOUT = WEAPON_CATALOG
 
 /** 战局最多自动带入武器数量（与后端 GameSaveServiceImpl.MAX_DEPLOYED_WEAPONS 一致） */
 export const MAX_RAID_WEAPONS = 2;
+export const ACTIVE_PRESET_ID = 'active';
+
+export function weaponInstanceCode(item: StashDisplayItem): string {
+  return item.itemInstanceCode || item.id || item.itemId || '';
+}
 
 export interface AutomaticLoadoutSlot {
   weapon: WeaponCatalogEntry;
@@ -106,4 +112,44 @@ export function selectAutomaticLoadout(stash: StashDisplayItem[]): AutomaticLoad
 
 export function findWeaponCatalog(code: string): WeaponCatalogEntry | undefined {
   return WEAPON_CATALOG.find((weapon) => weapon.code === code);
+}
+
+/**
+ * 按玩家选择的“active”配装预设决定带入武器；没有预设或预设失效时回退到默认优先级自动带入。
+ */
+export function selectRequestedLoadout(stash: StashDisplayItem[], presets: LoadoutPreset[]): AutomaticLoadoutSlot[] {
+  const active = Array.isArray(presets) ? presets.find((preset) => preset.id === ACTIVE_PRESET_ID) : undefined;
+  if (active && Array.isArray(active.items)) {
+    const selected: AutomaticLoadoutSlot[] = [];
+    const usedCodes = new Set<string>();
+    for (const grid of active.items) {
+      if (selected.length >= MAX_RAID_WEAPONS) break;
+      const item = stash.find((candidate) => {
+        const candidateCode = weaponInstanceCode(candidate);
+        const candidateItemId = candidate.itemId || candidate.id || '';
+        return candidateItemId === grid.itemId && (!grid.id || grid.id === candidateCode);
+      });
+      if (!item) continue;
+      const weapon = findWeaponCatalog(item.itemId || '');
+      if (!weapon) continue;
+      const instanceCode = weaponInstanceCode(item);
+      if (!instanceCode || usedCodes.has(instanceCode)) continue;
+      usedCodes.add(instanceCode);
+      selected.push({weapon, item});
+    }
+    if (selected.length > 0) return selected;
+  }
+  return selectAutomaticLoadout(stash);
+}
+
+/** 将界面选择结果转为保存到 loadoutPresets 的 active 预设 */
+export function buildActivePreset(selected: AutomaticLoadoutSlot[]): LoadoutPreset {
+  const items: GridItem[] = selected.map((slot) => ({
+    id: weaponInstanceCode(slot.item),
+    itemId: slot.weapon.code,
+    x: 0,
+    y: 0,
+    rotation: 0,
+  }));
+  return { id: ACTIVE_PRESET_ID, name: '出击配装', items };
 }

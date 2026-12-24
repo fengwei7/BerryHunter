@@ -17,6 +17,16 @@ import com.berry.backend.modules.game.simulation.item.ItemCategory;
 import com.berry.backend.modules.game.simulation.item.ItemDefinition;
 import com.berry.backend.modules.game.simulation.item.LootConfig;
 import com.berry.backend.modules.game.simulation.item.LootTableEntry;
+import com.berry.backend.modules.game.simulation.map.ChunkRole;
+import com.berry.backend.modules.game.simulation.map.ChunkTemplateConfig;
+import com.berry.backend.modules.game.simulation.map.ChunkTemplateConfig.AiSpawnSpec;
+import com.berry.backend.modules.game.simulation.map.ChunkTemplateConfig.LadderSpec;
+import com.berry.backend.modules.game.simulation.map.ChunkTemplateConfig.LootAnchorSpec;
+import com.berry.backend.modules.game.simulation.map.ChunkTemplateConfig.PlatformSpec;
+import com.berry.backend.modules.game.simulation.map.MapGenerationConfig;
+import com.berry.backend.modules.game.simulation.map.MapTemplateConfig;
+import com.berry.backend.modules.game.simulation.map.PortSide;
+import com.berry.backend.modules.game.simulation.world.TileType;
 import com.berry.backend.modules.game.simulation.stat.ModifierOp;
 import com.berry.backend.modules.game.simulation.stat.StatKey;
 import tools.jackson.databind.JsonNode;
@@ -101,6 +111,19 @@ public final class GameConfigParser {
                 doubleField(explosionNode, "knockback"),
                 doubleField(explosionNode, "occludedDamageFactor"),
                 doubleField(explosionNode, "fragmentSpreadDegrees"));
+        if (defaultLoadout.isEmpty()) {
+            throw new IllegalArgumentException("combat.defaultLoadout must not be empty");
+        }
+        for (String weaponId : defaultLoadout) {
+            if (!weapons.containsKey(weaponId)) {
+                throw new IllegalArgumentException("combat.defaultLoadout references unknown weapon: " + weaponId);
+            }
+        }
+        for (WeaponConfig weapon : weapons.values()) {
+            if (!ammos.containsKey(weapon.ammoId())) {
+                throw new IllegalArgumentException("weapon " + weapon.id() + " references unknown ammo: " + weapon.ammoId());
+            }
+        }
         return new CombatConfig(weapons, ammos, limbMultipliers, explosion, defaultLoadout,
                 doubleField(root, "armorPenetrationPerRating"),
                 doubleField(root, "armorBluntDamageFactor"),
@@ -196,6 +219,95 @@ public final class GameConfigParser {
             throw new IllegalArgumentException("ai.ranks must not be empty");
         }
         return new AiConfig(ranks);
+    }
+
+    public static MapGenerationConfig parseMapGeneration(JsonNode root) {
+        Map<String, MapTemplateConfig> templates = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonNode> entry : required(root, "templates").properties()) {
+            String code = entry.getKey();
+            JsonNode node = entry.getValue();
+            Map<ChunkRole, List<ChunkTemplateConfig>> pools = new EnumMap<>(ChunkRole.class);
+            for (Map.Entry<String, JsonNode> poolEntry : required(node, "pools").properties()) {
+                ChunkRole role = ChunkRole.valueOf(poolEntry.getKey());
+                List<ChunkTemplateConfig> chunks = new ArrayList<>();
+                for (JsonNode chunkNode : poolEntry.getValue()) {
+                    chunks.add(parseChunk(chunkNode));
+                }
+                pools.put(role, List.copyOf(chunks));
+            }
+            Map<ChunkRole, Double> midRoleWeights = new EnumMap<>(ChunkRole.class);
+            for (Map.Entry<String, JsonNode> weightEntry : required(node, "midRoleWeights").properties()) {
+                midRoleWeights.put(ChunkRole.valueOf(weightEntry.getKey()),
+                        number(weightEntry.getValue(), "midRoleWeights"));
+            }
+            templates.put(code, new MapTemplateConfig(
+                    code,
+                    intField(node, "minChunks"),
+                    intField(node, "maxChunks"),
+                    intField(node, "heightTiles"),
+                    intField(node, "groundRow"),
+                    doubleField(node, "hiddenBranchChance"),
+                    intField(node, "endlessInitialChunks"),
+                    pools,
+                    midRoleWeights));
+        }
+        if (templates.isEmpty()) {
+            throw new IllegalArgumentException("map_generation.templates must not be empty");
+        }
+        return new MapGenerationConfig(templates);
+    }
+
+    private static ChunkTemplateConfig parseChunk(JsonNode node) {
+        List<PlatformSpec> platforms = new ArrayList<>();
+        for (JsonNode p : required(node, "platforms")) {
+            platforms.add(new PlatformSpec(
+                    intField(p, "xTiles"),
+                    intField(p, "yTiles"),
+                    intField(p, "widthTiles"),
+                    TileType.valueOf(text(p, "type"))));
+        }
+        List<LadderSpec> ladders = new ArrayList<>();
+        for (JsonNode l : required(node, "ladders")) {
+            ladders.add(new LadderSpec(
+                    intField(l, "xTiles"),
+                    intField(l, "yTiles"),
+                    intField(l, "heightTiles")));
+        }
+        List<LootAnchorSpec> lootAnchors = new ArrayList<>();
+        for (JsonNode l : required(node, "lootAnchors")) {
+            lootAnchors.add(new LootAnchorSpec(
+                    text(l, "id"),
+                    text(l, "containerType"),
+                    doubleField(l, "xTiles"),
+                    doubleField(l, "yTiles"),
+                    text(l, "lootTableId")));
+        }
+        List<AiSpawnSpec> aiSpawns = new ArrayList<>();
+        for (JsonNode a : required(node, "aiSpawns")) {
+            aiSpawns.add(new AiSpawnSpec(doubleField(a, "xTiles"), doubleField(a, "yTiles")));
+        }
+        Set<PortSide> entries = new LinkedHashSet<>();
+        for (String side : stringList(required(node, "entries"))) {
+            entries.add(PortSide.valueOf(side));
+        }
+        Set<PortSide> exits = new LinkedHashSet<>();
+        for (String side : stringList(required(node, "exits"))) {
+            exits.add(PortSide.valueOf(side));
+        }
+        return new ChunkTemplateConfig(
+                text(node, "code"),
+                ChunkRole.valueOf(text(node, "role")),
+                intField(node, "widthTiles"),
+                intField(node, "heightTiles"),
+                intField(node, "weight"),
+                entries,
+                exits,
+                platforms,
+                ladders,
+                lootAnchors,
+                aiSpawns,
+                doubleField(node, "spawnOffsetTiles"),
+                doubleField(node, "extractOffsetTiles"));
     }
 
     public static DogTagConfig parseDogTag(JsonNode root) {

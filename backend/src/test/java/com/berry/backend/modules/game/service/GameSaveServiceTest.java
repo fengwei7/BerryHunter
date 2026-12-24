@@ -14,7 +14,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.berry.backend.modules.game.exception.GameErrorCode;
+import com.berry.backend.modules.game.exception.GameException;
+import org.junit.jupiter.api.Assertions;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -93,5 +98,81 @@ class GameSaveServiceTest {
         PlayerLoadout loadout = service.loadDeploymentLoadout(4L);
 
         assertTrue(loadout.weapons().isEmpty());
+    }
+
+    @Test
+    void syncHideout_appliesWhitelistedChangesWithOptimisticLock() {
+        PlayerHideout hideout = new PlayerHideout();
+        hideout.setId(7L);
+        hideout.setUserId(9L);
+        hideout.setVersion(3);
+        hideout.setRubles(10L);
+        hideout.setStashItems("[]");
+        hideout.setLoadoutPresets("[]");
+        hideout.setFacilityLevels("{}");
+        when(hideoutRepository.findByUserId(9L)).thenReturn(hideout);
+        when(hideoutRepository.findByUserId(9L)).thenReturn(hideout);
+
+        String changes = "{\"rubles\":500,\"hideoutLevel\":2,\"facilityLevels\":{\"workbench\":1},"
+                + "\"stash\":[{\"itemInstanceCode\":\"s1\",\"itemId\":\"ak74m\"}],"
+                + "\"loadoutPresets\":[{\"id\":\"active\",\"name\":\"出击配装\","
+                + "\"items\":[{\"id\":\"s1\",\"itemId\":\"ak74m\"}]}]}";
+        service.syncHideout(9L, changes, 3);
+
+        assertEquals(500L, hideout.getRubles());
+        assertEquals(2, hideout.getHideoutLevel());
+        assertTrue(hideout.getFacilityLevels().contains("workbench"));
+        assertTrue(hideout.getStashItems().contains("s1"));
+        assertTrue(hideout.getLoadoutPresets().contains("active"));
+        verify(hideoutRepository).save(hideout);
+
+        GameException versionConflict = assertThrows(GameException.class,
+                () -> service.syncHideout(9L, changes, 2));
+        assertEquals(GameErrorCode.SAVE_VERSION_CONFLICT.getCode(), versionConflict.getCode());
+
+        GameException invalid = assertThrows(GameException.class,
+                () -> service.syncHideout(9L, "{\"rubles\":-1}", 3));
+        assertEquals(GameErrorCode.SAVE_INVALID_DATA.getCode(), invalid.getCode());
+
+        GameException invalidJson = assertThrows(GameException.class,
+                () -> service.syncHideout(9L, "not-json", 3));
+        assertEquals(GameErrorCode.SAVE_INVALID_DATA.getCode(), invalidJson.getCode());
+    }
+
+    @Test
+    void loadDeploymentLoadout_usesActivePresetBeforeAutoPriority() {
+        PlayerHideout hideout = new PlayerHideout();
+        hideout.setStashItems("[{\"itemInstanceCode\":\"a1\",\"itemId\":\"ak74m\"},"
+                + "{\"itemInstanceCode\":\"a2\",\"itemId\":\"ak74m\"},"
+                + "{\"itemInstanceCode\":\"p1\",\"itemId\":\"pm\"}]");
+        // 主动只选第二把 AK + PM、并调整顺序（PM 在前）
+        hideout.setLoadoutPresets("[{\"id\":\"active\",\"name\":\"出击配装\","
+                + "\"items\":[{\"id\":\"p1\",\"itemId\":\"pm\"},"
+                + "{\"id\":\"a2\",\"itemId\":\"ak74m\"}]}]");
+        when(hideoutRepository.findByUserId(5L)).thenReturn(hideout);
+
+        PlayerLoadout loadout = service.loadDeploymentLoadout(5L);
+
+        assertEquals(2, loadout.weapons().size());
+        assertEquals("pm", loadout.weapons().get(0).weaponCode());
+        assertEquals("p1", loadout.weapons().get(0).itemInstanceCode());
+        assertEquals("ak74m", loadout.weapons().get(1).weaponCode());
+        assertEquals("a2", loadout.weapons().get(1).itemInstanceCode());
+    }
+
+    @Test
+    void loadDeploymentLoadout_fallsBackToAutoWhenActivePresetItemMissing() {
+        PlayerHideout hideout = new PlayerHideout();
+        hideout.setStashItems("[{\"itemInstanceCode\":\"a1\",\"itemId\":\"ak74m\"},"
+                + "{\"itemInstanceCode\":\"p1\",\"itemId\":\"pm\"}]");
+        hideout.setLoadoutPresets("[{\"id\":\"active\",\"name\":\"出击配装\","
+                + "\"items\":[{\"id\":\"gone\",\"itemId\":\"ak74m\"}]}]");
+        when(hideoutRepository.findByUserId(6L)).thenReturn(hideout);
+
+        PlayerLoadout loadout = service.loadDeploymentLoadout(6L);
+
+        assertEquals(2, loadout.weapons().size());
+        assertEquals("ak74m", loadout.weapons().get(0).weaponCode());
+        assertEquals("pm", loadout.weapons().get(1).weaponCode());
     }
 }

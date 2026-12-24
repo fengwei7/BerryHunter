@@ -121,6 +121,11 @@ public final class GameSimulationEngine implements AutoCloseable {
         if (room.getState().isTerminal()) {
             return false;
         }
+        PlayerSlot slot = room.findPlayer(userCode);
+        // 已阵亡/已结算玩家不再重连回原房间（让其走离开旧房间/新开一局的流程）
+        if (slot != null && (slot.isDead() || slot.isSettled())) {
+            return false;
+        }
         return room.submit(new GameCommand.Reconnect(userCode));
     }
 
@@ -218,6 +223,9 @@ public final class GameSimulationEngine implements AutoCloseable {
                     return;
                 }
                 room.tick();
+                for (String released : room.drainReleasedUsers()) {
+                    roomCodeByUser.remove(released, room.roomCode());
+                }
                 List<OutboundDelivery> deliveries = room.drainOutbound();
                 for (OutboundDelivery delivery : deliveries) {
                     try {
@@ -227,8 +235,10 @@ public final class GameSimulationEngine implements AutoCloseable {
                                 room.roomCode(), delivery.userCode(), delivery.frame().type(), e);
                     }
                 }
+                for (RoomEndedEvent endedEvent : room.drainEndedEvents()) {
+                    notifyEnded(endedEvent);
+                }
                 if (room.getState().isTerminal()) {
-                    notifyEnded(room);
                     cleanup(room);
                 }
             } catch (Exception e) {
@@ -238,10 +248,12 @@ public final class GameSimulationEngine implements AutoCloseable {
                     for (OutboundDelivery delivery : room.drainOutbound()) {
                         outboundSink.accept(delivery);
                     }
+                    for (RoomEndedEvent endedEvent : room.drainEndedEvents()) {
+                        notifyEnded(endedEvent);
+                    }
                 } catch (Exception ignored) {
                     log.debug("Abort delivery failed: room={}", room.roomCode());
                 } finally {
-                    notifyEnded(room);
                     cleanup(room);
                 }
             }
@@ -249,15 +261,15 @@ public final class GameSimulationEngine implements AutoCloseable {
         scheduler.schedule(room.roomCode(), task, 0L, settings.tickPeriodNanos());
     }
 
-    private void notifyEnded(GameRoom room) {
-        if (room.lastRoomEndedEvent() == null) {
+    private void notifyEnded(RoomEndedEvent event) {
+        if (event == null) {
             return;
         }
         try {
-            roomEndedHandler.accept(room.lastRoomEndedEvent());
+            roomEndedHandler.accept(event);
         } catch (Exception e) {
-            log.error("Room ended handler failed: room={}, raidCode={}",
-                    room.roomCode(), room.raidCode(), e);
+            log.error("Room ended handler failed: room={}, raidCode={}, userCode={}",
+                    event.roomCode(), event.raidCode(), event.userCode(), e);
         }
     }
 
