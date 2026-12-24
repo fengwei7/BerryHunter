@@ -647,7 +647,8 @@ public class GameSaveServiceImpl implements GameSaveService {
                 starterItem(loot, "ammo_918", "starter-ammo918-1", rounds),
                 starterItem(loot, "ammo_918", "starter-ammo918-2", rounds),
                 starterItem(loot, "armor_vest", "starter-armor-vest-1", 1),
-                starterItem(loot, "helmet_scav", "starter-helmet-scav-1", 1));
+                starterItem(loot, "helmet_scav", "starter-helmet-scav-1", 1),
+                starterItem(loot, "backpack_scav", "starter-backpack-1", 1));
     }
 
     private ItemInstance starterItem(LootConfig loot, String itemId, String itemInstanceCode, int count) {

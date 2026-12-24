@@ -21,6 +21,7 @@ export interface ItemCatalogEntry {
   name: string;
   category: string;
   tags: string[];
+  storageSlots: number;
 }
 
 const itemCatalog = new Map<string, ItemCatalogEntry>();
@@ -34,6 +35,7 @@ export function applyServerLootConfig(loot: any): void {
       name: raw?.name ?? itemId,
       category: raw?.category ?? '',
       tags: Array.isArray(raw?.tags) ? raw.tags : [],
+      storageSlots: Number(raw?.storageSlots ?? 0),
     });
   }
 }
@@ -51,6 +53,15 @@ export function isArmorItemId(itemId: string | undefined): boolean {
 export function getItemCategory(itemId: string | undefined): string {
   if (!itemId) return '';
   return itemCatalog.get(itemId)?.category ?? '';
+}
+
+export function isBackpackItemId(itemId: string | undefined): boolean {
+  return getItemCategory(itemId) === 'BACKPACK';
+}
+
+export function getItemStorageSlots(itemId: string | undefined): number {
+  if (!itemId) return 0;
+  return itemCatalog.get(itemId)?.storageSlots ?? 0;
 }
 
 export function resolveItemName(item: StashDisplayItem): string {

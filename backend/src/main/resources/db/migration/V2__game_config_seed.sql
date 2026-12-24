@@ -468,7 +468,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('loot', '2026-12-24-7', NULL, $config$
+    ('loot', '2026-12-24-8', NULL, $config$
 {
   "items": {
     "ak74m": {
@@ -632,7 +632,8 @@ VALUES
         "torso"
       ],
       "maxAffixes": 0,
-      "lootTableId": "armor"
+      "lootTableId": "armor",
+      "storageSlots": 4
     },
     "helmet_scav": {
       "name": "Scav 头盔",
@@ -731,6 +732,19 @@ VALUES
       ],
       "maxAffixes": 0,
       "lootTableId": "ammo"
+    },
+    "backpack_scav": {
+      "name": "Scav 背包",
+      "category": "BACKPACK",
+      "weight": 1.5,
+      "gridWidth": 2,
+      "gridHeight": 2,
+      "tags": [
+        "backpack"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "common",
+      "storageSlots": 8
     }
   },
   "tables": {
@@ -1775,7 +1789,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('trader', '2026-12-24-5', NULL, $config$
+    ('trader', '2026-12-24-6', NULL, $config$
 {
   "goods": {
     "ak74m": {
@@ -1861,6 +1875,10 @@ VALUES
     "ammo_919_ap6": {
       "buyPrice": 1400,
       "sellPrice": 450
+    },
+    "backpack_scav": {
+      "buyPrice": 2500,
+      "sellPrice": 1200
     }
   }
 }

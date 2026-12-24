@@ -62,7 +62,7 @@
 .bh-grid {
   margin-top: 10px;
   display: grid;
-  grid-template-columns: 1fr 1.15fr 1.1fr;
+  grid-template-columns: 1fr 1.15fr;
   gap: 12px;
   flex: 1;
   min-height: 0;
@@ -126,6 +126,15 @@
 .bh-row .price { color: #ffd34a; }
 .bh-row .actions { display: flex; gap: 5px; flex-shrink: 0; }
 .bh-empty { padding: 12px; border: 1px dashed #33465b; border-radius: 6px; color: #7f8c9a; font-size: 12px; line-height: 1.6; }
+.bh-slot-empty {
+  padding: 10px 12px;
+  margin-bottom: 5px;
+  border: 1px dashed #33465b;
+  border-radius: 6px;
+  color: #7f8c9a;
+  font-size: 12px;
+  background: #10161d;
+}
 
 .bh-chip {
   display: inline-block;
@@ -167,8 +176,8 @@
   justify-content: center;
 }
 .bh-modal {
-  width: min(900px, 92vw);
-  max-height: 84vh;
+  width: min(1080px, 94vw);
+  max-height: 86vh;
   display: flex;
   flex-direction: column;
   background: #101820;

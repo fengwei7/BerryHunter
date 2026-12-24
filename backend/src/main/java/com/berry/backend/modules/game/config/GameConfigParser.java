@@ -199,7 +199,8 @@ public final class GameConfigParser {
                     new LinkedHashSet<>(stringList(required(node, "tags"))),
                     intField(node, "maxAffixes"),
                     text(node, "lootTableId"),
-                    intFieldOrDefault(node, "healAmount", 0)));
+                    intFieldOrDefault(node, "healAmount", 0),
+                    intFieldOrDefault(node, "storageSlots", 0)));
         }
         Map<String, List<LootTableEntry>> tables = new LinkedHashMap<>();
         for (Map.Entry<String, JsonNode> entry : required(root, "tables").properties()) {

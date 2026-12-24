@@ -17,7 +17,7 @@ const WS_BASE_URL =
   import.meta.env.VITE_WS_BASE_URL ||
   API_BASE_URL.replace(/^http/i, 'ws') + '/ws/game';
 
-const WS_HEARTBEAT_INTERVAL_MS = 20_000;
+const WS_HEARTBEAT_INTERVAL_MS = 3_000;
 const WS_MAX_RECONNECT_DELAY_MS = 10_000;
 const WS_MAX_QUEUED_FRAMES = 64;
 
@@ -38,6 +38,7 @@ export class NetworkManager {
   private wsManualClose = false;
   private wsConnected = false;
   private serverTimeOffset = 0;
+  private pendingPingSentAt = 0;
   private _isOnline = true;
   private _latency = 0;
 
@@ -168,6 +169,7 @@ export class NetworkManager {
         if (this.ws !== socket) return;
         this.wsConnected = true;
         this.wsReconnectAttempts = 0;
+        this.pendingPingSentAt = 0;
         this.startHeartbeat();
         this.flushQueue();
         for (const listener of [...this.wsOpenListeners]) {
@@ -191,6 +193,7 @@ export class NetworkManager {
       socket.onclose = () => {
         if (this.ws !== socket) return;
         this.wsConnected = false;
+        this.pendingPingSentAt = 0;
         this.stopHeartbeat();
         this.ws = null;
         for (const listener of [...this.wsStatusListeners]) {
@@ -251,6 +254,7 @@ export class NetworkManager {
   wsDisconnect(): void {
     this.wsManualClose = true;
     this.clearReconnectTimer();
+    this.pendingPingSentAt = 0;
     this.stopHeartbeat();
     this.wsQueue = [];
     this.closeExistingSocket();
@@ -278,9 +282,15 @@ export class NetworkManager {
 
     if (frame.type === GameMessageType.Pong) {
       const data = frame.data as { serverTime?: number } | undefined;
-      if (data?.serverTime) {
-        this.serverTimeOffset = data.serverTime - Date.now();
-        this._latency = Math.max(0, Date.now() - (data.serverTime - this.serverTimeOffset));
+      const now = Date.now();
+      const sentAt = this.pendingPingSentAt;
+      if (sentAt > 0) {
+        // RTT 往返延迟；服务端时间按发送与收到时刻的中点估算时钟偏移
+        this._latency = Math.max(0, now - sentAt);
+        if (data?.serverTime) {
+          this.serverTimeOffset = data.serverTime - Math.round((sentAt + now) / 2);
+        }
+        this.pendingPingSentAt = 0;
       }
       return;
     }
@@ -317,11 +327,14 @@ export class NetworkManager {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.wsHeartbeatTimer = setInterval(() => {
-      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.wsSend(GameMessageType.Ping, {});
-      }
-    }, WS_HEARTBEAT_INTERVAL_MS);
+    this.sendPing();
+    this.wsHeartbeatTimer = setInterval(() => this.sendPing(), WS_HEARTBEAT_INTERVAL_MS);
+  }
+
+  private sendPing(): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.pendingPingSentAt = Date.now();
+    this.wsSend(GameMessageType.Ping, {});
   }
 
   private stopHeartbeat(): void {

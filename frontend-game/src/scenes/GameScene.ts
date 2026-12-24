@@ -87,6 +87,7 @@ export class GameScene extends Phaser.Scene {
   private hpText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
   private stateText!: Phaser.GameObjects.Text;
+  private latencyText!: Phaser.GameObjects.Text;
   private networkStatusText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
   private weaponText!: Phaser.GameObjects.Text;
@@ -95,6 +96,9 @@ export class GameScene extends Phaser.Scene {
   private lastInputSentAt = 0;
   private lastFireSentAt = 0;
   private frameCounter = 0;
+  private lastLatencyAt = 0;
+  private lastLatencyLabel = '';
+  private lastLatencyColor = '';
 
   constructor() {
     super({ key: SceneKey.GAME });
@@ -143,6 +147,9 @@ export class GameScene extends Phaser.Scene {
     this.lastInputSentAt = 0;
     this.lastFireSentAt = 0;
     this.frameCounter = 0;
+    this.lastLatencyAt = 0;
+    this.lastLatencyLabel = '';
+    this.lastLatencyColor = '';
     this.predictor = new LocalPredictor();
     this.containerRects.clear();
     this.remoteRects.clear();
@@ -272,6 +279,9 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(100);
     this.stateText = this.add.text(width - 24, 20, '等待服务端...', {
       fontSize: '16px', fontFamily: 'monospace', color: '#888888',
+    }).setOrigin(1, 0).setScrollFactor(0).setDepth(100);
+    this.latencyText = this.add.text(width - 24, 44, '延迟 --', {
+      fontSize: '14px', fontFamily: 'monospace', color: '#888888',
     }).setOrigin(1, 0).setScrollFactor(0).setDepth(100);
     this.networkStatusText = this.add.text(width / 2, 54, '', {
       fontSize: '16px', fontFamily: 'monospace', color: '#ffaa66',
@@ -962,7 +972,33 @@ export class GameScene extends Phaser.Scene {
         Math.max(0, this.mapHeightTiles * this.mapTileSize - this.scale.height));
       this.updateTimer();
     }
+    this.updateLatencyHud();
     input.update();
+  }
+
+  private updateLatencyHud(): void {
+    if (!this.latencyText) return;
+    const now = Date.now();
+    if (now - this.lastLatencyAt < 500) return;
+    this.lastLatencyAt = now;
+    let label: string;
+    let color: string;
+    if (!this.network.wsIsConnected) {
+      label = '延迟 --';
+      color = '#888888';
+    } else {
+      const latency = Math.round(this.network.latency);
+      label = `延迟 ${latency}ms`;
+      color = latency <= 60 ? '#4ad94a' : (latency <= 120 ? '#d9b04a' : '#ff7b72');
+    }
+    if (label !== this.lastLatencyLabel) {
+      this.latencyText.setText(label);
+      this.lastLatencyLabel = label;
+    }
+    if (color !== this.lastLatencyColor) {
+      this.latencyText.setColor(color);
+      this.lastLatencyColor = color;
+    }
   }
 
   private cycleActiveAmmo(): void {

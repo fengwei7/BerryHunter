@@ -9,6 +9,7 @@ import com.berry.backend.modules.game.repository.GameConfigVersionRepository;
 import com.berry.backend.modules.game.service.impl.GameConfigServiceImpl;
 import com.berry.backend.modules.game.simulation.component.AiRank;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
+import com.berry.backend.modules.game.simulation.item.ItemCategory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -49,6 +50,10 @@ class GameConfigServiceTest {
         assertTrue(snapshot.combatConfig().hasWeapon("mp5"));
         assertTrue(snapshot.combatConfig().hasMod("ak_muzzle_brake"));
         assertEquals("绷带", snapshot.lootConfig().item("bandage").name());
+        assertEquals(ItemCategory.BACKPACK, snapshot.lootConfig().item("backpack_scav").category());
+        assertEquals(8, snapshot.lootConfig().item("backpack_scav").storageSlots());
+        assertEquals(4, snapshot.lootConfig().item("armor_vest").storageSlots());
+        assertEquals(2500, snapshot.traderConfig().good("backpack_scav").buyPrice());
         assertTrue(snapshot.affixConfig().definitions().containsKey("sharp"));
         assertEquals(50, snapshot.aiConfig().stats(AiRank.SCAV).maxHealth());
         assertEquals(1, snapshot.dogTagConfig().bossExtraDraw());

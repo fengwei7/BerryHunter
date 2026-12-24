@@ -7,6 +7,7 @@ public enum ItemCategory {
     WEAPON("weapon"),
     AMMO("ammo"),
     ARMOR("armor"),
+    BACKPACK("backpack"),
     MEDICAL("medical"),
     FOOD("food"),
     MATERIAL("material"),

@@ -58,6 +58,7 @@ class GameSaveServiceTest {
         assertTrue(created.getStashItems().contains("starter-ak74m-2"));
         assertTrue(created.getStashItems().contains("starter-pm-1"));
         assertTrue(created.getStashItems().contains("starter-bandage-1"));
+        assertTrue(created.getStashItems().contains("starter-backpack-1"));
         verify(hideoutRepository).save(created);
     }
 

@@ -15,11 +15,18 @@ public record ItemDefinition(
         Set<String> tags,
         int maxAffixes,
         String lootTableId,
-        int healAmount) {
+        int healAmount,
+        int storageSlots) {
 
     public ItemDefinition(String id, String name, ItemCategory category, double weight, int gridWidth,
                           int gridHeight, Set<String> tags, int maxAffixes, String lootTableId) {
-        this(id, name, category, weight, gridWidth, gridHeight, tags, maxAffixes, lootTableId, 0);
+        this(id, name, category, weight, gridWidth, gridHeight, tags, maxAffixes, lootTableId, 0, 0);
+    }
+
+    public ItemDefinition(String id, String name, ItemCategory category, double weight, int gridWidth,
+                          int gridHeight, Set<String> tags, int maxAffixes, String lootTableId,
+                          int healAmount) {
+        this(id, name, category, weight, gridWidth, gridHeight, tags, maxAffixes, lootTableId, healAmount, 0);
     }
 
     public ItemDefinition {

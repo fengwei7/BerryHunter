@@ -1,5 +1,5 @@
 import type {StashDisplayItem} from './item.catalog';
-import {isArmorItemId, resolveItemName} from './item.catalog';
+import {isArmorItemId, isBackpackItemId, resolveItemName} from './item.catalog';
 import type {GridItem, LoadoutPreset} from '../data/types/save.types';
 
 /**
@@ -223,7 +223,29 @@ export function selectRequestedArmor(stash: StashDisplayItem[], presets: Loadout
   return stash.find((item) => isArmorItemId(item.itemId || '')) || null;
 }
 
-export function buildActivePreset(selected: AutomaticLoadoutSlot[], armorItem?: StashDisplayItem | null): LoadoutPreset {
+/** 当前配装预设中的背包（active 预设未指定背包则不带；无 active 预设时自动选第一件可用背包） */
+export function selectRequestedBackpack(stash: StashDisplayItem[], presets: LoadoutPreset[]): StashDisplayItem | null {
+  const active = Array.isArray(presets) ? presets.find((preset) => preset.id === ACTIVE_PRESET_ID) : undefined;
+  if (active && Array.isArray(active.items)) {
+    for (const grid of active.items) {
+      if (!isBackpackItemId(grid.itemId)) continue;
+      const item = stash.find((candidate) => {
+        const candidateCode = weaponInstanceCode(candidate);
+        const candidateItemId = candidate.itemId || candidate.id || '';
+        return candidateItemId === grid.itemId && (!grid.id || grid.id === candidateCode);
+      });
+      if (item) return item;
+    }
+    return null;
+  }
+  return stash.find((item) => isBackpackItemId(item.itemId || '')) || null;
+}
+
+export function buildActivePreset(
+  selected: AutomaticLoadoutSlot[],
+  armorItem?: StashDisplayItem | null,
+  backpackItem?: StashDisplayItem | null,
+): LoadoutPreset {
   const items: GridItem[] = selected.map((slot) => ({
     id: weaponInstanceCode(slot.item),
     itemId: slot.weapon.code,
@@ -235,6 +257,15 @@ export function buildActivePreset(selected: AutomaticLoadoutSlot[], armorItem?: 
     items.push({
       id: weaponInstanceCode(armorItem),
       itemId: armorItem.itemId || '',
+      x: 0,
+      y: 0,
+      rotation: 0,
+    });
+  }
+  if (backpackItem) {
+    items.push({
+      id: weaponInstanceCode(backpackItem),
+      itemId: backpackItem.itemId || '',
       x: 0,
       y: 0,
       rotation: 0,
