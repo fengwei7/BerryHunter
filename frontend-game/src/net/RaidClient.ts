@@ -174,6 +174,12 @@ export class RaidClient {
     return seq;
   }
 
+  sendSelectAmmo(weaponSlot: number, ammoId: string): number {
+    const seq = ++this.inputSeq;
+    this.network.wsSend(GameMessageType.RaidSelectAmmo, { seq, weaponSlot, ammoId });
+    return seq;
+  }
+
   sendExtract(extractPointCode: string): number {
     const seq = ++this.inputSeq;
     this.network.wsSend(GameMessageType.RaidExtract, { seq, extractPointCode });

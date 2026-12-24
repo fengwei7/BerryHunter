@@ -25,7 +25,23 @@ export interface WeaponCatalogEntry {
   description: string;
 }
 
+export interface AmmoCatalogEntry {
+  id: string;
+  name: string;
+  caliber: string;
+  damageMultiplier: number;
+  penetration: number;
+  armorDamageMultiplier: number;
+  fragmentationChance: number;
+  fragmentationDamageMultiplier: number;
+  spreadModifier: number;
+  recoilModifier: number;
+  noiseMultiplier: number;
+  description: string;
+}
+
 let weaponCatalog: WeaponCatalogEntry[] = [];
+let ammoCatalog: AmmoCatalogEntry[] = [];
 let defaultLoadoutCodes: string[] = [];
 let catalogLoaded = false;
 
@@ -44,13 +60,45 @@ export function getDefaultLoadoutCodes(): string[] {
   return defaultLoadoutCodes;
 }
 
+export function getAmmoCatalog(): AmmoCatalogEntry[] {
+  return ammoCatalog;
+}
+
+export function findAmmoCatalog(code: string): AmmoCatalogEntry | undefined {
+  return ammoCatalog.find((ammo) => ammo.id === code);
+}
+
+export function compatibleAmmoForCaliber(caliber: string): AmmoCatalogEntry[] {
+  return ammoCatalog.filter((ammo) => ammo.caliber === caliber);
+}
+
 export function findWeaponCatalog(code: string): WeaponCatalogEntry | undefined {
   return weaponCatalog.find((weapon) => weapon.code === code);
 }
 
 export function applyServerCombatConfig(combat: any, loot: any): void {
   const weapons = combat?.weapons ?? {};
+  const ammos = combat?.ammos ?? {};
   const lootItems = loot?.items ?? {};
+  const ammoEntries: AmmoCatalogEntry[] = [];
+  for (const [id, raw] of Object.entries<any>(ammos)) {
+    ammoEntries.push({
+      id,
+      name: raw?.name ?? id,
+      caliber: raw?.caliber ?? '',
+      damageMultiplier: Number(raw?.damageMultiplier ?? 1),
+      penetration: Number(raw?.penetration ?? 0),
+      armorDamageMultiplier: Number(raw?.armorDamageMultiplier ?? 1),
+      fragmentationChance: Number(raw?.fragmentationChance ?? 0),
+      fragmentationDamageMultiplier: Number(raw?.fragmentationDamageMultiplier ?? 1),
+      spreadModifier: Number(raw?.spreadModifier ?? 1),
+      recoilModifier: Number(raw?.recoilModifier ?? 1),
+      noiseMultiplier: Number(raw?.noiseMultiplier ?? 1),
+      description: raw?.description ?? '',
+    });
+  }
+  ammoCatalog = ammoEntries;
+  const ammoById = new Map(ammoEntries.map((ammo) => [ammo.id, ammo]));
   const entries: WeaponCatalogEntry[] = [];
   for (const [code, raw] of Object.entries<any>(weapons)) {
     const item = lootItems[code] ?? {};
@@ -62,11 +110,12 @@ export function applyServerCombatConfig(combat: any, loot: any): void {
     else if (tags.includes('sniper')) weaponType = '狙击步枪';
     else if (tags.includes('shotgun')) weaponType = '霰弹枪';
     const ammoId = raw?.ammoId ?? '';
-    const ammoName: string = lootItems[ammoId]?.name ?? ammoId;
+    const ammoConfig = ammoById.get(ammoId);
+    const ammoName: string = ammoConfig?.name ?? lootItems[ammoId]?.name ?? ammoId;
     entries.push({
       code,
       name: raw?.name ?? code,
-      caliber: ammoName.replace(/\s*弹药$/, ''),
+      caliber: ammoConfig?.caliber ?? ammoName,
       weaponType,
       damage: Number(raw?.damage ?? 0),
       fireRateRpm: Number(raw?.fireRateRpm ?? 0),

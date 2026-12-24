@@ -5,7 +5,7 @@
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('combat', '2026-12-24-4', NULL, $config$
+    ('combat', '2026-12-24-5', NULL, $config$
 {
   "defaultLoadout": [
     "ak74m",
@@ -94,48 +94,175 @@ VALUES
   },
   "ammos": {
     "ammo_545": {
-      "velocity": 900.0,
-      "gravity": 40.0,
+      "name": "5.45 PS",
+      "caliber": "5.45x39",
+      "velocity": 900,
+      "gravity": 40,
       "damageMultiplier": 1.0,
-      "penetration": 25.0,
-      "armorPenetration": 15.0,
-      "maxRange": 1500.0,
-      "falloffStart": 800.0,
+      "penetration": 18,
+      "armorDamageMultiplier": 1.0,
+      "fragmentationChance": 0.35,
+      "fragmentationDamageMultiplier": 1.5,
+      "spreadModifier": 1.0,
+      "recoilModifier": 1.0,
+      "noiseMultiplier": 1.0,
+      "maxRange": 1500,
+      "falloffStart": 800,
       "falloffPerUnit": 0.001,
-      "damageDecayPerPenetration": 0.15
+      "damageDecayPerPenetration": 0.15,
+      "description": "标准弹：肉伤与穿透均衡"
     },
-    "ammo_918": {
-      "velocity": 600.0,
-      "gravity": 35.0,
-      "damageMultiplier": 1.0,
-      "penetration": 12.0,
-      "armorPenetration": 8.0,
-      "maxRange": 900.0,
-      "falloffStart": 500.0,
-      "falloffPerUnit": 0.0015,
-      "damageDecayPerPenetration": 0.18
+    "ammo_545_bp": {
+      "name": "5.45 BP",
+      "caliber": "5.45x39",
+      "velocity": 880,
+      "gravity": 40,
+      "damageMultiplier": 0.93,
+      "penetration": 32,
+      "armorDamageMultiplier": 0.85,
+      "fragmentationChance": 0.18,
+      "fragmentationDamageMultiplier": 1.5,
+      "spreadModifier": 1.03,
+      "recoilModifier": 1.03,
+      "noiseMultiplier": 1.0,
+      "maxRange": 1500,
+      "falloffStart": 850,
+      "falloffPerUnit": 0.001,
+      "damageDecayPerPenetration": 0.13,
+      "description": "穿甲弹：高穿透，肉伤略低"
+    },
+    "ammo_545_us": {
+      "name": "5.45 US 亚音速",
+      "caliber": "5.45x39",
+      "velocity": 320,
+      "gravity": 35,
+      "damageMultiplier": 0.85,
+      "penetration": 8,
+      "armorDamageMultiplier": 1.15,
+      "fragmentationChance": 0.15,
+      "fragmentationDamageMultiplier": 1.4,
+      "spreadModifier": 0.9,
+      "recoilModifier": 0.92,
+      "noiseMultiplier": 0.55,
+      "maxRange": 1000,
+      "falloffStart": 400,
+      "falloffPerUnit": 0.002,
+      "damageDecayPerPenetration": 0.2,
+      "description": "亚音速弹：低穿透、低噪音、更易控枪"
     },
     "ammo_556": {
-      "velocity": 950.0,
-      "gravity": 40.0,
+      "name": "5.56 M855",
+      "caliber": "5.56x45",
+      "velocity": 920,
+      "gravity": 40,
       "damageMultiplier": 1.0,
-      "penetration": 28.0,
-      "armorPenetration": 18.0,
-      "maxRange": 1600.0,
-      "falloffStart": 900.0,
+      "penetration": 22,
+      "armorDamageMultiplier": 1.0,
+      "fragmentationChance": 0.4,
+      "fragmentationDamageMultiplier": 1.5,
+      "spreadModifier": 1.0,
+      "recoilModifier": 1.0,
+      "noiseMultiplier": 1.0,
+      "maxRange": 1600,
+      "falloffStart": 900,
       "falloffPerUnit": 0.0009,
-      "damageDecayPerPenetration": 0.14
+      "damageDecayPerPenetration": 0.14,
+      "description": "标准步枪弹：破片概率较高"
+    },
+    "ammo_556_m995": {
+      "name": "5.56 M995",
+      "caliber": "5.56x45",
+      "velocity": 980,
+      "gravity": 40,
+      "damageMultiplier": 0.95,
+      "penetration": 38,
+      "armorDamageMultiplier": 0.8,
+      "fragmentationChance": 0.12,
+      "fragmentationDamageMultiplier": 1.4,
+      "spreadModifier": 1.04,
+      "recoilModifier": 1.04,
+      "noiseMultiplier": 1.0,
+      "maxRange": 1600,
+      "falloffStart": 950,
+      "falloffPerUnit": 0.0008,
+      "damageDecayPerPenetration": 0.12,
+      "description": "重型穿甲弹：极高穿透"
+    },
+    "ammo_918": {
+      "name": "9×18 PST",
+      "caliber": "9x18",
+      "velocity": 600,
+      "gravity": 35,
+      "damageMultiplier": 1.0,
+      "penetration": 10,
+      "armorDamageMultiplier": 1.0,
+      "fragmentationChance": 0.25,
+      "fragmentationDamageMultiplier": 1.4,
+      "spreadModifier": 1.0,
+      "recoilModifier": 1.0,
+      "noiseMultiplier": 1.0,
+      "maxRange": 900,
+      "falloffStart": 500,
+      "falloffPerUnit": 0.0015,
+      "damageDecayPerPenetration": 0.18,
+      "description": "标准手枪弹"
+    },
+    "ammo_918_pbm": {
+      "name": "9×18 PBM 穿甲",
+      "caliber": "9x18",
+      "velocity": 520,
+      "gravity": 35,
+      "damageMultiplier": 0.9,
+      "penetration": 18,
+      "armorDamageMultiplier": 0.85,
+      "fragmentationChance": 0.1,
+      "fragmentationDamageMultiplier": 1.4,
+      "spreadModifier": 1.08,
+      "recoilModifier": 1.05,
+      "noiseMultiplier": 1.0,
+      "maxRange": 800,
+      "falloffStart": 450,
+      "falloffPerUnit": 0.0018,
+      "damageDecayPerPenetration": 0.2,
+      "description": "穿甲手枪弹：穿透更高、肉伤略低"
     },
     "ammo_919": {
-      "velocity": 420.0,
-      "gravity": 30.0,
+      "name": "9×19 PST",
+      "caliber": "9x19",
+      "velocity": 450,
+      "gravity": 30,
       "damageMultiplier": 1.0,
-      "penetration": 10.0,
-      "armorPenetration": 8.0,
-      "maxRange": 700.0,
-      "falloffStart": 350.0,
+      "penetration": 12,
+      "armorDamageMultiplier": 1.0,
+      "fragmentationChance": 0.3,
+      "fragmentationDamageMultiplier": 1.5,
+      "spreadModifier": 1.0,
+      "recoilModifier": 1.0,
+      "noiseMultiplier": 1.0,
+      "maxRange": 700,
+      "falloffStart": 350,
       "falloffPerUnit": 0.002,
-      "damageDecayPerPenetration": 0.2
+      "damageDecayPerPenetration": 0.2,
+      "description": "标准冲锋枪弹"
+    },
+    "ammo_919_ap6": {
+      "name": "9×19 AP6.3",
+      "caliber": "9x19",
+      "velocity": 500,
+      "gravity": 30,
+      "damageMultiplier": 0.9,
+      "penetration": 26,
+      "armorDamageMultiplier": 0.8,
+      "fragmentationChance": 0.08,
+      "fragmentationDamageMultiplier": 1.4,
+      "spreadModifier": 1.05,
+      "recoilModifier": 1.04,
+      "noiseMultiplier": 1.0,
+      "maxRange": 750,
+      "falloffStart": 380,
+      "falloffPerUnit": 0.0018,
+      "damageDecayPerPenetration": 0.18,
+      "description": "穿甲冲锋枪弹：高穿透"
     }
   },
   "limbMultipliers": {
@@ -341,7 +468,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('loot', '2026-12-24-5', NULL, $config$
+    ('loot', '2026-12-24-6', NULL, $config$
 {
   "items": {
     "ak74m": {
@@ -544,6 +671,66 @@ VALUES
       "maxAffixes": 0,
       "lootTableId": "rare",
       "healAmount": 60
+    },
+    "ammo_545_bp": {
+      "name": "5.45 BP 弹药",
+      "category": "AMMO",
+      "weight": 0.01,
+      "gridWidth": 1,
+      "gridHeight": 1,
+      "tags": [
+        "ammo"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "ammo"
+    },
+    "ammo_545_us": {
+      "name": "5.45 US 亚音速弹药",
+      "category": "AMMO",
+      "weight": 0.01,
+      "gridWidth": 1,
+      "gridHeight": 1,
+      "tags": [
+        "ammo"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "ammo"
+    },
+    "ammo_556_m995": {
+      "name": "5.56 M995 弹药",
+      "category": "AMMO",
+      "weight": 0.01,
+      "gridWidth": 1,
+      "gridHeight": 1,
+      "tags": [
+        "ammo"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "ammo"
+    },
+    "ammo_918_pbm": {
+      "name": "9×18 PBM 弹药",
+      "category": "AMMO",
+      "weight": 0.01,
+      "gridWidth": 1,
+      "gridHeight": 1,
+      "tags": [
+        "ammo"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "ammo"
+    },
+    "ammo_919_ap6": {
+      "name": "9×19 AP6.3 弹药",
+      "category": "AMMO",
+      "weight": 0.01,
+      "gridWidth": 1,
+      "gridHeight": 1,
+      "tags": [
+        "ammo"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "ammo"
     }
   },
   "tables": {
@@ -623,6 +810,36 @@ VALUES
         "weight": 6,
         "minCount": 1,
         "maxCount": 1
+      },
+      {
+        "itemId": "ammo_545_bp",
+        "weight": 10,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "ammo_556_m995",
+        "weight": 5,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "ammo_918_pbm",
+        "weight": 8,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "ammo_919_ap6",
+        "weight": 8,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "ammo_545_us",
+        "weight": 6,
+        "minCount": 1,
+        "maxCount": 1
       }
     ],
     "rare": [
@@ -665,6 +882,18 @@ VALUES
       {
         "itemId": "medkit",
         "weight": 10,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "ammo_556_m995",
+        "weight": 8,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "ammo_545_bp",
+        "weight": 8,
         "minCount": 1,
         "maxCount": 1
       }
@@ -1546,7 +1775,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('trader', '2026-12-24-4', NULL, $config$
+    ('trader', '2026-12-24-5', NULL, $config$
 {
   "goods": {
     "ak74m": {
@@ -1612,6 +1841,26 @@ VALUES
     "medkit": {
       "buyPrice": 800,
       "sellPrice": 250
+    },
+    "ammo_545_bp": {
+      "buyPrice": 1800,
+      "sellPrice": 600
+    },
+    "ammo_545_us": {
+      "buyPrice": 1200,
+      "sellPrice": 400
+    },
+    "ammo_556_m995": {
+      "buyPrice": 2400,
+      "sellPrice": 800
+    },
+    "ammo_918_pbm": {
+      "buyPrice": 900,
+      "sellPrice": 300
+    },
+    "ammo_919_ap6": {
+      "buyPrice": 1400,
+      "sellPrice": 450
     }
   }
 }

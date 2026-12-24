@@ -49,7 +49,9 @@ public final class GamePayloads {
     }
 
     public record WeaponSnapshot(String weaponCode, String name, int ammoInMag, int reserveAmmo,
-                                 int durability, int maxDurability) {
+                                 int durability, int maxDurability,
+                                 String caliber, String loadedAmmoId, String loadedAmmoName,
+                                 String selectedAmmoId, String selectedAmmoName) {
     }
 
     public record PlayerSnapshot(

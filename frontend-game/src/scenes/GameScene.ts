@@ -24,6 +24,7 @@ import {
   type WeaponSnapshot,
 } from '../net/protocol';
 import {authStore} from '../stores/auth.store';
+import {findAmmoCatalog, getAmmoCatalog} from '../config/weapon.catalog';
 import {AuthAPI} from '../api/auth.api';
 
 /**
@@ -468,7 +469,10 @@ export class GameScene extends Phaser.Scene {
       const marker = index === this.activeWeaponSlot ? '▶' : ' ';
       const durabilityPct = weapon.maxDurability > 0
         ? Math.round((weapon.durability / weapon.maxDurability) * 100) : 100;
-      return `${marker} [${index + 1}] ${weapon.name} ${weapon.ammoInMag}/${weapon.reserveAmmo} 耐久${durabilityPct}%`;
+      const ammoLabel = weapon.loadedAmmoName
+        ? `[${weapon.loadedAmmoName}${weapon.selectedAmmoId && weapon.selectedAmmoId !== weapon.loadedAmmoId ? `→${weapon.selectedAmmoName}` : ''}]`
+        : '';
+      return `${marker} [${index + 1}] ${weapon.name} ${weapon.ammoInMag}/${weapon.reserveAmmo}${ammoLabel} 耐久${durabilityPct}%`;
     }).join('   ');
     this.weaponText.setText(text);
   }
@@ -596,6 +600,10 @@ export class GameScene extends Phaser.Scene {
     for (const item of this.selfInventory) {
       const affixNames = item.affixes.map((a) => a.name).join(' / ');
       const isMedical = item.category === 'MEDICAL' || item.itemId === 'bandage' || item.itemId === 'medkit';
+      const activeWeapon = this.selfWeapons[this.activeWeaponSlot];
+      const ammoConfig = item.itemId ? findAmmoCatalog(item.itemId) : undefined;
+      const compatibleAmmo = !!(activeWeapon && ammoConfig && ammoConfig.caliber === activeWeapon.caliber);
+      const selectedAmmo = !!(activeWeapon && item.itemId === activeWeapon.selectedAmmoId);
       const label = `${item.category === 'DOG_TAG' ? '[狗牌] ' : ''}${item.name}${item.count && item.count > 1 ? ` x${item.count}` : ''} [${affixNames || '无词条'}]`;
       this.panelText(x + 15, lineY, label, item.category === 'DOG_TAG' ? '#ffd34a' : '#eeeeee', '13px');
       if (isMedical) {
@@ -603,6 +611,17 @@ export class GameScene extends Phaser.Scene {
           this.raidClient.sendUseItem(3, item.itemInstanceCode);
         });
         this.panelText(x + 365, lineY, '[丢弃]', '#ffaa66', '13px', () => {
+          this.raidClient.sendInteract(item.itemInstanceCode, InteractAction.Drop);
+        });
+      } else if (compatibleAmmo && item.itemId) {
+        if (selectedAmmo) {
+          this.panelText(x + 300, lineY, '[当前弹种]', '#7ee787', '12px');
+        } else {
+          this.panelText(x + 300, lineY, '[选用]', '#4ad94a', '13px', () => {
+            this.raidClient.sendSelectAmmo(this.activeWeaponSlot, item.itemId!);
+          });
+        }
+        this.panelText(x + 380, lineY, '[丢弃]', '#ffaa66', '12px', () => {
           this.raidClient.sendInteract(item.itemInstanceCode, InteractAction.Drop);
         });
       } else {
@@ -891,6 +910,7 @@ export class GameScene extends Phaser.Scene {
       if (input.isPressed(InputAction.QUICK_SLOT_1)) this.requestSwitchSlot(0);
       if (input.isPressed(InputAction.QUICK_SLOT_2)) this.requestSwitchSlot(1);
       if (input.isPressed(InputAction.QUICK_SLOT_3)) this.useFirstMedicalItem();
+      if (input.isPressed(InputAction.QUICK_SLOT_4)) this.cycleActiveAmmo();
       // 打开搜刮/背包面板或点击面板 UI 时，左键点击不应触发射击；松开鼠标后才恢复开火
       const panelOpen = this.lootContainerCode !== null || this.inventoryOpen;
       if (panelOpen && input.isMouseDown(0)) {
@@ -945,6 +965,22 @@ export class GameScene extends Phaser.Scene {
     input.update();
   }
 
+  private cycleActiveAmmo(): void {
+    const weapon = this.selfWeapons[this.activeWeaponSlot];
+    if (!weapon) return;
+    const compatible = getAmmoCatalog().filter((ammo) =>
+      ammo.caliber === weapon.caliber
+      && this.selfInventory.some((item) => item.itemId === ammo.id && (item.count ?? 1) > 0));
+    if (compatible.length === 0) {
+      this.hintText.setText('背包中没有该口径的备用弹药');
+      return;
+    }
+    const currentIndex = compatible.findIndex((ammo) => ammo.id === weapon.selectedAmmoId);
+    const next = compatible[(currentIndex + 1) % compatible.length];
+    this.raidClient.sendSelectAmmo(this.activeWeaponSlot, next.id);
+    this.hintText.setText(`已选择弹种：${next.name}，按 R 换弹`);
+  }
+
   private useFirstMedicalItem(): void {
     const item = this.selfInventory.find((entry) =>
       entry.category === 'MEDICAL' || entry.itemId === 'bandage' || entry.itemId === 'medkit');
@@ -992,9 +1028,9 @@ export class GameScene extends Phaser.Scene {
         ? '搜刮尸体'
         : (nearContainer.state === 'unsearched' ? '搜索容器'
           : (nearContainer.state === 'searching' ? '搜索中...' : '查看/拾取'));
-      this.hintText.setText(`按 F ${action}  |  1/2 切枪  3 医疗  |  Tab 背包`);
+      this.hintText.setText(`按 F ${action}  |  1/2 切枪  3 医疗  4 切弹种  |  Tab 背包`);
     } else {
-      this.hintText.setText('1/2 切枪  3 用绷带  |  Tab 背包  |  靠近容器/尸体按 F  |  撤离点按 F 撤离');
+      this.hintText.setText('1/2 切枪  3 用绷带  4 切弹种  |  Tab 背包  |  靠近容器/尸体按 F  |  撤离点按 F 撤离');
     }
   }
 

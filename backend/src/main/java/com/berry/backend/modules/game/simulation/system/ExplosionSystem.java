@@ -212,6 +212,10 @@ public final class ExplosionSystem implements System {
             projectile.setOwnerEntityId(comp.getOwnerEntityId());
             projectile.setOwnerEntityCode(comp.getOwnerEntityCode());
             projectile.setWeaponId(EXPLOSION_SOURCE);
+            projectile.setAmmoId(EXPLOSION_SOURCE);
+            projectile.setArmorDamageMultiplier(1.0);
+            projectile.setFragmentationChance(0.0);
+            projectile.setFragmentationDamageMultiplier(1.0);
             projectile.setDamage(spec.fragmentDamage());
             projectile.setPenetrationRemaining(spec.fragmentPenetration());
             projectile.setDamageDecayPerPenetration(0.0);

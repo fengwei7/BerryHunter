@@ -15,6 +15,9 @@ public class WeaponState {
     private String itemInstanceCode;
     private List<String> mods = new ArrayList<>();
     private double durability = -1.0;
+    private String loadedAmmoId;
+    private String selectedAmmoId;
+    private String reloadAmmoId;
     private int ammoInMag;
     private int reserveAmmo;
     private int fireCooldownTicks;

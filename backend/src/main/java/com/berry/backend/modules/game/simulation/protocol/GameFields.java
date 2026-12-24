@@ -14,6 +14,7 @@ public final class GameFields {
     public static final String MOUSE_BUTTONS = "mouseButtons";
     public static final String CLIENT_TICK = "clientTick";
     public static final String WEAPON_SLOT = "weaponSlot";
+    public static final String AMMO_ID = "ammoId";
     public static final String AIM_ANGLE = "aimAngle";
     public static final String SLOT = "slot";
     public static final String TARGET_CODE = "targetCode";

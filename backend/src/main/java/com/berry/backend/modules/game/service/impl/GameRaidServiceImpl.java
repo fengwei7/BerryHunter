@@ -118,6 +118,12 @@ public class GameRaidServiceImpl implements GameRaidService {
                     int slot = readInt(data, GameFields.SLOT, 0);
                     submitOrError(userCode, new GameCommand.SwitchSlot(userCode, seq, slot));
                 }
+                case RAID_SELECT_AMMO -> {
+                    long seq = readLongRequired(data, GameFields.SEQ);
+                    int weaponSlot = readInt(data, GameFields.WEAPON_SLOT, 0);
+                    String ammoId = readTextRequired(data, GameFields.AMMO_ID);
+                    submitOrError(userCode, new GameCommand.SelectAmmo(userCode, seq, weaponSlot, ammoId));
+                }
                 case RAID_USE_ITEM -> {
                     long seq = readLongRequired(data, GameFields.SEQ);
                     int slot = readInt(data, GameFields.SLOT, 0);

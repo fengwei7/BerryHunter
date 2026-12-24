@@ -1,6 +1,8 @@
 package com.berry.backend.modules.game.simulation.combat;
 
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -53,7 +55,7 @@ public final class CombatConfig {
                         double armorPenetrationPerRating,
                         double armorBluntDamageFactor, double armorDurabilityLossFactor) {
         this.weapons = Map.copyOf(weapons);
-        this.ammos = Map.copyOf(ammos);
+        this.ammos = Collections.unmodifiableMap(new LinkedHashMap<>(ammos));
         EnumMap<Limb, Double> limbMap = new EnumMap<>(Limb.class);
         limbMap.putAll(limbMultipliers);
         this.limbMultipliers = Map.copyOf(limbMap);
@@ -170,6 +172,31 @@ public final class CombatConfig {
             throw new IllegalArgumentException("Unknown ammo: " + id);
         }
         return config;
+    }
+
+    public boolean hasAmmo(String id) {
+        return ammos.containsKey(id);
+    }
+
+    public Map<String, AmmoConfig> ammos() {
+        return ammos;
+    }
+
+    /** 武器口径（由默认弹药配置推导） */
+    public String caliberForWeapon(String weaponId) {
+        return ammo(weapon(weaponId).ammoId()).caliber();
+    }
+
+    public boolean isAmmoCompatible(String weaponId, String ammoId) {
+        if (!hasWeapon(weaponId) || !hasAmmo(ammoId)) {
+            return false;
+        }
+        return caliberForWeapon(weaponId).equals(ammo(ammoId).caliber());
+    }
+
+    public List<AmmoConfig> compatibleAmmo(String weaponId) {
+        String caliber = caliberForWeapon(weaponId);
+        return ammos.values().stream().filter(a -> caliber.equals(a.caliber())).toList();
     }
 
     public double limbMultiplier(Limb limb) {

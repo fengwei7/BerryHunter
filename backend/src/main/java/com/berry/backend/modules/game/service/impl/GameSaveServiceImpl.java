@@ -337,17 +337,19 @@ public class GameSaveServiceImpl implements GameSaveService {
         if (weapons.isEmpty()) {
             return List.of();
         }
-        Set<String> ammoIds = new HashSet<>();
+        Set<String> calibers = new HashSet<>();
         for (PlayerLoadout.DeployedWeapon weapon : weapons) {
-            ammoIds.add(combatConfig.weapon(weapon.weaponCode()).ammoId());
+            calibers.add(combatConfig.caliberForWeapon(weapon.weaponCode()));
         }
         List<PlayerLoadout.DeployedAmmo> ammos = new ArrayList<>();
         Set<String> usedCodes = new HashSet<>();
         for (JsonNode item : stash) {
             String itemId = item.path("itemId").asText("");
+            boolean compatibleAmmo = combatConfig.hasAmmo(itemId)
+                    && calibers.contains(combatConfig.ammo(itemId).caliber());
             boolean medicalItem = lootConfig.items().containsKey(itemId)
                     && lootConfig.item(itemId).category() == com.berry.backend.modules.game.simulation.item.ItemCategory.MEDICAL;
-            if (!ammoIds.contains(itemId) && !medicalItem) {
+            if (!compatibleAmmo && !medicalItem) {
                 continue;
             }
             String itemCode = itemInstanceCode(item);
@@ -641,6 +643,7 @@ public class GameSaveServiceImpl implements GameSaveService {
                 starterItem(loot, "ammo_545", "starter-ammo545-1", rounds),
                 starterItem(loot, "ammo_545", "starter-ammo545-2", rounds),
                 starterItem(loot, "ammo_545", "starter-ammo545-3", rounds),
+                starterItem(loot, "ammo_545_bp", "starter-ammo545-bp-1", rounds),
                 starterItem(loot, "ammo_918", "starter-ammo918-1", rounds),
                 starterItem(loot, "ammo_918", "starter-ammo918-2", rounds),
                 starterItem(loot, "armor_vest", "starter-armor-vest-1", 1),

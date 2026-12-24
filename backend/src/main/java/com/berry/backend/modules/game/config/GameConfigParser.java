@@ -86,15 +86,23 @@ public final class GameConfigParser {
             JsonNode node = entry.getValue();
             ammos.put(id, new AmmoConfig(
                     id,
+                    text(node, "name"),
+                    text(node, "caliber"),
                     doubleField(node, "velocity"),
                     doubleField(node, "gravity"),
                     doubleField(node, "damageMultiplier"),
                     doubleField(node, "penetration"),
-                    doubleField(node, "armorPenetration"),
+                    doubleField(node, "armorDamageMultiplier"),
+                    doubleField(node, "fragmentationChance"),
+                    doubleField(node, "fragmentationDamageMultiplier"),
+                    doubleField(node, "spreadModifier"),
+                    doubleField(node, "recoilModifier"),
+                    doubleField(node, "noiseMultiplier"),
                     doubleField(node, "maxRange"),
                     doubleField(node, "falloffStart"),
                     doubleField(node, "falloffPerUnit"),
-                    doubleField(node, "damageDecayPerPenetration")));
+                    doubleField(node, "damageDecayPerPenetration"),
+                    text(node, "description")));
         }
         if (ammos.isEmpty()) {
             throw new IllegalArgumentException("combat.ammos must not be empty");

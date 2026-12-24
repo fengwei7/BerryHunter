@@ -58,6 +58,8 @@ public final class WeaponSystem implements System {
             handleReload(ctx, reload);
         } else if (command instanceof GameCommand.SwitchSlot switchSlot) {
             handleSwitchSlot(ctx, switchSlot);
+        } else if (command instanceof GameCommand.SelectAmmo selectAmmo) {
+            handleSelectAmmo(ctx, selectAmmo);
         }
     }
 
@@ -129,7 +131,11 @@ public final class WeaponSystem implements System {
         }
         WeaponState state = holder.getSlots().get(slotIndex);
         WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods(), state.getDurability());
-        AmmoConfig ammo = config.ammo(weapon.ammoId());
+        String loadedAmmoId = state.getLoadedAmmoId();
+        if (loadedAmmoId == null || !config.isAmmoCompatible(weapon.id(), loadedAmmoId)) {
+            loadedAmmoId = weapon.ammoId();
+        }
+        AmmoConfig ammo = config.ammo(loadedAmmoId);
         double durability = state.getDurability() < 0.0 ? weapon.maxDurability() : state.getDurability();
         if (state.getReloadTicksRemaining() > 0 || state.getFireCooldownTicks() > 0
                 || state.getAmmoInMag() <= 0 || durability <= 0.0) {
@@ -145,9 +151,10 @@ public final class WeaponSystem implements System {
 
         // 首发散射使用 spreadDegrees（AK 为 0 -> 首发必定精准），之后按连发数叠加随机散射与向上后坐力
         double spread = Math.min(weapon.maxSpreadDegrees(),
-                weapon.spreadDegrees() + burstShotIndex * weapon.spreadPerShotDegrees());
+                weapon.spreadDegrees() + burstShotIndex * weapon.spreadPerShotDegrees())
+                * Math.max(0.1, ammo.spreadModifier());
         double recoilClimb = Math.min(weapon.maxRecoilDegrees(),
-                burstShotIndex * weapon.recoilPerShotDegrees());
+                burstShotIndex * weapon.recoilPerShotDegrees()) * Math.max(0.1, ammo.recoilModifier());
         RngStream rng = ctx.rng().stream("combat." + entity.getCode() + ".shot." + state.getShotsFired());
         double spreadOffset = (rng.nextDouble() * 2.0 - 1.0) * Math.toRadians(spread);
         double facing = Math.cos(aimAngle) >= 0.0 ? 1.0 : -1.0;
@@ -164,7 +171,8 @@ public final class WeaponSystem implements System {
                 damageMultiplier);
         ctx.emitEvent(RaidEventType.PROJECTILE_FIRED,
                 new ProjectileFiredEvent(entity.getCode(), weapon.id(), muzzleX, muzzleY, angle));
-        double noiseRadius = Math.max(weapon.spreadDegrees() * 100.0, 500.0);
+        double noiseRadius = Math.max(weapon.spreadDegrees() * 100.0, 500.0)
+                * Math.max(0.1, ammo.noiseMultiplier());
         ctx.events().publish(new NoiseEvent(muzzleX, muzzleY, noiseRadius, entity.getCode()));
     }
 
@@ -187,15 +195,18 @@ public final class WeaponSystem implements System {
         }
         WeaponState state = holder.getSlots().get(slotIndex);
         WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods(), state.getDurability());
+        String targetAmmo = resolveSelectedAmmo(state, weapon);
         InventoryComponent inventory = entity.get(InventoryComponent.class);
         boolean hasReserveAmmo = inventory == null
                 ? state.getReserveAmmo() > 0
-                : totalAmmo(inventory, weapon.ammoId()) > 0;
+                : totalAmmo(inventory, targetAmmo) > 0;
+        boolean sameLoaded = targetAmmo.equals(resolveLoadedAmmo(state, weapon));
         if (state.getReloadTicksRemaining() > 0
-                || state.getAmmoInMag() >= weapon.magazineSize()
+                || (sameLoaded && state.getAmmoInMag() >= weapon.magazineSize())
                 || !hasReserveAmmo) {
             return;
         }
+        state.setReloadAmmoId(targetAmmo);
         state.setReloadTicksRemaining(weapon.reloadTicks());
         ctx.emitEvent(RaidEventType.RELOAD,
                 new ReloadEvent(entity.getCode(), weapon.id(), weapon.reloadTicks()));
@@ -225,19 +236,81 @@ public final class WeaponSystem implements System {
         holder.setActiveSlot(target);
     }
 
+    private void handleSelectAmmo(RoomContext ctx, GameCommand.SelectAmmo selectAmmo) {
+        PlayerSlot slot = ctx.findPlayer(selectAmmo.userCode());
+        if (slot == null || !slot.acceptSeq(selectAmmo.seq())) {
+            return;
+        }
+        SimEntity entity = ctx.world().getById(slot.getEntityId());
+        if (entity == null) {
+            return;
+        }
+        WeaponHolderComponent holder = entity.get(WeaponHolderComponent.class);
+        if (holder == null || holder.getSlots().isEmpty()) {
+            return;
+        }
+        int slotIndex = selectAmmo.weaponSlot();
+        if (slotIndex < 0 || slotIndex >= holder.getSlots().size()) {
+            slotIndex = holder.getActiveSlot();
+        }
+        if (slotIndex < 0 || slotIndex >= holder.getSlots().size()) {
+            return;
+        }
+        WeaponState state = holder.getSlots().get(slotIndex);
+        if (state.getReloadTicksRemaining() > 0
+                || !config.isAmmoCompatible(state.getWeaponId(), selectAmmo.ammoId())) {
+            return;
+        }
+        InventoryComponent inventory = entity.get(InventoryComponent.class);
+        if (inventory != null && totalAmmo(inventory, selectAmmo.ammoId()) <= 0) {
+            return;
+        }
+        state.setSelectedAmmoId(selectAmmo.ammoId());
+    }
+
+    private String resolveLoadedAmmo(WeaponState state, WeaponConfig weapon) {
+        String loaded = state.getLoadedAmmoId();
+        if (loaded == null || loaded.isBlank() || !config.isAmmoCompatible(weapon.id(), loaded)) {
+            return weapon.ammoId();
+        }
+        return loaded;
+    }
+
+    private String resolveSelectedAmmo(WeaponState state, WeaponConfig weapon) {
+        String selected = state.getSelectedAmmoId();
+        if (selected == null || selected.isBlank() || !config.isAmmoCompatible(weapon.id(), selected)) {
+            return weapon.ammoId();
+        }
+        return selected;
+    }
+
     private void finishReload(SimEntity entity, WeaponState state) {
         WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods(), state.getDurability());
-        int needed = weapon.magazineSize() - state.getAmmoInMag();
+        String targetAmmo = state.getReloadAmmoId();
+        if (targetAmmo == null || targetAmmo.isBlank()
+                || !config.isAmmoCompatible(weapon.id(), targetAmmo)) {
+            targetAmmo = resolveSelectedAmmo(state, weapon);
+        }
+        String loadedAmmo = resolveLoadedAmmo(state, weapon);
         InventoryComponent inventory = entity.get(InventoryComponent.class);
         if (inventory == null) {
+            int needed = weapon.magazineSize() - state.getAmmoInMag();
             int moved = Math.min(needed, state.getReserveAmmo());
             state.setAmmoInMag(state.getAmmoInMag() + moved);
             state.setReserveAmmo(state.getReserveAmmo() - moved);
+            state.setLoadedAmmoId(targetAmmo);
         } else {
-            int moved = consumeAmmo(inventory, weapon.ammoId(), needed);
+            if (!targetAmmo.equals(loadedAmmo)) {
+                // 换用不同弹种：替换弹匣（旧弹匣剩余子弹不回收）
+                state.setAmmoInMag(0);
+            }
+            int needed = weapon.magazineSize() - state.getAmmoInMag();
+            int moved = consumeAmmo(inventory, targetAmmo, needed);
             state.setAmmoInMag(state.getAmmoInMag() + moved);
-            state.setReserveAmmo(totalAmmo(inventory, weapon.ammoId()));
+            state.setLoadedAmmoId(targetAmmo);
+            state.setReserveAmmo(totalAmmo(inventory, targetAmmo));
         }
+        state.setReloadAmmoId(null);
         state.setConsecutiveShots(0);
     }
 
@@ -286,6 +359,10 @@ public final class WeaponSystem implements System {
         component.setOwnerEntityId(ownerId);
         component.setOwnerEntityCode(ownerCode);
         component.setWeaponId(weapon.id());
+        component.setAmmoId(ammo.id());
+        component.setArmorDamageMultiplier(ammo.armorDamageMultiplier());
+        component.setFragmentationChance(ammo.fragmentationChance());
+        component.setFragmentationDamageMultiplier(ammo.fragmentationDamageMultiplier());
         component.setDamage(weapon.damage() * ammo.damageMultiplier() * damageMultiplier);
         component.setPenetrationRemaining(ammo.penetration());
         component.setDamageDecayPerPenetration(ammo.damageDecayPerPenetration());

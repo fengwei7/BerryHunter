@@ -23,6 +23,7 @@ export enum GameMessageType {
   RaidExtract = 'raid.extract',
   RaidAck = 'raid.ack',
   RaidSwitch = 'raid.switch',
+  RaidSelectAmmo = 'raid.selectAmmo',
   RaidUseItem = 'raid.useItem',
 
   // 服务端 -> 客户端
@@ -149,6 +150,11 @@ export interface WeaponSnapshot {
   reserveAmmo: number;
   durability: number;
   maxDurability: number;
+  caliber: string;
+  loadedAmmoId: string;
+  loadedAmmoName: string;
+  selectedAmmoId: string;
+  selectedAmmoName: string;
 }
 
 export interface PlayerSnapshot {

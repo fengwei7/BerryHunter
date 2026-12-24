@@ -17,6 +17,7 @@ import com.berry.backend.modules.game.simulation.protocol.GamePayloads.DamageEve
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.EntityDiedEvent;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.HitEvent;
 import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
+import com.berry.backend.modules.game.simulation.random.RngStream;
 import com.berry.backend.modules.game.simulation.world.EntityType;
 import com.berry.backend.modules.game.simulation.world.MaterialType;
 import com.berry.backend.modules.game.simulation.world.SimEntity;
@@ -126,8 +127,14 @@ public final class ProjectileSystem implements System {
                     * proj.getFalloffPerUnit());
         }
         double rawDamage = proj.getDamage() * falloff;
+        if (proj.getFragmentationChance() > 0.0) {
+            RngStream fragRng = ctx.rng().stream("combat.frag." + projectile.getCode());
+            if (fragRng.nextDouble() < proj.getFragmentationChance()) {
+                rawDamage *= Math.max(1.0, proj.getFragmentationDamageMultiplier());
+            }
+        }
         DamageResult result = DamagePipeline.apply(config, rawDamage, proj.getPenetrationRemaining(),
-                target, hitX, hitY);
+                proj.getArmorDamageMultiplier(), target, hitX, hitY);
         proj.getHitEntityIds().add(target.getId());
         ctx.emitEvent(RaidEventType.HIT, new HitEvent(proj.getOwnerEntityCode(), target.getCode(),
                 result.limb().wire(), result.damage(), result.armorDamage(), proj.getWeaponId(), hitX, hitY));

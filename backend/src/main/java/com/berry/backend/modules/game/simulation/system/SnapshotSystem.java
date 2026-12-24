@@ -85,18 +85,33 @@ public final class SnapshotSystem implements System {
                     var weaponConfig = combatConfig.weapon(weaponState.getWeaponId());
                     double durability = weaponState.getDurability() < 0.0
                             ? weaponConfig.maxDurability() : weaponState.getDurability();
+                    String loadedAmmoId = weaponState.getLoadedAmmoId();
+                    if (loadedAmmoId == null || loadedAmmoId.isBlank()
+                            || !combatConfig.isAmmoCompatible(weaponConfig.id(), loadedAmmoId)) {
+                        loadedAmmoId = weaponConfig.ammoId();
+                    }
+                    String selectedAmmoId = weaponState.getSelectedAmmoId();
+                    if (selectedAmmoId == null || selectedAmmoId.isBlank()
+                            || !combatConfig.isAmmoCompatible(weaponConfig.id(), selectedAmmoId)) {
+                        selectedAmmoId = loadedAmmoId;
+                    }
                     int reserveAmmo = weaponState.getReserveAmmo();
                     if (inventory != null) {
                         reserveAmmo = 0;
                         for (ItemInstance invItem : inventoryItems) {
-                            if (weaponConfig.ammoId().equals(invItem.itemId())) {
+                            if (selectedAmmoId.equals(invItem.itemId())) {
                                 reserveAmmo += invItem.count();
                             }
                         }
                     }
+                    var loadedAmmo = combatConfig.ammo(loadedAmmoId);
+                    var selectedAmmo = combatConfig.ammo(selectedAmmoId);
                     weapons.add(new WeaponSnapshot(weaponConfig.id(), weaponConfig.name(),
                             weaponState.getAmmoInMag(), reserveAmmo,
-                            (int) Math.round(durability), weaponConfig.maxDurability()));
+                            (int) Math.round(durability), weaponConfig.maxDurability(),
+                            combatConfig.caliberForWeapon(weaponConfig.id()),
+                            loadedAmmo.id(), loadedAmmo.name(),
+                            selectedAmmo.id(), selectedAmmo.name()));
                 }
             }
             snapshots.add(new PlayerSnapshot(

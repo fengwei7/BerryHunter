@@ -19,6 +19,7 @@ public sealed interface GameCommand permits
         GameCommand.Interact,
         GameCommand.UseItem,
         GameCommand.SwitchSlot,
+        GameCommand.SelectAmmo,
         GameCommand.Extract,
         GameCommand.Ack {
 
@@ -64,6 +65,9 @@ public sealed interface GameCommand permits
     }
 
     record SwitchSlot(String userCode, long seq, int slot) implements GameCommand {
+    }
+
+    record SelectAmmo(String userCode, long seq, int weaponSlot, String ammoId) implements GameCommand {
     }
 
     record Extract(String userCode, long seq, String extractPointCode) implements GameCommand {

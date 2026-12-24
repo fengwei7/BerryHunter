@@ -13,6 +13,10 @@ public class ProjectileComponent {
     private long ownerEntityId;
     private String ownerEntityCode;
     private String weaponId;
+    private String ammoId;
+    private double armorDamageMultiplier = 1.0;
+    private double fragmentationChance;
+    private double fragmentationDamageMultiplier = 1.0;
     private double damage;
     private double penetrationRemaining;
     private double distanceTravelled;

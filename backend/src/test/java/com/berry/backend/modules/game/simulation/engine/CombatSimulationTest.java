@@ -14,6 +14,7 @@ import com.berry.backend.modules.game.simulation.component.InputComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.component.VelocityComponent;
 import com.berry.backend.modules.game.simulation.component.WeaponHolderComponent;
+import com.berry.backend.modules.game.simulation.component.WeaponState;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.protocol.GameMessageType;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExplosionEvent;
@@ -323,5 +324,61 @@ class CombatSimulationTest {
                 .filter(i -> i.itemId().equals(CombatConfig.AMMO_545))
                 .mapToInt(i -> i.count()).sum());
         assertTrue(holder.getSlots().get(0).getDurability() < 100.0);
+    }
+
+    @Test
+    void multiAmmoTypes_canSelectCompatibleAmmoAndReloadConsumesIt() {
+        CombatConfig combat = TestGameConfig.snapshot().combatConfig();
+        assertTrue(combat.compatibleAmmo(CombatConfig.AK74M).size() >= 3);
+        assertTrue(combat.ammo("ammo_545_bp").penetration() > combat.ammo("ammo_545").penetration());
+        assertTrue(combat.ammo("ammo_545").damageMultiplier() > combat.ammo("ammo_545_bp").damageMultiplier());
+        assertFalse(combat.isAmmoCompatible(CombatConfig.AK74M, "ammo_918"));
+
+        GameRoom room = newRoom();
+        PlayerLoadout loadout = new PlayerLoadout(
+                List.of(new PlayerLoadout.DeployedWeapon(CombatConfig.AK74M, "test-w")),
+                null,
+                List.of(new PlayerLoadout.DeployedAmmo(CombatConfig.AMMO_545, "am-ps", 30),
+                        new PlayerLoadout.DeployedAmmo("ammo_545_bp", "am-bp", 60)));
+        room.submit(new GameCommand.JoinRoom(USER_CODE, loadout));
+        room.tick();
+        room.drainOutbound();
+        SimEntity player = room.world().getById(room.findPlayer(USER_CODE).getEntityId());
+        WeaponHolderComponent holder = player.require(WeaponHolderComponent.class);
+        WeaponState state = holder.getSlots().get(0);
+        assertEquals("ammo_545", state.getLoadedAmmoId());
+
+        room.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        tickFor(room, 1);
+        assertEquals(29, state.getAmmoInMag());
+
+        room.submit(new GameCommand.SelectAmmo(USER_CODE, 2, 0, "ammo_545_bp"));
+        tickFor(room, 1);
+        assertEquals("ammo_545_bp", state.getSelectedAmmoId());
+        room.submit(new GameCommand.Reload(USER_CODE, 3, 0));
+        tickFor(room, 100);
+        assertEquals("ammo_545_bp", state.getLoadedAmmoId());
+        assertEquals(30, state.getAmmoInMag());
+        InventoryComponent inventory = player.require(InventoryComponent.class);
+        assertEquals(30, inventory.getItems().stream()
+                .filter(i -> i.itemId().equals("ammo_545_bp"))
+                .mapToInt(i -> i.count()).sum());
+
+        // 不兼容口径选择应被忽略
+        room.submit(new GameCommand.SelectAmmo(USER_CODE, 4, 0, "ammo_918"));
+        tickFor(room, 1);
+        assertEquals("ammo_545_bp", state.getSelectedAmmoId());
+
+        List<OutboundDelivery> snapshots = tickFor(room, 3);
+        PlayerSnapshot snapshot = snapshots.stream()
+                .filter(d -> d.frame().type().equals(GameMessageType.RAID_SNAPSHOT.wire()))
+                .map(d -> (RaidSnapshotPayload) d.frame().data())
+                .flatMap(s -> s.players().stream())
+                .filter(p -> p.userCode().equals(USER_CODE))
+                .reduce((a, b) -> b)
+                .orElseThrow();
+        assertEquals("5.45 BP", snapshot.weapons().get(0).loadedAmmoName());
+        assertEquals("5.45 BP", snapshot.weapons().get(0).selectedAmmoName());
+        assertEquals(30, snapshot.weapons().get(0).reserveAmmo());
     }
 }

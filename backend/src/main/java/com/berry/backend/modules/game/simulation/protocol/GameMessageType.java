@@ -21,6 +21,7 @@ public enum GameMessageType {
     RAID_EXTRACT("raid.extract"),
     RAID_ACK("raid.ack"),
     RAID_SWITCH("raid.switch"),
+    RAID_SELECT_AMMO("raid.selectAmmo"),
     RAID_USE_ITEM("raid.useItem"),
 
     // 服务端 -> 客户端

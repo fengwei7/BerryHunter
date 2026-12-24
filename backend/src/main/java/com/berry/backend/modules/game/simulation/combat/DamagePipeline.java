@@ -27,6 +27,12 @@ public final class DamagePipeline {
 
     public static DamageResult apply(CombatConfig config, double rawDamage, double penetration,
                                      SimEntity target, double hitX, double hitY) {
+        return apply(config, rawDamage, penetration, 1.0, target, hitX, hitY);
+    }
+
+    public static DamageResult apply(CombatConfig config, double rawDamage, double penetration,
+                                     double armorDamageMultiplier, SimEntity target,
+                                     double hitX, double hitY) {
         TransformComponent transform = target.require(TransformComponent.class);
         ColliderComponent collider = target.require(ColliderComponent.class);
         HealthComponent health = target.require(HealthComponent.class);
@@ -46,7 +52,7 @@ public final class DamagePipeline {
             }
             damage *= armorFactor;
             armorDamage = (int) Math.max(1, Math.round(rawDamage * config.armorDurabilityLossFactor()
-                    * config.limbMultiplier(limb)));
+                    * config.limbMultiplier(limb) * Math.max(0.05, armorDamageMultiplier)));
             armor.setDurability(Math.max(0, armor.getDurability() - armorDamage));
         }
         int finalDamage = Math.max(0, (int) Math.round(damage));
