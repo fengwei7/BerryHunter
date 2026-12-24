@@ -32,8 +32,9 @@ public final class LootGenerator {
             LootTableEntry entry = weightedPick(table, rng);
             ItemDefinition def = lootConfig.item(entry.itemId());
             String itemCode = "item-" + containerCode + "-" + i;
+            int amount = def.category() == ItemCategory.AMMO ? lootConfig.ammoRoundsPerItem() : 1;
             items.add(new ItemInstance(itemCode, def.id(), def.name(), def.category(),
-                    def.weight(), def.gridWidth(), def.gridHeight(), List.of()));
+                    def.weight(), def.gridWidth(), def.gridHeight(), List.of(), amount));
         }
         return List.copyOf(items);
     }

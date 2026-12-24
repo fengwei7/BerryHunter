@@ -5,6 +5,7 @@ import {AuthAPI} from '../api/auth.api';
 import {authStore} from '../stores/auth.store';
 import {SaveManager} from '../core/SaveManager';
 import {getVersionString} from '../config/version';
+import {loadGameClientConfig} from '../config/game-config';
 
 /**
  * BootScene — 游戏启动场景
@@ -71,6 +72,12 @@ export class BootScene extends Phaser.Scene {
 
       // 4. 拉取存档并进入对应场景
       if (isLoggedIn) {
+        try {
+          statusText.setText('Loading server config...');
+          await loadGameClientConfig();
+        } catch (e) {
+          console.error('[BootScene] Failed to load server game config', e);
+        }
         statusText.setText('Loading save data...');
         await SaveManager.loadSave();
         statusText.setText('Entering hideout...');

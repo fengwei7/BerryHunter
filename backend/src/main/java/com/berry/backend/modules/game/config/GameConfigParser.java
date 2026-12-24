@@ -7,6 +7,7 @@ import com.berry.backend.modules.game.simulation.affix.AffixStatRoll;
 import com.berry.backend.modules.game.simulation.affix.AffixTier;
 import com.berry.backend.modules.game.simulation.ai.AiConfig;
 import com.berry.backend.modules.game.simulation.combat.AmmoConfig;
+import com.berry.backend.modules.game.simulation.combat.ArmorConfig;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.ExplosionConfig;
 import com.berry.backend.modules.game.simulation.combat.Limb;
@@ -102,6 +103,22 @@ public final class GameConfigParser {
         for (Map.Entry<String, JsonNode> entry : required(root, "limbMultipliers").properties()) {
             limbMultipliers.put(Limb.valueOf(entry.getKey()), number(entry.getValue(), "limbMultipliers"));
         }
+        Map<String, ArmorConfig> armors = new LinkedHashMap<>();
+        JsonNode armorsNode = root.path("armors");
+        if (armorsNode.isObject()) {
+            for (Map.Entry<String, JsonNode> entry : armorsNode.properties()) {
+                String id = entry.getKey();
+                JsonNode node = entry.getValue();
+                armors.put(id, new ArmorConfig(
+                        id,
+                        text(node, "name"),
+                        intField(node, "armorClass"),
+                        intField(node, "maxDurability"),
+                        boolField(node, "headProtection"),
+                        boolField(node, "torsoProtection"),
+                        doubleField(node, "repairCostPerPoint")));
+            }
+        }
         Map<String, WeaponModConfig> mods = new LinkedHashMap<>();
         JsonNode modsNode = root.path("mods");
         if (modsNode.isObject()) {
@@ -153,7 +170,7 @@ public final class GameConfigParser {
                 throw new IllegalArgumentException("weapon " + weapon.id() + " references unknown ammo: " + weapon.ammoId());
             }
         }
-        return new CombatConfig(weapons, ammos, limbMultipliers, explosion, defaultLoadout, mods,
+        return new CombatConfig(weapons, ammos, limbMultipliers, explosion, defaultLoadout, mods, armors,
                 doubleField(root, "armorPenetrationPerRating"),
                 doubleField(root, "armorBluntDamageFactor"),
                 doubleField(root, "armorDurabilityLossFactor"));
@@ -190,7 +207,8 @@ public final class GameConfigParser {
         return new LootConfig(items, tables,
                 intField(root, "searchTicks"),
                 intField(root, "inventoryMaxSlots"),
-                doubleField(root, "inventoryMaxWeight"));
+                doubleField(root, "inventoryMaxWeight"),
+                intField(root, "ammoRoundsPerItem"));
     }
 
     public static AffixConfig parseAffix(JsonNode root) {
@@ -386,6 +404,14 @@ public final class GameConfigParser {
             throw new IllegalArgumentException("field must be number: " + field);
         }
         return value.asInt();
+    }
+
+    private static boolean boolField(JsonNode node, String field) {
+        JsonNode value = required(node, field);
+        if (!value.isBoolean()) {
+            throw new IllegalArgumentException("field must be boolean: " + field);
+        }
+        return value.asBoolean();
     }
 
     private static double doubleField(JsonNode node, String field) {

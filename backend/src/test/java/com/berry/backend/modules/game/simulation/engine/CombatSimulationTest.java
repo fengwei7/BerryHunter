@@ -3,11 +3,13 @@ package com.berry.backend.modules.game.simulation.engine;
 import com.berry.backend.modules.game.config.TestGameConfig;
 
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
+import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
 import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.component.ArmorComponent;
 import com.berry.backend.modules.game.simulation.component.ColliderComponent;
 import com.berry.backend.modules.game.simulation.component.HealthComponent;
+import com.berry.backend.modules.game.simulation.component.InventoryComponent;
 import com.berry.backend.modules.game.simulation.component.InputComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.component.VelocityComponent;
@@ -287,5 +289,39 @@ class CombatSimulationTest {
         WeaponConfig brokenStats = config.effectiveWeapon(CombatConfig.M4A1,
                 List.of("m4_extended_mag"), 100.0);
         assertEquals(40, brokenStats.magazineSize());
+    }
+
+    @Test
+    void deploymentArmorAndAmmoInventoryAreAppliedAndReloadConsumesAmmo() {
+        GameRoom room = newRoom();
+        PlayerLoadout loadout = new PlayerLoadout(
+                List.of(new PlayerLoadout.DeployedWeapon(CombatConfig.AK74M, "test-w1")),
+                new PlayerLoadout.DeployedArmor("armor_vest", "test-a1", 50.0),
+                List.of(new PlayerLoadout.DeployedAmmo(CombatConfig.AMMO_545, "test-am1", 30)));
+        room.submit(new GameCommand.JoinRoom(USER_CODE, loadout));
+        room.tick();
+        room.drainOutbound();
+        SimEntity player = room.world().getById(room.findPlayer(USER_CODE).getEntityId());
+        ArmorComponent armor = player.require(ArmorComponent.class);
+        assertEquals(3, armor.getRating());
+        assertEquals(50, armor.getDurability());
+        assertTrue(armor.isTorsoProtection());
+        assertFalse(armor.isHeadProtection());
+        InventoryComponent inventory = player.require(InventoryComponent.class);
+        assertEquals(30, inventory.getItems().stream()
+                .filter(i -> i.itemId().equals(CombatConfig.AMMO_545))
+                .mapToInt(i -> i.count()).sum());
+
+        WeaponHolderComponent holder = player.require(WeaponHolderComponent.class);
+        room.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
+        tickFor(room, 1);
+        assertEquals(29, holder.getSlots().get(0).getAmmoInMag());
+        room.submit(new GameCommand.Reload(USER_CODE, 2, 0));
+        tickFor(room, 100);
+        assertEquals(30, holder.getSlots().get(0).getAmmoInMag());
+        assertEquals(29, inventory.getItems().stream()
+                .filter(i -> i.itemId().equals(CombatConfig.AMMO_545))
+                .mapToInt(i -> i.count()).sum());
+        assertTrue(holder.getSlots().get(0).getDurability() < 100.0);
     }
 }

@@ -29,6 +29,8 @@ export class NetworkManager {
 
   private ws: WebSocket | null = null;
   private wsListeners: Map<string, WsListener[]> = new Map();
+  private wsOpenListeners: Array<(reconnected: boolean) => void> = [];
+  private wsStatusListeners: Array<(connected: boolean) => void> = [];
   private wsQueue: string[] = [];
   private wsHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -145,7 +147,7 @@ export class NetworkManager {
    * 连接游戏 WebSocket。默认使用 VITE_WS_BASE_URL 或 http 基址推导的 /ws/game，
    * 自动从 localStorage 读取 Sa-Token 作为查询参数。
    */
-  wsConnect(url?: string): void {
+  wsConnect(url?: string, reconnecting = false): void {
     const token = localStorage.getItem('access_token');
     if (!token) {
       console.warn('[NetworkManager] WS connect skipped: missing access_token');
@@ -168,6 +170,12 @@ export class NetworkManager {
         this.wsReconnectAttempts = 0;
         this.startHeartbeat();
         this.flushQueue();
+        for (const listener of [...this.wsOpenListeners]) {
+          try { listener(reconnecting); } catch (e) { console.warn('[NetworkManager] ws open listener error', e); }
+        }
+        for (const listener of [...this.wsStatusListeners]) {
+          try { listener(true); } catch (e) { console.warn('[NetworkManager] ws status listener error', e); }
+        }
       };
 
       socket.onmessage = (event) => {
@@ -185,6 +193,9 @@ export class NetworkManager {
         this.wsConnected = false;
         this.stopHeartbeat();
         this.ws = null;
+        for (const listener of [...this.wsStatusListeners]) {
+          try { listener(false); } catch (e) { console.warn('[NetworkManager] ws status listener error', e); }
+        }
         if (!this.wsManualClose) {
           this.scheduleReconnect(url);
         }
@@ -192,6 +203,9 @@ export class NetworkManager {
     } catch (error) {
       console.warn('[NetworkManager] WS connect failed', error);
       this.scheduleReconnect(url);
+      for (const listener of [...this.wsStatusListeners]) {
+        try { listener(false); } catch (e) { console.warn('[NetworkManager] ws status listener error', e); }
+      }
     }
   }
 
@@ -219,6 +233,19 @@ export class NetworkManager {
     if (!callbacks) return;
     const idx = callbacks.indexOf(callback as WsListener);
     if (idx !== -1) callbacks.splice(idx, 1);
+  }
+
+  wsOnOpen(listener: (reconnected: boolean) => void): void {
+    this.wsOpenListeners.push(listener);
+  }
+
+  wsOnStatus(listener: (connected: boolean) => void): void {
+    this.wsStatusListeners.push(listener);
+  }
+
+  wsOffStatus(listener: (connected: boolean) => void): void {
+    const idx = this.wsStatusListeners.indexOf(listener);
+    if (idx !== -1) this.wsStatusListeners.splice(idx, 1);
   }
 
   wsDisconnect(): void {

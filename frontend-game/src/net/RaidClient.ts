@@ -50,6 +50,7 @@ export class RaidClient {
   private lastProcessedSeq = 0;
   private latestSnapshot: RaidSnapshotPayload | null = null;
   private bound = false;
+  private pendingRejoin: { type: GameMessageType; data: unknown } | null = null;
 
   private constructor() {}
 
@@ -70,6 +71,7 @@ export class RaidClient {
   }
 
   disconnect(): void {
+    this.pendingRejoin = null;
     this.network.wsDisconnect();
     this.inputSeq = 0;
     this.lastProcessedSeq = 0;
@@ -92,7 +94,7 @@ export class RaidClient {
     this.selfEntityCode = '';
     this.interpolator.clear();
     this.bindListeners();
-    this.network.wsSend(GameMessageType.RoomJoin, {
+    const data = {
       mapTemplateCode: options?.mapTemplateCode,
       mapMode: options?.mapMode,
       mapSeed: options?.mapSeed,
@@ -100,7 +102,9 @@ export class RaidClient {
       roomCode: options?.roomCode,
       mode: options?.mode ?? 'solo',
       maxPlayers: options?.maxPlayers,
-    });
+    };
+    this.pendingRejoin = { type: GameMessageType.RoomJoin, data };
+    this.network.wsSend(GameMessageType.RoomJoin, data);
   }
 
   match(userCode: string, options?: {
@@ -115,12 +119,14 @@ export class RaidClient {
     this.selfEntityCode = '';
     this.interpolator.clear();
     this.bindListeners();
-    this.network.wsSend(GameMessageType.RoomMatch, {
+    const data = {
       mapTemplateCode: options?.mapTemplateCode,
       mapSeed: options?.mapSeed,
       durationSeconds: options?.durationSeconds,
       maxPlayers: options?.maxPlayers,
-    });
+    };
+    this.pendingRejoin = { type: GameMessageType.RoomMatch, data };
+    this.network.wsSend(GameMessageType.RoomMatch, data);
   }
 
   setReady(ready: boolean): void {
@@ -175,6 +181,7 @@ export class RaidClient {
   }
 
   leaveRoom(): void {
+    this.pendingRejoin = null;
     this.network.wsSend(GameMessageType.RoomLeave, {});
   }
 
@@ -218,6 +225,11 @@ export class RaidClient {
   private bindListeners(): void {
     if (this.bound) return;
     this.bound = true;
+    this.network.wsOnOpen((reconnected) => {
+      if (reconnected && this.pendingRejoin) {
+        this.network.wsSend(this.pendingRejoin.type, this.pendingRejoin.data);
+      }
+    });
     this.network.wsOn<RoomStatePayload>(GameMessageType.RoomState, (payload) => {
       this.roomCode = payload.roomCode;
       const self = payload.players.find((p) => p.userCode === this.localUserCode);

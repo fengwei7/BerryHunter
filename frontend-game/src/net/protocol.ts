@@ -236,6 +236,9 @@ export interface ItemInstance {
   weight: number;
   gridWidth: number;
   gridHeight: number;
+  count?: number;
+  durability?: number;
+  mods?: string[];
   affixes: AffixInstance[];
 }
 

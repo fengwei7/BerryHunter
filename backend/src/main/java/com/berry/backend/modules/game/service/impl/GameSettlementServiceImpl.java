@@ -95,14 +95,24 @@ public class GameSettlementServiceImpl implements GameSettlementService {
             stashJson = removeStashItems(stashJson, event.deployedWeaponCodes());
             stashChanged = true;
         }
-        if (!event.result().extractedItems().isEmpty()) {
-            stashJson = appendStashItems(stashJson, event.result().extractedItems());
+        List<ItemInstance> extractedToStore = event.result().extractedItems().stream()
+                .filter(item -> !event.deployedAmmoRemaining().containsKey(item.itemInstanceCode()))
+                .toList();
+        if (!extractedToStore.isEmpty()) {
+            stashJson = appendStashItems(stashJson, extractedToStore);
             stashChanged = true;
         }
-        if (raidStatus != RaidStatus.DIED && raidStatus != RaidStatus.MISSING
-                && !event.deployedWeaponDurability().isEmpty()) {
+        boolean retainedItems = raidStatus != RaidStatus.DIED && raidStatus != RaidStatus.MISSING;
+        if (retainedItems && !event.deployedWeaponDurability().isEmpty()) {
             String updatedStash = updateStashWeaponDurability(stashJson,
                     event.deployedWeaponDurability());
+            if (!updatedStash.equals(stashJson)) {
+                stashJson = updatedStash;
+                stashChanged = true;
+            }
+        }
+        if (retainedItems && !event.deployedAmmoRemaining().isEmpty()) {
+            String updatedStash = updateStashAmmoCounts(stashJson, event.deployedAmmoRemaining());
             if (!updatedStash.equals(stashJson)) {
                 stashJson = updatedStash;
                 stashChanged = true;
@@ -151,6 +161,48 @@ public class GameSettlementServiceImpl implements GameSettlementService {
         }
         try {
             return objectMapper.writeValueAsString(kept);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to serialize stash items", e);
+        }
+    }
+
+    private String updateStashAmmoCounts(String existingJson, java.util.Map<String, Integer> ammoRemaining) {
+        ArrayNode array;
+        try {
+            JsonNode node = existingJson == null || existingJson.isBlank()
+                    ? objectMapper.readTree(EMPTY_ARRAY) : objectMapper.readTree(existingJson);
+            if (node instanceof ArrayNode existingArray) {
+                array = existingArray;
+            } else {
+                array = objectMapper.createArrayNode();
+            }
+        } catch (Exception e) {
+            array = objectMapper.createArrayNode();
+        }
+        boolean changed = false;
+        for (int i = array.size() - 1; i >= 0; i--) {
+            JsonNode item = array.get(i);
+            String code = item.path("itemInstanceCode").asText("");
+            if (code.isBlank()) {
+                code = item.path("id").asText("");
+            }
+            Integer remaining = ammoRemaining.get(code);
+            if (remaining == null) {
+                continue;
+            }
+            if (remaining <= 0) {
+                array.remove(i);
+                changed = true;
+            } else if (item instanceof ObjectNode objectNode) {
+                objectNode.put("count", remaining);
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return existingJson;
+        }
+        try {
+            return objectMapper.writeValueAsString(array);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to serialize stash items", e);
         }

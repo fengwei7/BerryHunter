@@ -20,6 +20,7 @@ import {
   RaidStatus,
   type RaidStartPayload,
   type RoomStatePayload,
+  type RoomPlayerInfo,
   type WeaponSnapshot,
 } from '../net/protocol';
 import {authStore} from '../stores/auth.store';
@@ -46,6 +47,9 @@ export class GameScene extends Phaser.Scene {
   private maxPlayers?: number;
   private roomCode?: string;
   private readySent = false;
+  private roomState: RoomStatePayload | null = null;
+  private activeRaidCode: string | null = null;
+  private networkStatusHandler: ((connected: boolean) => void) | null = null;
 
   private predictor = new LocalPredictor();
   private started = false;
@@ -82,6 +86,7 @@ export class GameScene extends Phaser.Scene {
   private hpText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
   private stateText!: Phaser.GameObjects.Text;
+  private networkStatusText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
   private weaponText!: Phaser.GameObjects.Text;
 
@@ -109,6 +114,8 @@ export class GameScene extends Phaser.Scene {
     // Phaser 会复用同一个 Scene 实例：进入新战局前必须重置全部局内状态，
     // 否则上一局的 returningToHideout/started 等标记残留会导致结算后无法返回藏身处。
     this.readySent = false;
+    this.roomState = null;
+    this.activeRaidCode = null;
     this.started = false;
     this.ended = false;
     this.startPayload = null;
@@ -148,6 +155,11 @@ export class GameScene extends Phaser.Scene {
     this.effectLayer = this.add.container(0, 0);
     this.selfRect = this.add.rectangle(0, 0, 24, 48, 0x4a90d9).setOrigin(0, 0).setVisible(false);
     this.createHud();
+    this.networkStatusHandler = (connected: boolean) => {
+      if (!this.networkStatusText) return;
+      this.networkStatusText.setText(connected ? '' : '⚠ 网络断开，正在重连...');
+    };
+    this.network.wsOnStatus(this.networkStatusHandler);
     this.raidClient.setHandlers({
       onRoomState: (payload) => this.handleRoomState(payload),
       onStart: (payload) => this.handleStart(payload),
@@ -260,25 +272,73 @@ export class GameScene extends Phaser.Scene {
     this.stateText = this.add.text(width - 24, 20, '等待服务端...', {
       fontSize: '16px', fontFamily: 'monospace', color: '#888888',
     }).setOrigin(1, 0).setScrollFactor(0).setDepth(100);
+    this.networkStatusText = this.add.text(width / 2, 54, '', {
+      fontSize: '16px', fontFamily: 'monospace', color: '#ffaa66',
+    }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(110);
     this.hintText = this.add.text(width / 2, this.scale.height - 40, '按 F 在撤离点撤离', {
       fontSize: '16px', fontFamily: 'monospace', color: '#888888',
     }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
   }
 
   private handleRoomState(payload: RoomStatePayload): void {
+    this.roomState = payload;
     this.stateText.setText(`房间 ${payload.roomCode.slice(0, 12)}: ${payload.status} (${payload.players.length}/${payload.maxPlayers})`);
     const self = payload.players.find((p) => p.userCode === this.userCode);
     if (self) this.selfEntityCode = self.entityCode;
-    if (this.matchmaking && payload.status === 'waiting' && self && !self.ready && !this.readySent) {
-      this.readySent = true;
-      this.raidClient.setReady(true);
-    }
-    if (!this.started) {
-      this.hintText.setText(`等待房间开始... (${payload.players.length}/${payload.maxPlayers})`);
+    if (!this.started && payload.status === 'waiting') {
+      this.renderWaitingRoom(payload);
     }
   }
 
+  private renderWaitingRoom(payload: RoomStatePayload): void {
+    this.closePanels();
+    const self = payload.players.find((p) => p.userCode === this.userCode);
+    const isHost = payload.players.length > 0 && payload.players[0].userCode === this.userCode;
+    const panelW = 640;
+    const panelH = 360;
+    const x = (this.scale.width - panelW) / 2;
+    const y = (this.scale.height - panelH) / 2;
+    this.panelRect(x, y, panelW, panelH);
+    this.panelText(x + panelW / 2, y + 22, '多人房间等待中', '#4a90d9', '24px', undefined, 0.5, 0);
+    this.panelText(x + panelW / 2, y + 58,
+      `房间编码: ${payload.roomCode.slice(0, 16)}    ${payload.players.length}/${payload.maxPlayers}`,
+      '#888888', '13px', undefined, 0.5, 0);
+    payload.players.forEach((player: RoomPlayerInfo, index: number) => {
+      const label = `${index === 0 ? '房主' : '队员'}  ${player.userCode.slice(0, 8)}`
+        + `${player.userCode === this.userCode ? '（你）' : ''}  ·  ${player.ready ? '已准备' : '未准备'}`;
+      this.panelText(x + 48, y + 96 + index * 32, label,
+        player.ready ? '#4ad94a' : '#eeeeee', '16px');
+    });
+    const selfReady = !!self?.ready;
+    this.panelText(x + panelW / 2 - 130, y + panelH - 116,
+      selfReady ? '[ 取消准备 ]' : '[ 准备 ]', selfReady ? '#ffaa66' : '#4ad94a', '20px',
+      () => {
+        if (this.roomState) {
+          const currentSelf = this.roomState.players.find((p) => p.userCode === this.userCode);
+          this.raidClient.setReady(!(currentSelf?.ready ?? false));
+        }
+      }, 0.5, 0);
+    if (isHost) {
+      this.panelText(x + panelW / 2 + 100, y + panelH - 116,
+        '[ 开始战局 ]', '#4ad94a', '20px', () => this.raidClient.startRaid(), 0.5, 0);
+    }
+    this.panelText(x + panelW / 2, y + panelH - 58,
+      '[ 离开房间 ]', '#ffaa66', '18px', () => {
+        this.raidClient.leaveRoom();
+        void this.returnToHideout();
+      }, 0.5, 0);
+    this.hintText.setText(`等待房间开始... (${payload.players.length}/${payload.maxPlayers})  —  准备后由房主开始或全员准备自动开始`);
+  }
+
   private handleStart(payload: RaidStartPayload): void {
+    if (this.started && this.activeRaidCode === payload.raidCode) {
+      // 断线重连后服务端会补发 raid.start：不重复绘制地图/预测器，仅恢复倒计时基准
+      this.startPayload = payload;
+      this.hintText.setText('已重新连接当前战局');
+      return;
+    }
+    this.closePanels();
+    this.activeRaidCode = payload.raidCode;
     this.startPayload = payload;
     this.extractPoints = payload.extractPoints ?? [];
     this.raidStartedAt = Date.now();
@@ -504,7 +564,7 @@ export class GameScene extends Phaser.Scene {
     let lineY = y + 50;
     for (const item of container.items) {
       const affixNames = item.affixes.map((a) => a.name).join(' / ');
-      const label = `${item.name} [${affixNames || '无词条'}]  点击拾取`;
+      const label = `${item.name}${item.count && item.count > 1 ? ` x${item.count}` : ''} [${affixNames || '无词条'}]  点击拾取`;
       this.panelText(x + 15, lineY, label, item.category === 'DOG_TAG' ? '#ffd34a' : '#eeeeee', '14px', () => {
         this.raidClient.sendInteract(item.itemInstanceCode, InteractAction.Pickup);
       });
@@ -535,7 +595,7 @@ export class GameScene extends Phaser.Scene {
     let lineY = y + 72;
     for (const item of this.selfInventory) {
       const affixNames = item.affixes.map((a) => a.name).join(' / ');
-      const label = `${item.category === 'DOG_TAG' ? '[狗牌] ' : ''}${item.name} [${affixNames || '无词条'}] 点击丢弃`;
+      const label = `${item.category === 'DOG_TAG' ? '[狗牌] ' : ''}${item.name}${item.count && item.count > 1 ? ` x${item.count}` : ''} [${affixNames || '无词条'}] 点击丢弃`;
       this.panelText(x + 15, lineY, label, item.category === 'DOG_TAG' ? '#ffd34a' : '#eeeeee', '14px', () => {
         this.raidClient.sendInteract(item.itemInstanceCode, InteractAction.Drop);
       });
@@ -653,6 +713,16 @@ export class GameScene extends Phaser.Scene {
             flash.destroy();
           },
         });
+      } else if (event.type === 'entity_died') {
+        const data = event.data as { entityCode?: string; killerCode?: string; cause?: string };
+        if (data.entityCode && data.entityCode !== this.selfEntityCode) {
+          const player = this.latestSnapshot?.players.find((p) => p.entityCode === data.entityCode);
+          const label = player ? `玩家 ${player.userCode.slice(0, 8)}` : `敌人 ${data.entityCode.slice(-4)}`;
+          const text = this.add.text(this.scale.width / 2, 180, `${label} 已阵亡`, {
+            fontSize: '18px', fontFamily: 'monospace', color: '#ffaa66',
+          }).setOrigin(0.5).setScrollFactor(0).setDepth(120);
+          this.time.delayedCall(1800, () => text.destroy());
+        }
       } else if (event.type === 'dog_tag_drawn') {
         const data = event.data as { itemId: string; userCode?: string };
         if (data.userCode === this.userCode) {
@@ -898,6 +968,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   async onLeave(): Promise<void> {
+    if (this.networkStatusHandler) {
+      this.network.wsOffStatus(this.networkStatusHandler);
+      this.networkStatusHandler = null;
+    }
     this.settlementTimer?.remove();
     this.settlementTimer = null;
     if (!this.ended && this.started) {

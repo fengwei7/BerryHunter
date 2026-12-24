@@ -5,7 +5,7 @@
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('combat', '2026-12-24-3', NULL, $config$
+    ('combat', '2026-12-24-4', NULL, $config$
 {
   "defaultLoadout": [
     "ak74m",
@@ -314,6 +314,24 @@ VALUES
       "recoilPerShotDegreesDelta": 0.0,
       "maxRecoilDegreesDelta": 0.0
     }
+  },
+  "armors": {
+    "armor_vest": {
+      "name": "6B13 防弹衣",
+      "armorClass": 3,
+      "maxDurability": 80,
+      "headProtection": false,
+      "torsoProtection": true,
+      "repairCostPerPoint": 6.0
+    },
+    "helmet_scav": {
+      "name": "Scav 头盔",
+      "armorClass": 2,
+      "maxDurability": 40,
+      "headProtection": true,
+      "torsoProtection": false,
+      "repairCostPerPoint": 4.0
+    }
   }
 }
 $config$::jsonb,
@@ -323,7 +341,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('loot', '2026-12-24-2', NULL, $config$
+    ('loot', '2026-12-24-4', NULL, $config$
 {
   "items": {
     "ak74m": {
@@ -474,6 +492,44 @@ VALUES
       ],
       "maxAffixes": 0,
       "lootTableId": "ammo"
+    },
+    "armor_vest": {
+      "name": "6B13 防弹衣",
+      "category": "ARMOR",
+      "weight": 4.0,
+      "gridWidth": 2,
+      "gridHeight": 2,
+      "tags": [
+        "armor",
+        "torso"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "armor"
+    },
+    "helmet_scav": {
+      "name": "Scav 头盔",
+      "category": "ARMOR",
+      "weight": 1.2,
+      "gridWidth": 2,
+      "gridHeight": 1,
+      "tags": [
+        "armor",
+        "helmet"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "armor"
+    },
+    "ammo_918": {
+      "name": "9×18 弹药",
+      "category": "AMMO",
+      "weight": 0.01,
+      "gridWidth": 1,
+      "gridHeight": 1,
+      "tags": [
+        "ammo"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "ammo"
     }
   },
   "tables": {
@@ -495,6 +551,12 @@ VALUES
       {
         "itemId": "ammo_545",
         "weight": 100,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "ammo_918",
+        "weight": 60,
         "minCount": 1,
         "maxCount": 1
       }
@@ -529,6 +591,18 @@ VALUES
         "weight": 20,
         "minCount": 1,
         "maxCount": 1
+      },
+      {
+        "itemId": "helmet_scav",
+        "weight": 6,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "armor_vest",
+        "weight": 4,
+        "minCount": 1,
+        "maxCount": 1
       }
     ],
     "rare": [
@@ -561,12 +635,19 @@ VALUES
         "weight": 12,
         "minCount": 1,
         "maxCount": 1
+      },
+      {
+        "itemId": "armor_vest",
+        "weight": 8,
+        "minCount": 1,
+        "maxCount": 1
       }
     ]
   },
   "searchTicks": 45,
   "inventoryMaxSlots": 20,
-  "inventoryMaxWeight": 30.0
+  "inventoryMaxWeight": 30.0,
+  "ammoRoundsPerItem": 30
 }
 $config$::jsonb,
      'system', now(), 'system', now(), 0, 1)
@@ -1439,7 +1520,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('trader', '2026-12-24-2', NULL, $config$
+    ('trader', '2026-12-24-3', NULL, $config$
 {
   "goods": {
     "ak74m": {
@@ -1493,6 +1574,14 @@ VALUES
     "ammo_919": {
       "buyPrice": 400,
       "sellPrice": 130
+    },
+    "armor_vest": {
+      "buyPrice": 8000,
+      "sellPrice": 4000
+    },
+    "helmet_scav": {
+      "buyPrice": 3500,
+      "sellPrice": 1700
     }
   }
 }

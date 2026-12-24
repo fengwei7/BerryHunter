@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,6 +19,9 @@ public final class PlayerSlot {
     private boolean dead;
     private boolean settled;
     private List<String> deployedWeaponCodes = new ArrayList<>();
+    private String armorId;
+    private String armorItemCode;
+    private List<PlayerLoadout.DeployedAmmo> deployedAmmos = new ArrayList<>();
 
     public PlayerSlot(String userCode) {
         this.userCode = userCode;
@@ -67,6 +72,30 @@ public final class PlayerSlot {
 
     public void setReady(boolean ready) {
         this.ready = ready;
+    }
+
+    public String getArmorId() {
+        return armorId;
+    }
+
+    public void setArmorId(String armorId) {
+        this.armorId = armorId;
+    }
+
+    public String getArmorItemCode() {
+        return armorItemCode;
+    }
+
+    public void setArmorItemCode(String armorItemCode) {
+        this.armorItemCode = armorItemCode;
+    }
+
+    public List<PlayerLoadout.DeployedAmmo> getDeployedAmmos() {
+        return deployedAmmos;
+    }
+
+    public void setDeployedAmmos(List<PlayerLoadout.DeployedAmmo> deployedAmmos) {
+        this.deployedAmmos = deployedAmmos == null ? new ArrayList<>() : new ArrayList<>(deployedAmmos);
     }
 
     public List<String> getDeployedWeaponCodes() {

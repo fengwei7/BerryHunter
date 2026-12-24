@@ -5,6 +5,7 @@ import com.berry.backend.modules.game.simulation.affix.AffixConfig;
 import com.berry.backend.modules.game.simulation.ai.AiConfig;
 import com.berry.backend.modules.game.simulation.ai.AiEntityFactory;
 import com.berry.backend.modules.game.simulation.ai.AiSystem;
+import com.berry.backend.modules.game.simulation.combat.ArmorConfig;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
 import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
@@ -512,18 +513,42 @@ public final class GameRoom implements RoomContext {
         InventoryComponent inventory = new InventoryComponent();
         inventory.setMaxSlots(lootConfig.inventoryMaxSlots());
         inventory.setMaxWeight(lootConfig.inventoryMaxWeight());
+        for (PlayerLoadout.DeployedAmmo ammo : actualLoadout.ammos()) {
+            try {
+                var def = lootConfig.item(ammo.itemId());
+                inventory.getItems().add(new ItemInstance(ammo.itemInstanceCode(), def.id(), def.name(),
+                        def.category(), def.weight(), def.gridWidth(), def.gridHeight(), List.of(),
+                        Math.max(1, ammo.count())));
+            } catch (IllegalArgumentException ignored) {
+                // 未知弹药配置忽略
+            }
+        }
         PlayerStatCalculator.recompute(stat, inventory, affixConfig);
         entity.put(StatComponent.class, stat);
         entity.put(InventoryComponent.class, inventory);
         entity.put(PlayerStatsComponent.class, new PlayerStatsComponent());
         entity.put(PlayerStateComponent.class, new PlayerStateComponent(PlayerState.IDLE, true));
-        entity.put(ArmorComponent.class, new ArmorComponent(0, 0, false, false));
+        ArmorComponent armorComponent = new ArmorComponent(0, 0, false, false);
+        PlayerLoadout.DeployedArmor deployedArmor = actualLoadout.armor();
+        if (deployedArmor != null && combatConfig.hasArmor(deployedArmor.armorId())) {
+            ArmorConfig armorConfig = combatConfig.armor(deployedArmor.armorId());
+            double durability = deployedArmor.durability() < 0.0 ? armorConfig.maxDurability()
+                    : Math.min(deployedArmor.durability(), armorConfig.maxDurability());
+            armorComponent = new ArmorComponent(armorConfig.armorClass(),
+                    (int) Math.round(durability), armorConfig.headProtection(), armorConfig.torsoProtection());
+        }
+        entity.put(ArmorComponent.class, armorComponent);
         entity.put(WeaponHolderComponent.class,
                 WeaponHolderFactory.createFromLoadout(combatConfig, actualLoadout));
         PlayerSlot slot = new PlayerSlot(userCode);
         slot.setEntityId(entity.getId());
         slot.setEntityCode(entity.getCode());
         slot.setDeployedWeaponCodes(actualLoadout.deployedItemCodes());
+        slot.setDeployedAmmos(actualLoadout.ammos());
+        if (deployedArmor != null) {
+            slot.setArmorId(deployedArmor.armorId());
+            slot.setArmorItemCode(deployedArmor.itemInstanceCode());
+        }
         players.put(userCode, slot);
         return true;
     }
@@ -628,6 +653,7 @@ public final class GameRoom implements RoomContext {
         RaidResultSummary result = new RaidResultSummary(raidCode, status.wire(), elapsedSeconds,
                 killsAi, extractedItems, List.copyOf(lostItems), collectedDogTags);
         java.util.Map<String, Double> durabilityMap = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Integer> ammoRemainingMap = new java.util.LinkedHashMap<>();
         if (entity != null) {
             WeaponHolderComponent holder = entity.get(WeaponHolderComponent.class);
             if (holder != null) {
@@ -642,10 +668,29 @@ public final class GameRoom implements RoomContext {
                     durabilityMap.put(itemCode, durability);
                 }
             }
+            if (slot.getArmorItemCode() != null && !slot.getArmorItemCode().isBlank()) {
+                ArmorComponent armor = entity.get(ArmorComponent.class);
+                if (armor != null) {
+                    durabilityMap.put(slot.getArmorItemCode(), (double) armor.getDurability());
+                }
+            }
+            InventoryComponent inventory = entity.get(InventoryComponent.class);
+            for (PlayerLoadout.DeployedAmmo ammo : slot.getDeployedAmmos()) {
+                int remaining = 0;
+                if (inventory != null) {
+                    for (ItemInstance item : inventory.getItems()) {
+                        if (ammo.itemInstanceCode().equals(item.itemInstanceCode())) {
+                            remaining = item.count();
+                            break;
+                        }
+                    }
+                }
+                ammoRemainingMap.put(ammo.itemInstanceCode(), remaining);
+            }
         }
         RoomEndedEvent event = new RoomEndedEvent(roomCode, raidCode, slot.getUserCode(),
                 mapTemplateCode, mapSeed, mapMode.wire(), layoutHash, config.version(), result,
-                slot.getDeployedWeaponCodes(), durabilityMap);
+                slot.getDeployedWeaponCodes(), durabilityMap, ammoRemainingMap);
         slot.setSettled(true);
         pendingEndedEvents.add(event);
         this.lastRoomEndedEvent = event;

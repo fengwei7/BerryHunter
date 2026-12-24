@@ -4,6 +4,7 @@ import {AuthAPI} from '../api/auth.api';
 import {authStore} from '../stores/auth.store';
 import {SaveManager} from '../core/SaveManager';
 import {AudioManager} from '../core/AudioManager';
+import {loadGameClientConfig} from '../config/game-config';
 
 /**
  * MenuScene — 主菜单/登录注册场景
@@ -171,6 +172,11 @@ export class MenuScene extends Phaser.Scene {
         localStorage.setItem('access_token', token);
         const userInfo = await AuthAPI.info();
         authStore.getState().login(token, userInfo);
+        try {
+          await loadGameClientConfig();
+        } catch (e) {
+          console.warn('[MenuScene] Failed to load server game config', e);
+        }
         await SaveManager.loadSave();
         setMessage('登录成功，正在进入藏身处...', true);
         this.destroyAuthPanel();

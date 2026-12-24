@@ -37,10 +37,21 @@ export interface WeaponDurabilityVO {
   repairCostPerPoint: number;
 }
 
+export interface ArmorDurabilityVO {
+  armorCode: string;
+  name: string;
+  armorClass: number;
+  maxDurability: number;
+  headProtection: boolean;
+  torsoProtection: boolean;
+  repairCostPerPoint: number;
+}
+
 export interface WorkbenchCatalogVO {
   rubles: number;
   mods: WeaponModVO[];
   weapons: WeaponDurabilityVO[];
+  armors: ArmorDurabilityVO[];
 }
 
 const network = NetworkManager.getInstance();

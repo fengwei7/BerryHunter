@@ -85,8 +85,17 @@ public final class SnapshotSystem implements System {
                     var weaponConfig = combatConfig.weapon(weaponState.getWeaponId());
                     double durability = weaponState.getDurability() < 0.0
                             ? weaponConfig.maxDurability() : weaponState.getDurability();
+                    int reserveAmmo = weaponState.getReserveAmmo();
+                    if (inventory != null) {
+                        reserveAmmo = 0;
+                        for (ItemInstance invItem : inventoryItems) {
+                            if (weaponConfig.ammoId().equals(invItem.itemId())) {
+                                reserveAmmo += invItem.count();
+                            }
+                        }
+                    }
                     weapons.add(new WeaponSnapshot(weaponConfig.id(), weaponConfig.name(),
-                            weaponState.getAmmoInMag(), weaponState.getReserveAmmo(),
+                            weaponState.getAmmoInMag(), reserveAmmo,
                             (int) Math.round(durability), weaponConfig.maxDurability()));
                 }
             }

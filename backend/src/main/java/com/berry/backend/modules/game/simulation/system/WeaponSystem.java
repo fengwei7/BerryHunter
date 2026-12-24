@@ -6,6 +6,7 @@ import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.component.ColliderComponent;
 import com.berry.backend.modules.game.simulation.component.InputComponent;
+import com.berry.backend.modules.game.simulation.component.InventoryComponent;
 import com.berry.backend.modules.game.simulation.component.ProjectileComponent;
 import com.berry.backend.modules.game.simulation.component.StatComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
@@ -23,6 +24,7 @@ import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
 import com.berry.backend.modules.game.simulation.random.RngStream;
 import com.berry.backend.modules.game.simulation.world.EntityType;
 import com.berry.backend.modules.game.simulation.world.SimEntity;
+import com.berry.backend.modules.game.simulation.item.ItemInstance;
 import com.berry.backend.modules.game.simulation.world.System;
 
 import java.util.List;
@@ -74,7 +76,7 @@ public final class WeaponSystem implements System {
                 if (state.getReloadTicksRemaining() > 0) {
                     state.setReloadTicksRemaining(state.getReloadTicksRemaining() - 1);
                     if (state.getReloadTicksRemaining() == 0) {
-                        finishReload(state);
+                        finishReload(entity, state);
                     }
                 }
                 if (state.getTicksSinceLastShot() < Integer.MAX_VALUE) {
@@ -185,9 +187,13 @@ public final class WeaponSystem implements System {
         }
         WeaponState state = holder.getSlots().get(slotIndex);
         WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods(), state.getDurability());
+        InventoryComponent inventory = entity.get(InventoryComponent.class);
+        boolean hasReserveAmmo = inventory == null
+                ? state.getReserveAmmo() > 0
+                : totalAmmo(inventory, weapon.ammoId()) > 0;
         if (state.getReloadTicksRemaining() > 0
                 || state.getAmmoInMag() >= weapon.magazineSize()
-                || state.getReserveAmmo() <= 0) {
+                || !hasReserveAmmo) {
             return;
         }
         state.setReloadTicksRemaining(weapon.reloadTicks());
@@ -219,13 +225,50 @@ public final class WeaponSystem implements System {
         holder.setActiveSlot(target);
     }
 
-    private void finishReload(WeaponState state) {
+    private void finishReload(SimEntity entity, WeaponState state) {
         WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods(), state.getDurability());
         int needed = weapon.magazineSize() - state.getAmmoInMag();
-        int moved = Math.min(needed, state.getReserveAmmo());
-        state.setAmmoInMag(state.getAmmoInMag() + moved);
-        state.setReserveAmmo(state.getReserveAmmo() - moved);
+        InventoryComponent inventory = entity.get(InventoryComponent.class);
+        if (inventory == null) {
+            int moved = Math.min(needed, state.getReserveAmmo());
+            state.setAmmoInMag(state.getAmmoInMag() + moved);
+            state.setReserveAmmo(state.getReserveAmmo() - moved);
+        } else {
+            int moved = consumeAmmo(inventory, weapon.ammoId(), needed);
+            state.setAmmoInMag(state.getAmmoInMag() + moved);
+            state.setReserveAmmo(totalAmmo(inventory, weapon.ammoId()));
+        }
         state.setConsecutiveShots(0);
+    }
+
+    private int totalAmmo(InventoryComponent inventory, String ammoId) {
+        int total = 0;
+        for (ItemInstance item : inventory.getItems()) {
+            if (ammoId.equals(item.itemId())) {
+                total += item.count();
+            }
+        }
+        return total;
+    }
+
+    private int consumeAmmo(InventoryComponent inventory, String ammoId, int needed) {
+        int remaining = needed;
+        List<ItemInstance> items = inventory.getItems();
+        for (int i = items.size() - 1; i >= 0 && remaining > 0; i--) {
+            ItemInstance item = items.get(i);
+            if (!ammoId.equals(item.itemId())) {
+                continue;
+            }
+            int take = Math.min(remaining, item.count());
+            remaining -= take;
+            int left = item.count() - take;
+            if (left <= 0) {
+                items.remove(i);
+            } else {
+                items.set(i, item.withCount(left));
+            }
+        }
+        return needed - remaining;
     }
 
     private int fireIntervalTicks(WeaponConfig weapon, int tickRate) {

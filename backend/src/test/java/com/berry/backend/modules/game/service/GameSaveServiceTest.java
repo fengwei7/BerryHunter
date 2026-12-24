@@ -255,4 +255,44 @@ class GameSaveServiceTest {
                 () -> service.repairWeapon(30L, "missing"));
         assertEquals(GameErrorCode.ITEM_NOT_FOUND.getCode(), notFound.getCode());
     }
+
+    @Test
+    void loadDeploymentLoadout_includesArmorAndAmmo() {
+        PlayerHideout hideout = new PlayerHideout();
+        hideout.setStashItems("[{\"itemInstanceCode\":\"w1\",\"itemId\":\"ak74m\"},"
+                + "{\"itemInstanceCode\":\"a1\",\"itemId\":\"armor_vest\",\"durability\":50.0},"
+                + "{\"itemInstanceCode\":\"am1\",\"itemId\":\"ammo_545\",\"count\":30},"
+                + "{\"itemInstanceCode\":\"am2\",\"itemId\":\"ammo_918\",\"count\":30}]");
+        when(hideoutRepository.findByUserId(40L)).thenReturn(hideout);
+
+        PlayerLoadout loadout = service.loadDeploymentLoadout(40L);
+
+        assertEquals(1, loadout.weapons().size());
+        assertEquals("ak74m", loadout.weapons().get(0).weaponCode());
+        assertEquals("armor_vest", loadout.armor().armorId());
+        assertEquals("a1", loadout.armor().itemInstanceCode());
+        assertEquals(50.0, loadout.armor().durability(), 1e-9);
+        assertEquals(1, loadout.ammos().size());
+        assertEquals("am1", loadout.ammos().get(0).itemInstanceCode());
+        assertEquals(30, loadout.ammos().get(0).count());
+        assertTrue(loadout.deployedItemCodes().containsAll(List.of("w1", "a1", "am1")));
+    }
+
+    @Test
+    void repairArmorAndBuyAmmoStack() {
+        PlayerHideout hideout = new PlayerHideout();
+        hideout.setId(41L);
+        hideout.setUserId(41L);
+        hideout.setRubles(5000L);
+        hideout.setStashItems("[{\"itemInstanceCode\":\"a1\",\"itemId\":\"armor_vest\",\"durability\":20.0}]");
+        when(hideoutRepository.findByUserId(41L)).thenReturn(hideout);
+
+        service.repairWeapon(41L, "a1");
+        assertEquals(4640L, hideout.getRubles());
+        assertTrue(hideout.getStashItems().contains("80.0"));
+
+        service.buyFromTrader(41L, "ammo_545");
+        assertTrue(hideout.getRubles() == 3740L);
+        assertTrue(hideout.getStashItems().contains("\"count\":30"));
+    }
 }

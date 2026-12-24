@@ -17,9 +17,11 @@ public final class LootConfig {
     private final int searchTicks;
     private final int inventoryMaxSlots;
     private final double inventoryMaxWeight;
+    private final int ammoRoundsPerItem;
 
     public LootConfig(Map<String, ItemDefinition> items, Map<String, List<LootTableEntry>> tables,
-                      int searchTicks, int inventoryMaxSlots, double inventoryMaxWeight) {
+                      int searchTicks, int inventoryMaxSlots, double inventoryMaxWeight,
+                      int ammoRoundsPerItem) {
         this.items = Map.copyOf(items);
         Map<String, List<LootTableEntry>> tableCopy = new LinkedHashMap<>();
         tables.forEach((k, v) -> tableCopy.put(k, List.copyOf(v)));
@@ -27,6 +29,7 @@ public final class LootConfig {
         this.searchTicks = searchTicks;
         this.inventoryMaxSlots = inventoryMaxSlots;
         this.inventoryMaxWeight = inventoryMaxWeight;
+        this.ammoRoundsPerItem = Math.max(1, ammoRoundsPerItem);
     }
 
     public static final String DOG_TAG_SCAV = "dog_tag_scav";
@@ -58,5 +61,9 @@ public final class LootConfig {
 
     public double inventoryMaxWeight() {
         return inventoryMaxWeight;
+    }
+
+    public int ammoRoundsPerItem() {
+        return ammoRoundsPerItem;
     }
 }

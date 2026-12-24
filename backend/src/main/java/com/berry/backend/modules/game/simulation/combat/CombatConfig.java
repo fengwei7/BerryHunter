@@ -24,6 +24,7 @@ public final class CombatConfig {
     private final ExplosionConfig explosion;
     private final List<String> defaultLoadout;
     private final Map<String, WeaponModConfig> mods;
+    private final Map<String, ArmorConfig> armors;
     private final double armorPenetrationPerRating;
     private final double armorBluntDamageFactor;
     private final double armorDurabilityLossFactor;
@@ -41,6 +42,16 @@ public final class CombatConfig {
                         List<String> defaultLoadout, Map<String, WeaponModConfig> mods,
                         double armorPenetrationPerRating,
                         double armorBluntDamageFactor, double armorDurabilityLossFactor) {
+        this(weapons, ammos, limbMultipliers, explosion, defaultLoadout, mods, Map.of(),
+                armorPenetrationPerRating, armorBluntDamageFactor, armorDurabilityLossFactor);
+    }
+
+    public CombatConfig(Map<String, WeaponConfig> weapons, Map<String, AmmoConfig> ammos,
+                        Map<Limb, Double> limbMultipliers, ExplosionConfig explosion,
+                        List<String> defaultLoadout, Map<String, WeaponModConfig> mods,
+                        Map<String, ArmorConfig> armors,
+                        double armorPenetrationPerRating,
+                        double armorBluntDamageFactor, double armorDurabilityLossFactor) {
         this.weapons = Map.copyOf(weapons);
         this.ammos = Map.copyOf(ammos);
         EnumMap<Limb, Double> limbMap = new EnumMap<>(Limb.class);
@@ -49,6 +60,7 @@ public final class CombatConfig {
         this.explosion = explosion;
         this.defaultLoadout = List.copyOf(defaultLoadout);
         this.mods = mods == null ? Map.of() : Map.copyOf(mods);
+        this.armors = armors == null ? Map.of() : Map.copyOf(armors);
         this.armorPenetrationPerRating = armorPenetrationPerRating;
         this.armorBluntDamageFactor = armorBluntDamageFactor;
         this.armorDurabilityLossFactor = armorDurabilityLossFactor;
@@ -82,6 +94,22 @@ public final class CombatConfig {
         WeaponModConfig config = mods.get(id);
         if (config == null) {
             throw new IllegalArgumentException("Unknown weapon mod: " + id);
+        }
+        return config;
+    }
+
+    public Map<String, ArmorConfig> armors() {
+        return armors;
+    }
+
+    public boolean hasArmor(String id) {
+        return armors.containsKey(id);
+    }
+
+    public ArmorConfig armor(String id) {
+        ArmorConfig config = armors.get(id);
+        if (config == null) {
+            throw new IllegalArgumentException("Unknown armor: " + id);
         }
         return config;
     }

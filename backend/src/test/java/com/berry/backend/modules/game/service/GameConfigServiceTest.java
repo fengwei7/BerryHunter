@@ -39,7 +39,7 @@ class GameConfigServiceTest {
 
         ConfigSnapshot snapshot = service.loadSnapshot();
 
-        assertEquals("2026-12-24-3", snapshot.tableVersion("combat"));
+        assertEquals("2026-12-24-4", snapshot.tableVersion("combat"));
         assertEquals(36, snapshot.combatConfig().weapon("ak74m").damage());
         assertEquals(0.0, snapshot.combatConfig().weapon("ak74m").spreadDegrees(), 1e-9);
         assertEquals(0.12, snapshot.combatConfig().weapon("ak74m").spreadPerShotDegrees(), 1e-9);

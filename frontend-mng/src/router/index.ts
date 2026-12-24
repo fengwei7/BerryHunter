@@ -8,6 +8,7 @@ import {
   KeyOutline,
   PeopleOutline,
   PersonCircleOutline,
+  SettingsOutline,
   ShieldCheckmarkOutline,
 } from '@vicons/ionicons5'
 import { useAuthStore } from '@/stores/auth'
@@ -88,6 +89,12 @@ const router = createRouter({
           name: 'export',
           component: () => import('@/views/export/ExportView.vue'),
           meta: { title: '数据导出', permission: 'export:execute', icon: DownloadOutline },
+        },
+        {
+          path: 'game-config',
+          name: 'game-config',
+          component: () => import('@/views/game-config/GameConfigListView.vue'),
+          meta: { title: '游戏配置', icon: SettingsOutline },
         },
         {
           path: 'profile',
