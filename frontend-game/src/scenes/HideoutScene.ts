@@ -258,7 +258,7 @@ export class HideoutScene extends Phaser.Scene {
       const mods = this.extractItemMods(item);
       const durability = item.durability != null ? ` · 耐久 ${Number(item.durability).toFixed(1)}` : '';
       main.innerHTML = `<div>${this.escape(name)}${count}${durability}</div>`
-        + `<div class="sub">[${this.escape(weaponInstanceCode(item))}] ${this.escape(itemId)}`
+        + `<div class="sub">[${this.escape(weaponInstanceCode(item))}]`
         + `${mods.length > 0 ? ` · 配件 ${mods.length}` : ''}</div>`;
       row.appendChild(main);
       if (item.category === 'DOG_TAG' || itemId.startsWith('dog_tag')) {

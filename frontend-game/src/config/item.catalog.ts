@@ -54,7 +54,9 @@ export function getItemCategory(itemId: string | undefined): string {
 }
 
 export function resolveItemName(item: StashDisplayItem): string {
-  if (item.name) return item.name;
   const code = item.itemId || item.id || '';
-  return itemCatalog.get(code)?.name || code || '未知物品';
+  const catalogName = itemCatalog.get(code)?.name;
+  if (catalogName) return catalogName;
+  if (item.name) return item.name;
+  return code || '未知物品';
 }

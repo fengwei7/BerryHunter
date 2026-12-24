@@ -468,7 +468,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('loot', '2026-12-24-6', NULL, $config$
+    ('loot', '2026-12-24-7', NULL, $config$
 {
   "items": {
     "ak74m": {
@@ -511,7 +511,7 @@ VALUES
       "healAmount": 30
     },
     "ammo_545": {
-      "name": "5.45 弹药",
+      "name": "5.45 PS 弹药",
       "category": "AMMO",
       "weight": 0.01,
       "gridWidth": 1,
@@ -598,7 +598,7 @@ VALUES
       "lootTableId": "weapon"
     },
     "ammo_556": {
-      "name": "5.56 弹药",
+      "name": "5.56 M855 弹药",
       "category": "AMMO",
       "weight": 0.01,
       "gridWidth": 1,
@@ -610,7 +610,7 @@ VALUES
       "lootTableId": "ammo"
     },
     "ammo_919": {
-      "name": "9×19 弹药",
+      "name": "9×19 PST 弹药",
       "category": "AMMO",
       "weight": 0.01,
       "gridWidth": 1,
@@ -648,7 +648,7 @@ VALUES
       "lootTableId": "armor"
     },
     "ammo_918": {
-      "name": "9×18 弹药",
+      "name": "9×18 PST 弹药",
       "category": "AMMO",
       "weight": 0.01,
       "gridWidth": 1,
@@ -685,7 +685,7 @@ VALUES
       "lootTableId": "ammo"
     },
     "ammo_545_us": {
-      "name": "5.45 US 亚音速弹药",
+      "name": "5.45 US 亚音速 弹药",
       "category": "AMMO",
       "weight": 0.01,
       "gridWidth": 1,
@@ -709,7 +709,7 @@ VALUES
       "lootTableId": "ammo"
     },
     "ammo_918_pbm": {
-      "name": "9×18 PBM 弹药",
+      "name": "9×18 PBM 穿甲 弹药",
       "category": "AMMO",
       "weight": 0.01,
       "gridWidth": 1,
