@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import '../styles/hideout.css';
 import {GameManager, SceneKey} from '../core/GameManager';
 import {AudioManager} from '../core/AudioManager';
 import {SaveManager} from '../core/SaveManager';
@@ -29,154 +30,134 @@ import {
 import {isArmorItemId, resolveItemName, type StashDisplayItem} from '../config/item.catalog';
 
 /**
- * HideoutScene — 藏身处场景
- *
- * 职责：
- * 1. 渲染藏身处背景（像素风侧视房间）
- * 2. 提供设施入口：仓库、装备台、工作台、商人（DOM 信息面板，可点击/可关闭）
- * 3. 显示玩家货币、仓库容量、角色属性与当前默认武器
- * 4. 提供"出发"/多人匹配入口进入地图
+ * HideoutScene — 藏身处集成指挥台
+ * 仓库 / 装备台 / 工作台三栏集成在同一界面；商人以抽屉弹窗提供买卖；支持出发/多人匹配。
  */
-
-type FacilityKind = 'stash' | 'loadout' | 'workbench' | 'trader';
-
-const FACILITY_TITLES: Record<FacilityKind, string> = {
-  stash: '📦 仓库 Stash',
-  loadout: '🔫 装备台 Loadout',
-  workbench: '🔧 工作台 Workbench',
-  trader: '💰 商人 Trader',
-};
-
-const FACILITY_PANEL_STYLE = [
-  'position:fixed',
-  'left:50%',
-  'top:50%',
-  'transform:translate(-50%,-50%)',
-  'width:min(620px,90vw)',
-  'max-height:78vh',
-  'overflow-y:auto',
-  'padding:20px 24px',
-  'background:#151515f5',
-  'border:1px solid #4a90d9',
-  'border-radius:8px',
-  'font-family:monospace',
-  'color:#eeeeee',
-  'z-index:40',
-  'box-shadow:0 12px 40px #000c',
-].join(';');
-
 export class HideoutScene extends Phaser.Scene {
-  private rublesText!: Phaser.GameObjects.Text;
-  private stashCountText!: Phaser.GameObjects.Text;
-  private healthText!: Phaser.GameObjects.Text;
-  private staminaText!: Phaser.GameObjects.Text;
-  private facilityPanel: HTMLDivElement | null = null;
+  private root: HTMLDivElement | null = null;
+  private workbenchCatalog: WorkbenchCatalogVO | null = null;
+  private traderCatalog: TraderCatalogVO | null = null;
   private workbenchSelectedCode: string | null = null;
+  private traderOpen = false;
   private configLoadPending = false;
-  private facilityKeyHandler: ((event: KeyboardEvent) => void) | null = null;
+  private notice: { text: string; ok: boolean } | null = null;
+  private keyHandler: ((event: KeyboardEvent) => void) | null = null;
 
   constructor() {
     super({ key: SceneKey.HIDEOUT });
   }
 
   create(): void {
-    const { width, height } = this.scale;
-    const saveData = SaveManager.getSaveData();
+    this.cameras.main.setBackgroundColor('#0b0d10');
+    this.destroyUi();
+    AudioManager.setScene(this);
 
-    this.destroyFacilityPanel();
     if (!isWeaponCatalogLoaded() && !this.configLoadPending) {
       this.configLoadPending = true;
       void loadGameClientConfig().then(() => {
-        if (this.scene.isActive()) this.scene.restart();
+        this.configLoadPending = false;
+        if (this.scene.isActive()) this.renderAll();
       }).catch((e) => {
         console.error('[HideoutScene] Load server game config failed', e);
         this.configLoadPending = false;
+        this.setNotice('加载服务端配置失败，请检查后端或重新登录', false);
       });
     }
 
-    // 同步到 Store（供各面板使用）
+    const saveData = SaveManager.getSaveData();
     if (saveData) {
       hideoutStore.getState().initFromSave(saveData);
       playerStore.getState().initFromSave(saveData);
     }
 
-    // 背景
-    this.cameras.main.setBackgroundColor('#1a1a1a');
+    this.keyHandler = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && this.traderOpen) {
+        this.traderOpen = false;
+        this.renderAll();
+      }
+    };
+    document.addEventListener('keydown', this.keyHandler);
 
-    // 标题
-    this.add.text(width / 2, 40, 'HIDEOUT', {
-      fontSize: '36px',
-      fontFamily: 'monospace',
-      color: '#4a90d9',
-      fontStyle: 'bold',
-    }).setOrigin(0.5);
+    this.renderAll();
+    void this.ensureWorkbenchCatalog();
+  }
 
-    // 货币显示
-    this.rublesText = this.add.text(30, 30, `₽ ${saveData?.rubles ?? 0}`, {
-      fontSize: '20px',
-      fontFamily: 'monospace',
-      color: '#4ad94a',
+  private setNotice(text: string, ok: boolean): void {
+    this.notice = { text, ok };
+    this.renderAll();
+  }
+
+  private async ensureWorkbenchCatalog(): Promise<void> {
+    if (this.workbenchCatalog) return;
+    try {
+      this.workbenchCatalog = await HideoutFacilityAPI.workbenchMods();
+      if (this.scene.isActive()) this.renderAll();
+    } catch (error: any) {
+      if (this.scene.isActive()) {
+        this.setNotice(`加载工作台配置失败：${this.errorText(error)}`, false);
+      }
+    }
+  }
+
+  private async ensureTraderCatalog(): Promise<void> {
+    if (this.traderCatalog) return;
+    try {
+      this.traderCatalog = await HideoutFacilityAPI.traderCatalog();
+      if (this.scene.isActive()) this.renderAll();
+    } catch (error: any) {
+      if (this.scene.isActive()) this.setNotice(`加载商人目录失败：${this.errorText(error)}`, false);
+    }
+  }
+
+  private async reloadSaveAfterAction(): Promise<void> {
+    const data = await SaveManager.loadSave();
+    hideoutStore.getState().initFromSave(data);
+    playerStore.getState().initFromSave(data);
+  }
+
+  private errorText(error: any): string {
+    return error?.response?.data?.message || error?.message || '请稍后重试';
+  }
+
+  private stash(): StashDisplayItem[] {
+    return (SaveManager.getSaveData()?.stash ?? []) as StashDisplayItem[];
+  }
+
+  private renderAll(): void {
+    this.root?.remove();
+    this.root = null;
+    const container = document.getElementById('game-container') || document.body;
+    const saveData = SaveManager.getSaveData();
+    const root = document.createElement('div');
+    root.id = 'bh-hideout';
+    root.className = 'bh-hideout';
+
+    // ---------- 顶栏 ----------
+    const topbar = document.createElement('header');
+    topbar.className = 'bh-topbar';
+    const brand = document.createElement('div');
+    brand.className = 'bh-brand';
+    brand.innerHTML = '<span class="logo">BERRY HUNT</span><span class="sub">HIDEOUT / 藏身处</span>';
+    topbar.appendChild(brand);
+
+    const resources = document.createElement('div');
+    resources.className = 'bh-resources';
+    const stash = this.stash();
+    resources.innerHTML = `
+      <span>卢布 <b>₽ ${saveData?.rubles ?? 0}</b></span>
+      <span>仓库 <b>${stash.length}</b> 件</span>
+      <span class="hp">HP <b>${saveData?.healthMax ?? 100}</b></span>
+      <span class="sta">STA <b>${saveData?.staminaMax ?? 100}</b></span>`;
+    topbar.appendChild(resources);
+
+    const actions = document.createElement('div');
+    actions.className = 'bh-actions';
+    const traderBtn = this.button('💰 商人', () => {
+      this.traderOpen = true;
+      if (!this.traderCatalog) void this.ensureTraderCatalog();
+      this.renderAll();
     });
-
-    // 仓库容量
-    const stashCount = saveData?.stash?.length ?? 0;
-    this.stashCountText = this.add.text(30, 60, `Stash: ${stashCount} items`, {
-      fontSize: '14px',
-      fontFamily: 'monospace',
-      color: '#888888',
-    });
-
-    const stashForSummary = (saveData?.stash ?? []) as StashDisplayItem[];
-    const automaticLoadout = selectRequestedLoadout(stashForSummary, saveData?.loadoutPresets ?? []);
-    const selectedArmor = selectRequestedArmor(stashForSummary, saveData?.loadoutPresets ?? []);
-    const summaryParts = automaticLoadout.map((slot) => slot.weapon.name);
-    if (selectedArmor) summaryParts.push(resolveItemName(selectedArmor));
-    const loadoutSummary = summaryParts.length > 0 ? summaryParts.join(' / ') : '无可用武器';
-    this.add.text(30, 86, `Raid loadout: ${loadoutSummary}`, {
-      fontSize: '14px',
-      fontFamily: 'monospace',
-      color: automaticLoadout.length > 0 ? '#4a90d9' : '#d94a4a',
-    });
-
-    // 角色属性（右上角）
-    this.healthText = this.add.text(width - 30, 30, `HP ${saveData?.healthMax ?? 100}`, {
-      fontSize: '14px',
-      fontFamily: 'monospace',
-      color: '#d94a4a',
-    }).setOrigin(1, 0);
-
-    this.staminaText = this.add.text(width - 30, 55, `STA ${saveData?.staminaMax ?? 100}`, {
-      fontSize: '14px',
-      fontFamily: 'monospace',
-      color: '#4a90d9',
-    }).setOrigin(1, 0);
-
-    // 设施按钮
-    const startY = height / 3;
-    const gap = 60;
-
-    this.createFacilityButton(width / 2, startY, '📦 Stash (仓库)', () => {
-      this.openFacility('stash');
-    });
-
-    this.createFacilityButton(width / 2, startY + gap, '🔫 Loadout (装备台)', () => {
-      this.openFacility('loadout');
-    });
-
-    this.createFacilityButton(width / 2, startY + gap * 2, '🔧 Workbench (工作台)', () => {
-      this.openFacility('workbench');
-    });
-
-    this.createFacilityButton(width / 2, startY + gap * 3, '💰 Trader (商人)', () => {
-      this.openFacility('trader');
-    });
-
-    // 出发按钮
-    this.createPrimaryButton(width / 2, height - 130, '⚔️ DEPLOY (出发)', () => {
-      this.openDeploy();
-    });
-
-    this.createFacilityButton(width / 2, height - 60, '👥 多人匹配 (2人测试)', () => {
+    const multiBtn = this.button('👥 多人匹配', () => {
       GameManager.getInstance().switchScene(SceneKey.GAME, {
         mapTemplateCode: 'factory',
         mapSeed: `duo_${Date.now()}`,
@@ -185,548 +166,537 @@ export class HideoutScene extends Phaser.Scene {
         maxPlayers: 2,
       });
     });
+    const deployBtn = this.button('⚔️ 出发', () => this.openDeploy(), 'primary');
+    actions.append(traderBtn, multiBtn, deployBtn);
+    topbar.appendChild(actions);
+    root.appendChild(topbar);
 
-    // 绑定音频
-    AudioManager.setScene(this);
-    // AudioManager.playBGM('hideout_bgm');
+    if (this.notice) {
+      const notice = document.createElement('div');
+      notice.className = `bh-notice ${this.notice.ok ? 'ok' : 'err'}`;
+      notice.textContent = this.notice.text;
+      root.appendChild(notice);
+      this.notice = null;
+    }
+
+    // ---------- 三栏 ----------
+    const grid = document.createElement('main');
+    grid.className = 'bh-grid';
+    grid.append(this.renderStashColumn(stash), this.renderLoadoutColumn(stash), this.renderWorkbenchColumn(stash));
+    root.appendChild(grid);
+
+    if (this.traderOpen) root.appendChild(this.renderTraderModal());
+
+    container.appendChild(root);
+    this.root = root;
   }
 
-  private createFacilityButton(x: number, y: number, text: string, onClick: () => void): void {
-    const btn = this.add.text(x, y, text, {
-      fontSize: '20px',
-      fontFamily: 'monospace',
-      color: '#eeeeee',
-      backgroundColor: '#2a2a2a',
-      padding: { x: 30, y: 12 },
-    })
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
-
-    btn.on('pointerover', () => {
-      btn.setColor('#4a90d9');
-      btn.setBackgroundColor('#3a3a3a');
+  private button(text: string, onClick: () => void, extraClass = ''): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `bh-btn ${extraClass}`.trim();
+    btn.textContent = text;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onClick();
     });
-    btn.on('pointerout', () => {
-      btn.setColor('#eeeeee');
-      btn.setBackgroundColor('#2a2a2a');
-    });
-    btn.on('pointerdown', onClick);
+    return btn;
   }
 
-  private createPrimaryButton(x: number, y: number, text: string, onClick: () => void): void {
-    const btn = this.add.text(x, y, text, {
-      fontSize: '24px',
-      fontFamily: 'monospace',
-      color: '#1a1a1a',
-      backgroundColor: '#4a90d9',
-      padding: { x: 40, y: 15 },
-      fontStyle: 'bold',
-    })
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
-
-    btn.on('pointerover', () => {
-      btn.setBackgroundColor('#5aa0e9');
-    });
-    btn.on('pointerout', () => {
-      btn.setBackgroundColor('#4a90d9');
-    });
-    btn.on('pointerdown', onClick);
+  private card(title: string, meta: string, body: HTMLElement): HTMLElement {
+    const card = document.createElement('section');
+    card.className = 'bh-card';
+    const head = document.createElement('div');
+    head.className = 'bh-card-head';
+    const titleSpan = document.createElement('span');
+    titleSpan.textContent = title;
+    const metaSpan = document.createElement('span');
+    metaSpan.className = 'meta';
+    metaSpan.textContent = meta;
+    head.append(titleSpan, metaSpan);
+    card.append(head, body);
+    return card;
   }
 
-  private openFacility(kind: FacilityKind): void {
-    this.destroyFacilityPanel();
-    const container = document.getElementById('game-container') || document.body;
+  private sectionTitle(text: string): HTMLDivElement {
+    const div = document.createElement('div');
+    div.className = 'bh-section-title';
+    div.textContent = text;
+    return div;
+  }
 
-    const panel = document.createElement('div');
-    panel.id = 'bh-facility-panel';
-    panel.style.cssText = FACILITY_PANEL_STYLE;
-
-    const header = document.createElement('div');
-    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;';
-    const title = document.createElement('div');
-    title.textContent = FACILITY_TITLES[kind];
-    title.style.cssText = 'font-size:20px;font-weight:bold;color:#4a90d9;';
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.textContent = '关闭 [Esc]';
-    closeBtn.style.cssText = 'padding:5px 10px;background:#222;border:1px solid #444;color:#ffaa66;cursor:pointer;font-family:monospace;font-size:13px;';
-    closeBtn.addEventListener('click', () => this.destroyFacilityPanel());
-    header.appendChild(title);
-    header.appendChild(closeBtn);
-    panel.appendChild(header);
-
+  // ==================== 仓库 ====================
+  private renderStashColumn(stash: StashDisplayItem[]): HTMLElement {
     const body = document.createElement('div');
-    body.style.cssText = 'display:flex;flex-direction:column;gap:14px;';
-    panel.appendChild(body);
+    body.className = 'bh-card-body';
+    const weapons = countStashWeapons(stash);
+    const armorCount = stash.filter((i) => isArmorItemId(i.itemId || '')).length;
+    const ammoRounds = stash.filter((i) => (i.itemId || '').startsWith('ammo_'))
+      .reduce((sum, i) => sum + (i.count || 1), 0);
+    const summary = document.createElement('div');
+    summary.className = 'bh-hint';
+    summary.textContent = `武器 ${Object.values(weapons).reduce((a, b) => a + b, 0)} · 护甲 ${armorCount} · 弹药 ${ammoRounds} 发 · 总物品 ${stash.length}`;
+    body.appendChild(summary);
 
-    if (kind === 'stash') this.renderStash(body);
-    else if (kind === 'loadout') this.renderLoadout(body);
-    else if (kind === 'workbench') this.renderWorkbench(body);
-    else this.renderTrader(body);
-
-    const hint = document.createElement('div');
-    hint.textContent = '点击其他设施按钮可切换面板，按 Esc 或点关闭退出';
-    hint.style.cssText = 'margin-top:14px;font-size:12px;color:#777777;';
-    panel.appendChild(hint);
-
-    container.appendChild(panel);
-    this.facilityPanel = panel;
-    this.facilityKeyHandler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') this.destroyFacilityPanel();
-    };
-    document.addEventListener('keydown', this.facilityKeyHandler);
-  }
-
-  private renderStash(body: HTMLDivElement): void {
-    const saveData = SaveManager.getSaveData();
-    const stash = (saveData?.stash ?? []) as StashDisplayItem[];
-
-    body.appendChild(this.createPanelSection('角色资产', [
-      `卢布: ₽ ${saveData?.rubles ?? 0}`,
-      `仓库物品: ${stash.length} 件`,
-      `藏身处等级: Lv.${saveData?.hideoutLevel ?? 1}`,
-      `安全箱: ${saveData?.safeBoxSize ?? 1}×${saveData?.safeBoxSize ?? 1}`,
-    ]));
-
-    const weaponCounts = countStashWeapons(stash);
-    const automatic = selectRequestedLoadout(stash, saveData?.loadoutPresets ?? []);
-    const weaponSummary = getWeaponCatalog()
-      .map((weapon) => `${weapon.name} ×${weaponCounts[weapon.code] ?? 0}`)
-      .join(' / ');
-    const carrySummary = automatic.length > 0
-      ? automatic.map((slot, index) => `槽位 ${index + 1}: ${slot.weapon.name}`).join('；')
-      : '无（仓库没有可用武器，无法出击）';
-    body.appendChild(this.createPanelSection('出击武器规则', [
-      `仓库武器: ${weaponSummary}`,
-      `自动带入: ${carrySummary}（最多 ${MAX_RAID_WEAPONS} 把）`,
-      '阵亡/迷失会丢失带入武器；撤离保留带入武器，并把带出物品存入仓库。',
-    ]));
-
-    const section = document.createElement('div');
-    const sectionTitle = document.createElement('div');
-    sectionTitle.textContent = `仓库物品（${stash.length}）`;
-    sectionTitle.style.cssText = 'margin-bottom:8px;font-size:15px;color:#4ad94a;font-weight:bold;';
-    section.appendChild(sectionTitle);
-
+    body.appendChild(this.sectionTitle('仓库物品'));
     if (stash.length === 0) {
       const empty = document.createElement('div');
-      empty.textContent = '仓库为空：战局撤离带出的物品会自动存入这里，狗牌会作为纪念收藏保留。';
-      empty.style.cssText = 'padding:12px;border:1px dashed #444;color:#888888;font-size:13px;line-height:1.6;';
-      section.appendChild(empty);
-    } else {
-      const list = document.createElement('div');
-      list.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
-      for (const raw of stash) {
-        const item = raw;
-        const row = document.createElement('div');
-        const isDogTag = item.category === 'DOG_TAG' || (item.itemId || '').startsWith('dog_tag');
-        row.style.cssText = `padding:8px 10px;border:1px solid #333;background:#1b1b1b;color:${isDogTag ? '#ffd34a' : '#dddddd'};font-size:13px;`;
-        const weight = item.weight != null ? ` · ${item.weight}kg` : '';
-        const affixText = item.affixes && item.affixes.length > 0
-          ? ` · 词条: ${item.affixes.map((affix) => affix.name || affix.flavorText || '').filter(Boolean).join(' / ')}`
-          : '';
-        row.textContent = `- ${resolveItemName(item)}${weight}${affixText}`;
-        list.appendChild(row);
-      }
-      section.appendChild(list);
+      empty.className = 'bh-empty';
+      empty.textContent = '仓库为空。战局带出物品会自动存入这里。';
+      body.appendChild(empty);
+      return this.card('📦 仓库 STASH', '全部物资', body);
     }
-    body.appendChild(section);
+    const list = document.createElement('div');
+    for (const item of stash) {
+      const row = document.createElement('div');
+      row.className = 'bh-row';
+      const main = document.createElement('div');
+      main.className = 'main';
+      const itemId = item.itemId || '';
+      const name = resolveItemName(item);
+      const count = item.count && item.count > 1 ? ` ×${item.count}` : '';
+      const mods = this.extractItemMods(item);
+      const durability = item.durability != null ? ` · 耐久 ${Number(item.durability).toFixed(1)}` : '';
+      main.innerHTML = `<div>${this.escape(name)}${count}${durability}</div>`
+        + `<div class="sub">[${this.escape(weaponInstanceCode(item))}] ${this.escape(itemId)}`
+        + `${mods.length > 0 ? ` · 配件 ${mods.length}` : ''}</div>`;
+      row.appendChild(main);
+      if (item.category === 'DOG_TAG' || itemId.startsWith('dog_tag')) {
+        const tag = document.createElement('span');
+        tag.className = 'bh-chip gold';
+        tag.textContent = '狗牌纪念';
+        row.appendChild(tag);
+      } else if (isArmorItemId(itemId)) {
+        const tag = document.createElement('span');
+        tag.className = 'bh-chip blue';
+        tag.textContent = '护甲';
+        row.appendChild(tag);
+      }
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+    return this.card('📦 仓库 STASH', `${stash.length} 件物品`, body);
   }
 
-  private renderLoadout(body: HTMLDivElement): void {
+  // ==================== 装备台 ====================
+  private renderLoadoutColumn(stash: StashDisplayItem[]): HTMLElement {
     const saveData = SaveManager.getSaveData();
-    const stash = (saveData?.stash ?? []) as StashDisplayItem[];
     const presets: LoadoutPreset[] = saveData?.loadoutPresets ?? [];
     const requested = selectRequestedLoadout(stash, presets);
-    const carriedSlotByCode = new Map<string, number>();
-    requested.forEach((slot, index) => carriedSlotByCode.set(slot.weapon.code, index));
-    const activePreset = presets.find((preset) => preset.id === ACTIVE_PRESET_ID);
+    const selectedArmor = selectRequestedArmor(stash, presets);
+    const activePreset = presets.find((p) => p.id === ACTIVE_PRESET_ID);
+    const body = document.createElement('div');
+    body.className = 'bh-card-body';
 
-    const intro = document.createElement('div');
-    intro.textContent = '点击下方仓库武器可自定义带入武器（最多 2 把，顺序即槽位顺序）；不选择时按 AK-74M → PM 手枪优先级自动带入。进入战局后按 1 / 2 切换武器，按 R 换弹。';
-    intro.style.cssText = 'font-size:13px;color:#aaaaaa;line-height:1.6;';
-    body.appendChild(intro);
+    if (!isWeaponCatalogLoaded()) {
+      const loading = document.createElement('div');
+      loading.className = 'bh-empty';
+      loading.textContent = '正在加载服务端武器配置...';
+      body.appendChild(loading);
+      return this.card('🔫 装备台 LOADOUT', '配置同步中', body);
+    }
 
-    const stockSection = document.createElement('div');
-    const stockTitle = document.createElement('div');
-    stockTitle.textContent = `选择出击武器（当前：${activePreset ? '自定义配装' : '自动推荐'}）`;
-    stockTitle.style.cssText = 'margin-bottom:8px;font-size:15px;color:#4ad94a;font-weight:bold;';
-    stockSection.appendChild(stockTitle);
+    const currentSummary = [...requested.map((s) => s.weapon.name), ...(selectedArmor ? [resolveItemName(selectedArmor)] : [])];
+    const summary = document.createElement('div');
+    summary.className = 'bh-hint';
+    summary.innerHTML = `当前出击：${currentSummary.length ? `<span class="bh-chip blue">${this.escape(currentSummary.join(' + '))}</span>` : '<span style="color:#ff7b72">无可用装备</span>'}`
+      + ` · ${activePreset ? '自定义配装' : '自动推荐'}`;
+    body.appendChild(summary);
 
+    body.appendChild(this.sectionTitle(`选择武器（最多 ${MAX_RAID_WEAPONS} 把，点击排序）`));
+    const catalog = getWeaponCatalog();
     const weaponInstances = stash.filter((item) => !!findWeaponCatalog(item.itemId || ''));
+    const selectedWeaponCodes = requested.map((s) => weaponInstanceCode(s.item));
     if (weaponInstances.length === 0) {
       const empty = document.createElement('div');
-      empty.textContent = '仓库中没有可用武器，当前无法出击。';
-      empty.style.cssText = 'padding:10px;border:1px dashed #444;color:#d94a4a;font-size:13px;';
-      stockSection.appendChild(empty);
+      empty.className = 'bh-empty';
+      empty.textContent = '仓库中没有可用武器，无法出击。可在商人处购买或等待新账号初始装备。';
+      body.appendChild(empty);
     } else {
-      const selectedCodes = new Set(requested.map((slot) => weaponInstanceCode(slot.item)));
       for (const item of weaponInstances) {
-        const weapon = findWeaponCatalog(item.itemId || '');
-        if (!weapon) continue;
-        const instanceCode = weaponInstanceCode(item);
-        const selected = selectedCodes.has(instanceCode);
-        const slotIndex = requested.findIndex((slot) => weaponInstanceCode(slot.item) === instanceCode);
+        const weapon = findWeaponCatalog(item.itemId || '')!;
+        const code = weaponInstanceCode(item);
+        const idx = selectedWeaponCodes.indexOf(code);
+        const selected = idx >= 0;
         const row = document.createElement('div');
-        row.textContent = `${selected ? '☑' : '☐'} ${weapon.name}  [${instanceCode}]`
-          + (selected && slotIndex >= 0 ? ` — 槽位 ${slotIndex + 1}` : '')
-          + (selected ? '' : ' — 点击选择');
-        row.style.cssText = `padding:8px 10px;margin-bottom:6px;border:1px solid ${selected ? '#4a90d9' : '#333'};background:#1b1b1b;color:${selected ? '#4a90d9' : '#dddddd'};font-size:13px;cursor:pointer;`;
-        row.addEventListener('click', () => {
-          this.toggleActiveLoadoutWeapon(stash, presets, requested, item, body);
-        });
-        stockSection.appendChild(row);
+        row.className = `bh-row selectable${selected ? ' selected' : ''}`;
+        const main = document.createElement('div');
+        main.className = 'main';
+        const durability = item.durability != null ? ` · 耐久 ${Number(item.durability).toFixed(1)}` : '';
+        main.innerHTML = `<div>${selected ? `☑ 槽位 ${idx + 1} · ` : '☐ '}${this.escape(weapon.name)}${durability}</div>`
+          + `<div class="sub">[${this.escape(code)}] ${this.escape(weapon.weaponType)} · ${this.escape(weapon.caliber)} · 伤害 ${weapon.damage} · ${weapon.magazineSize} 发弹匣 · 备弹 ${weapon.reserveAmmo}</div>`;
+        row.appendChild(main);
+        row.addEventListener('click', () => this.toggleWeapon(item));
+        body.appendChild(row);
       }
     }
 
     const armorInstances = stash.filter((item) => isArmorItemId(item.itemId || ''));
-    const selectedArmor = selectRequestedArmor(stash, presets);
-    const selectedArmorCode = selectedArmor ? weaponInstanceCode(selectedArmor) : '';
-    if (armorInstances.length > 0) {
-      const armorTitle = document.createElement('div');
-      armorTitle.textContent = '选择护甲（阵亡/迷失会丢失带入护甲，可多选一件或不带）';
-      armorTitle.style.cssText = 'margin:10px 0 6px;font-size:14px;color:#4ad94a;font-weight:bold;';
-      stockSection.appendChild(armorTitle);
+    body.appendChild(this.sectionTitle('选择护甲（最多 1 件，阵亡/迷失会丢失）'));
+    if (armorInstances.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'bh-empty';
+      empty.textContent = '仓库中没有护甲，可在商人处购买。';
+      body.appendChild(empty);
+    } else {
+      const selectedArmorCode = selectedArmor ? weaponInstanceCode(selectedArmor) : '';
       for (const item of armorInstances) {
         const code = weaponInstanceCode(item);
         const selected = code === selectedArmorCode;
         const row = document.createElement('div');
-        row.textContent = `${selected ? '☑' : '☐'} ${resolveItemName(item)}  [${code}]`
-          + (selected ? ' — 已装备' : ' — 点击装备');
-        row.style.cssText = `padding:8px 10px;margin-bottom:6px;border:1px solid ${selected ? '#4ad94a' : '#333'};background:#1b1b1b;color:${selected ? '#4ad94a' : '#dddddd'};font-size:13px;cursor:pointer;`;
-        row.addEventListener('click', () => {
-          this.toggleActiveLoadoutArmor(stash, presets, requested, selected ? null : item, body);
-        });
-        stockSection.appendChild(row);
+        row.className = `bh-row selectable${selected ? ' green-border' : ''}`;
+        const main = document.createElement('div');
+        main.className = 'main';
+        const durability = item.durability != null ? ` · 耐久 ${Number(item.durability).toFixed(1)}` : '';
+        main.innerHTML = `<div>${selected ? '☑ 已装备 · ' : '☐ '}${this.escape(resolveItemName(item))}${durability}</div>`
+          + `<div class="sub">[${this.escape(code)}] 点击${selected ? '卸下' : '装备'}</div>`;
+        row.appendChild(main);
+        row.addEventListener('click', () => this.toggleArmor(item, selected));
+        body.appendChild(row);
       }
     }
 
     if (activePreset) {
-      const resetBtn = document.createElement('div');
-      resetBtn.textContent = '[ 恢复自动推荐配装 ]';
-      resetBtn.style.cssText = 'margin-top:4px;padding:4px 0;font-size:13px;color:#ffaa66;cursor:pointer;';
-      resetBtn.addEventListener('click', () => {
-        const nextPresets = presets.filter((preset) => preset.id !== ACTIVE_PRESET_ID);
-        hideoutStore.getState().setLoadoutPresets(nextPresets);
-        body.innerHTML = '';
-        this.renderLoadout(body);
-      });
-      stockSection.appendChild(resetBtn);
+      const resetRow = document.createElement('div');
+      resetRow.style.marginTop = '8px';
+      const resetBtn = this.button('恢复自动推荐配装', () => {
+        const next = (SaveManager.getSaveData()?.loadoutPresets ?? []).filter((p) => p.id !== ACTIVE_PRESET_ID);
+        hideoutStore.getState().setLoadoutPresets(next);
+        this.renderAll();
+      }, 'small');
+      resetRow.appendChild(resetBtn);
+      body.appendChild(resetRow);
     }
-    stockSection.appendChild(this.createPanelSection('损耗规则', [
-      '阵亡/迷失：本次带入武器从仓库扣除；撤离：保留带入武器并存入战利品。',
-    ]));
-    body.appendChild(stockSection);
 
-    getWeaponCatalog().forEach((weapon) => {
-      body.appendChild(this.createWeaponCard(weapon, carriedSlotByCode.get(weapon.code)));
-    });
+    body.appendChild(this.sectionTitle('损耗规则'));
+    const rules = document.createElement('div');
+    rules.className = 'bh-hint';
+    rules.textContent = '阵亡/迷失会丢失带入武器、护甲与弹药；撤离/中止保留装备并回写耐久与剩余弹药。';
+    body.appendChild(rules);
 
-    body.appendChild(this.createPanelSection('配装说明', [
-      `已保存配装预设: ${presets.length} 个（其中 active 为当前出击配装）`,
-      '仓库/配装修改会在离开藏身处时立即同步到服务端。',
-    ]));
+    return this.card('🔫 装备台 LOADOUT', `${requested.length + (selectedArmor ? 1 : 0)} 件出击装备`, body);
   }
 
-  private toggleActiveLoadoutWeapon(stash: StashDisplayItem[], presets: LoadoutPreset[],
-    requested: AutomaticLoadoutSlot[], item: StashDisplayItem, body: HTMLDivElement): void {
+  private toggleWeapon(item: StashDisplayItem): void {
+    const stash = this.stash();
+    const presets = SaveManager.getSaveData()?.loadoutPresets ?? [];
+    const requested = selectRequestedLoadout(stash, presets);
     const code = weaponInstanceCode(item);
-    const selected = requested.map((slot) => weaponInstanceCode(slot.item));
-    let nextSelected: string[];
-    if (selected.includes(code)) {
-      nextSelected = selected.filter((entry) => entry !== code);
+    const current = requested.map((s) => weaponInstanceCode(s.item));
+    let nextCodes: string[];
+    if (current.includes(code)) {
+      nextCodes = current.filter((c) => c !== code);
     } else {
-      if (selected.length >= MAX_RAID_WEAPONS) return;
-      nextSelected = [...selected, code];
+      if (current.length >= MAX_RAID_WEAPONS) {
+        this.setNotice(`最多携带 ${MAX_RAID_WEAPONS} 把武器，请先取消一把`, false);
+        return;
+      }
+      nextCodes = [...current, code];
     }
     const nextSlots: AutomaticLoadoutSlot[] = [];
-    for (const selectedCode of nextSelected) {
-      const matchedItem = stash.find((candidate) => weaponInstanceCode(candidate) === selectedCode);
-      if (!matchedItem) continue;
-      const weapon = findWeaponCatalog(matchedItem.itemId || '');
-      if (weapon) nextSlots.push({weapon, item: matchedItem});
+    for (const c of nextCodes) {
+      const matched = stash.find((candidate) => weaponInstanceCode(candidate) === c);
+      if (!matched) continue;
+      const weapon = findWeaponCatalog(matched.itemId || '');
+      if (weapon) nextSlots.push({weapon, item: matched});
     }
-    const armorItem = selectRequestedArmor(stash, presets);
-    this.saveActivePreset(nextSlots, armorItem, body);
+    this.savePreset(nextSlots, selectRequestedArmor(stash, presets));
   }
 
-  private toggleActiveLoadoutArmor(stash: StashDisplayItem[], presets: LoadoutPreset[],
-    requested: AutomaticLoadoutSlot[], armorItem: StashDisplayItem | null, body: HTMLDivElement): void {
-    this.saveActivePreset(requested, armorItem, body);
+  private toggleArmor(item: StashDisplayItem, currentlySelected: boolean): void {
+    const stash = this.stash();
+    const presets = SaveManager.getSaveData()?.loadoutPresets ?? [];
+    const weapons = selectRequestedLoadout(stash, presets);
+    this.savePreset(weapons, currentlySelected ? null : item);
   }
 
-  private saveActivePreset(weapons: AutomaticLoadoutSlot[], armorItem: StashDisplayItem | null,
-    body: HTMLDivElement): void {
-    const saveData = SaveManager.getSaveData();
-    const presets = saveData?.loadoutPresets ?? [];
-    const nextPresets = presets.filter((preset) => preset.id !== ACTIVE_PRESET_ID);
+  private savePreset(weapons: AutomaticLoadoutSlot[], armorItem: StashDisplayItem | null): void {
+    const presets = SaveManager.getSaveData()?.loadoutPresets ?? [];
+    const next = presets.filter((p) => p.id !== ACTIVE_PRESET_ID);
     if (weapons.length > 0 || armorItem) {
-      nextPresets.push(buildActivePreset(weapons, armorItem));
+      next.push(buildActivePreset(weapons, armorItem));
     }
-    hideoutStore.getState().setLoadoutPresets(nextPresets);
-    body.innerHTML = '';
-    this.renderLoadout(body);
+    hideoutStore.getState().setLoadoutPresets(next);
+    this.renderAll();
   }
 
-  private createWeaponCard(weapon: WeaponCatalogEntry, carriedSlot?: number): HTMLDivElement {
-    const isCarried = carriedSlot != null;
-    const card = document.createElement('div');
-    card.style.cssText = `padding:12px 14px;border:1px solid ${isCarried ? '#4a90d9' : '#333'};background:#1b1b1b;`;
-    const title = document.createElement('div');
-    title.textContent = `${weapon.name}（${weapon.weaponType}）${isCarried ? ` · 本次带入槽位 ${carriedSlot + 1}` : ''}`;
-    title.style.cssText = 'font-size:16px;color:#4a90d9;font-weight:bold;margin-bottom:6px;';
-    card.appendChild(title);
-
-    const stats = document.createElement('div');
-    stats.textContent = [
-      `口径: ${weapon.caliber}`,
-      `单发伤害: ${weapon.damage}`,
-      `射速: ${weapon.fireRateRpm} RPM`,
-      `弹匣: ${weapon.magazineSize} 发`,
-      `备弹: ${weapon.reserveAmmo} 发`,
-      `换弹: ${weapon.reloadSeconds.toFixed(1)}s`,
-      `连发散布: +${weapon.spreadPerShotDegrees}°/发（上限 ${weapon.maxSpreadDegrees}°）`,
-      `后坐力: ${weapon.recoilPerShotDegrees}°/发（上限 ${weapon.maxRecoilDegrees}°）`,
-    ].join('  |  ');
-    stats.style.cssText = 'font-size:13px;color:#dddddd;line-height:1.6;margin-bottom:6px;';
-    card.appendChild(stats);
-
-    const desc = document.createElement('div');
-    desc.textContent = weapon.description;
-    desc.style.cssText = 'font-size:12px;color:#999999;line-height:1.5;';
-    card.appendChild(desc);
-    return card;
-  }
-
-  private renderWorkbench(body: HTMLDivElement): void {
-    body.innerHTML = '';
-    const loading = document.createElement('div');
-    loading.textContent = '加载工作台配置...';
-    loading.style.cssText = 'padding:10px;color:#888888;font-size:13px;';
-    body.appendChild(loading);
-    void this.renderWorkbenchAsync(body);
-  }
-
-  private async renderWorkbenchAsync(body: HTMLDivElement): Promise<void> {
-    let catalog: WorkbenchCatalogVO;
-    try {
-      catalog = await HideoutFacilityAPI.workbenchMods();
-    } catch (error: any) {
-      if (!body.isConnected) return;
-      body.innerHTML = '';
-      const msg = document.createElement('div');
-      msg.textContent = `加载工作台失败：${error?.message || '请稍后重试'}`;
-      msg.style.cssText = 'padding:10px;color:#d94a4a;font-size:13px;';
-      body.appendChild(msg);
-      return;
+  // ==================== 工作台 ====================
+  private renderWorkbenchColumn(stash: StashDisplayItem[]): HTMLElement {
+    const body = document.createElement('div');
+    body.className = 'bh-card-body';
+    if (!this.workbenchCatalog) {
+      const loading = document.createElement('div');
+      loading.className = 'bh-empty';
+      loading.textContent = '正在加载工作台配置...';
+      body.appendChild(loading);
+      return this.card('🔧 工作台 WORKBENCH', '加载中', body);
     }
-    if (!body.isConnected) return;
-    body.innerHTML = '';
-
-    const saveData = SaveManager.getSaveData();
-    const stash = (saveData?.stash ?? []) as StashDisplayItem[];
-    const modsById = new Map(catalog.mods.map((mod) => [mod.id, mod]));
-    const weaponCodes = new Set<string>();
-    for (const mod of catalog.mods) {
-      for (const weaponCode of mod.allowedWeapons) weaponCodes.add(weaponCode);
-    }
-    const weapons = stash.filter((item) => weaponCodes.has(item.itemId || ''));
-    const rubles = saveData?.rubles ?? catalog.rubles;
-
-    const info = document.createElement('div');
-    info.textContent = `卢布: ₽ ${rubles}    选择仓库中的武器安装或拆卸配件（安装立即扣费，拆卸不退款）`;
-    info.style.cssText = 'font-size:13px;color:#aaaaaa;line-height:1.6;';
-    body.appendChild(info);
+    const catalog = this.workbenchCatalog;
+    const allWeaponCodes = new Set<string>();
+    for (const mod of catalog.mods) for (const code of mod.allowedWeapons) allWeaponCodes.add(code);
+    for (const rule of catalog.weapons) allWeaponCodes.add(rule.weaponCode);
+    const weapons = stash.filter((item) => allWeaponCodes.has(item.itemId || ''));
+    const modsById = new Map(catalog.mods.map((m) => [m.id, m]));
 
     if (weapons.length === 0) {
-      body.appendChild(this.createPanelSection('仓库武器', ['仓库中没有可改装的武器。']));
-      this.appendArmorRepairSection(body, stash, catalog);
-      return;
-    }
+      const empty = document.createElement('div');
+      empty.className = 'bh-empty';
+      empty.textContent = '仓库中没有可改装的武器。';
+      body.appendChild(empty);
+    } else {
+      let selectedCode = this.workbenchSelectedCode;
+      if (!selectedCode || !weapons.some((w) => weaponInstanceCode(w) === selectedCode)) {
+        selectedCode = weaponInstanceCode(weapons[0]);
+        this.workbenchSelectedCode = selectedCode;
+      }
+      const selectedWeapon = weapons.find((w) => weaponInstanceCode(w) === selectedCode)!;
+      const weaponCode = selectedWeapon.itemId || '';
+      const installedIds = this.extractItemMods(selectedWeapon);
+      const rule = catalog.weapons.find((r) => r.weaponCode === weaponCode);
+      const maxDurability = rule?.maxDurability ?? findWeaponCatalog(weaponCode)?.maxDurability ?? 100;
+      const currentDurability = this.extractItemDurability(selectedWeapon, maxDurability);
+      const repairCost = rule ? Math.max(0, Math.ceil((maxDurability - currentDurability) * rule.repairCostPerPoint)) : 0;
+      const mods = catalog.mods.filter((m) => m.allowedWeapons.includes(weaponCode));
+      const installedMods = installedIds.map((id) => modsById.get(id)).filter((m): m is WeaponModVO => !!m);
+      const occupiedSlots = new Map(installedMods.map((m) => [m.slot, m.id]));
 
-    let selectedCode = this.workbenchSelectedCode;
-    if (!selectedCode || !weapons.some((item) => weaponInstanceCode(item) === selectedCode)) {
-      selectedCode = weaponInstanceCode(weapons[0]);
-      this.workbenchSelectedCode = selectedCode;
-    }
-    const selectedWeapon = weapons.find((item) => weaponInstanceCode(item) === selectedCode)!;
-    const selectedWeaponCode = selectedWeapon.itemId || '';
+      body.appendChild(this.sectionTitle('当前改装武器'));
+      for (const item of weapons) {
+        const code = weaponInstanceCode(item);
+        const selected = code === selectedCode;
+        const row = document.createElement('div');
+        row.className = `bh-row selectable${selected ? ' selected' : ''}`;
+        const modsCount = this.extractItemMods(item).length;
+        row.innerHTML = `<div class="main">${selected ? '▶ ' : ''}${this.escape(resolveItemName(item))} [${this.escape(code)}]</div>`
+          + `<span class="bh-chip">${modsCount} 配件</span>`;
+        row.addEventListener('click', () => {
+          this.workbenchSelectedCode = code;
+          this.renderAll();
+        });
+        body.appendChild(row);
+      }
 
-    const weaponTitle = document.createElement('div');
-    weaponTitle.textContent = `选择武器（点击切换）`;
-    weaponTitle.style.cssText = 'margin-bottom:6px;font-size:15px;color:#4ad94a;font-weight:bold;';
-    body.appendChild(weaponTitle);
-
-    for (const item of weapons) {
-      const code = weaponInstanceCode(item);
-      const installed = this.extractItemMods(item);
-      const isSelected = code === selectedCode;
-      const row = document.createElement('div');
-      row.textContent = `${isSelected ? '▶ ' : '  '}${resolveItemName(item)} [${code}]`
-        + (installed.length > 0 ? ` — 已装: ${installed.map((id) => modsById.get(id)?.name || id).join(' / ')}` : ' — 未改装');
-      row.style.cssText = `padding:8px 10px;margin-bottom:6px;border:1px solid ${isSelected ? '#4a90d9' : '#333'};background:#1b1b1b;color:${isSelected ? '#4a90d9' : '#dddddd'};font-size:13px;cursor:pointer;`;
-      row.addEventListener('click', () => {
-        this.workbenchSelectedCode = code;
-        void this.renderWorkbenchAsync(body);
-      });
-      body.appendChild(row);
-    }
-
-    const durabilityRule = catalog.weapons.find((rule) => rule.weaponCode === selectedWeaponCode);
-    const maxDurability = durabilityRule?.maxDurability ?? 100;
-    const currentDurability = this.extractItemDurability(selectedWeapon, maxDurability);
-    const repairCost = Math.max(0, Math.ceil((maxDurability - currentDurability)
-      * (durabilityRule?.repairCostPerPoint ?? 0)));
-    const durabilityBox = document.createElement('div');
-    durabilityBox.style.cssText = 'padding:10px;margin-bottom:8px;border:1px solid #333;background:#1b1b1b;font-size:13px;color:#dddddd;';
-    const durabilityInfo = document.createElement('span');
-    durabilityInfo.textContent = `当前武器耐久：${currentDurability.toFixed(1)} / ${maxDurability}`
-      + (repairCost > 0 ? `    维修费用：₽ ${repairCost}` : '    （耐久已满）');
-    durabilityBox.appendChild(durabilityInfo);
-    if (repairCost > 0) {
-      const repairBtn = document.createElement('button');
-      repairBtn.type = 'button';
-      repairBtn.textContent = '维修至满耐久';
-      repairBtn.style.cssText = 'margin-left:12px;padding:4px 12px;border:1px solid #4ad94a;background:#222;color:#4ad94a;cursor:pointer;font-family:monospace;font-size:13px;';
-      repairBtn.addEventListener('click', async () => {
-        repairBtn.disabled = true;
-        try {
-          await HideoutFacilityAPI.repairWeapon(selectedCode!);
-          await this.reloadSaveAfterAction();
-          if (body.isConnected) await this.renderWorkbenchAsync(body);
-        } catch (error: any) {
-          repairBtn.disabled = false;
-          message.style.color = '#d94a4a';
-          message.textContent = `维修失败：${error?.response?.data?.message || error?.message || '请稍后重试'}`;
-        }
-      });
-      durabilityBox.appendChild(repairBtn);
-    }
-    const installedIds = this.extractItemMods(selectedWeapon);
-    const installedMods = installedIds.map((id) => modsById.get(id)).filter((m): m is WeaponModVO => !!m);
-    const occupiedSlots = new Map(installedMods.map((mod) => [mod.slot, mod.id]));
-    const availableMods = catalog.mods.filter((mod) => mod.allowedWeapons.includes(selectedWeaponCode));
-
-    const section = document.createElement('div');
-    const sectionTitle = document.createElement('div');
-    sectionTitle.textContent = `配件改装 — ${resolveItemName(selectedWeapon)}`;
-    sectionTitle.style.cssText = 'margin-bottom:6px;font-size:15px;color:#4ad94a;font-weight:bold;';
-    section.appendChild(sectionTitle);
-    section.appendChild(durabilityBox);
-
-    const message = document.createElement('div');
-    message.style.cssText = 'min-height:18px;font-size:13px;color:#ffaa66;margin-bottom:6px;';
-
-    for (const mod of availableMods) {
-      const isInstalled = installedIds.includes(mod.id);
-      const occupiedBy = occupiedSlots.get(mod.slot);
-      const slotBlocked = !isInstalled && occupiedBy != null && occupiedBy !== mod.id;
-      const row = document.createElement('div');
-      row.style.cssText = `padding:10px;margin-bottom:6px;border:1px solid ${isInstalled ? '#4ad94a' : '#333'};background:#1b1b1b;`;
-      const title = document.createElement('div');
-      title.textContent = `${mod.name}  [槽位: ${mod.slot}]  ₽ ${mod.costRubles}`;
-      title.style.cssText = 'font-size:14px;color:#4a90d9;font-weight:bold;margin-bottom:4px;';
-      row.appendChild(title);
-      const desc = document.createElement('div');
-      desc.textContent = `${mod.description}  |  ${this.formatModEffects(mod)}`;
-      desc.style.cssText = 'font-size:12px;color:#bbbbbb;line-height:1.5;margin-bottom:6px;';
-      row.appendChild(desc);
-
-      const action = document.createElement('button');
-      action.type = 'button';
-      action.textContent = isInstalled ? '拆卸' : (slotBlocked ? `槽位已被占用` : '安装');
-      action.disabled = slotBlocked;
-      action.style.cssText = `padding:4px 12px;border:1px solid ${isInstalled ? '#ffaa66' : '#4a90d9'};background:#222;color:${isInstalled ? '#ffaa66' : '#4ad94a'};cursor:${slotBlocked ? 'not-allowed' : 'pointer'};font-family:monospace;font-size:13px;`;
-      action.addEventListener('click', async () => {
-        action.disabled = true;
-        try {
-          if (isInstalled) {
-            await HideoutFacilityAPI.removeMod(selectedCode!, mod.id);
-            message.style.color = '#4ad94a';
-            message.textContent = `已拆卸 ${mod.name}`;
-          } else {
-            await HideoutFacilityAPI.installMod(selectedCode!, mod.id);
-            message.style.color = '#4ad94a';
-            message.textContent = `已安装 ${mod.name}`;
+      const durBox = document.createElement('div');
+      durBox.className = 'bh-durability';
+      const pct = maxDurability > 0 ? Math.max(0, Math.min(100, (currentDurability / maxDurability) * 100)) : 100;
+      durBox.innerHTML = `<div>武器耐久 ${currentDurability.toFixed(1)} / ${maxDurability}`
+        + (repairCost > 0 ? ` · 维修 <span class="price">₽ ${repairCost}</span>` : ' · 已满') + `</div>`
+        + `<div class="bh-bar"><div style="width:${pct}%"></div></div>`;
+      if (repairCost > 0) {
+        const repairBtn = this.button('维修', async () => {
+          try {
+            await HideoutFacilityAPI.repairWeapon(selectedCode!);
+            await this.reloadSaveAfterAction();
+            this.setNotice(`已维修 ${resolveItemName(selectedWeapon)}`, true);
+          } catch (e: any) {
+            this.setNotice(`维修失败：${this.errorText(e)}`, false);
           }
-          await this.reloadSaveAfterAction();
-          if (body.isConnected) await this.renderWorkbenchAsync(body);
-        } catch (error: any) {
-          message.style.color = '#d94a4a';
-          message.textContent = `操作失败：${error?.response?.data?.message || error?.message || '请稍后重试'}`;
-          action.disabled = false;
-        }
-      });
-      row.appendChild(action);
-      section.appendChild(row);
-    }
-    if (availableMods.length === 0) {
-      const none = document.createElement('div');
-      none.textContent = '该武器暂无可用配件。';
-      none.style.cssText = 'color:#888888;font-size:13px;';
-      section.appendChild(none);
-    }
-    section.appendChild(message);
-    body.appendChild(section);
-    this.appendArmorRepairSection(body, stash, catalog);
-  }
+        }, 'small green');
+        repairBtn.style.marginTop = '6px';
+        durBox.appendChild(repairBtn);
+      }
+      body.appendChild(durBox);
 
-  private appendArmorRepairSection(body: HTMLDivElement, stash: StashDisplayItem[], catalog: WorkbenchCatalogVO): void {
+      body.appendChild(this.sectionTitle('配件改装'));
+      if (mods.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'bh-empty';
+        empty.textContent = '该武器暂无可用配件。';
+        body.appendChild(empty);
+      }
+      for (const mod of mods) {
+        const isInstalled = installedIds.includes(mod.id);
+        const occupiedBy = occupiedSlots.get(mod.slot);
+        const slotBlocked = !isInstalled && occupiedBy != null && occupiedBy !== mod.id;
+        const modEl = document.createElement('div');
+        modEl.className = `bh-mod${isInstalled ? ' installed' : ''}`;
+        const title = document.createElement('div');
+        title.className = 'bh-mod-title';
+        title.innerHTML = `<span>${this.escape(mod.name)}</span><span>${this.escape(mod.slot)} · ₽ ${mod.costRubles}</span>`;
+        const desc = document.createElement('div');
+        desc.className = 'bh-mod-desc';
+        desc.textContent = `${mod.description} | ${this.formatModEffects(mod)}`;
+        modEl.append(title, desc);
+        const action = this.button(isInstalled ? '拆卸' : (slotBlocked ? '槽位占用' : '安装'), async () => {
+          try {
+            if (isInstalled) {
+              await HideoutFacilityAPI.removeMod(selectedCode!, mod.id);
+              await this.reloadSaveAfterAction();
+              this.setNotice(`已拆卸 ${mod.name}`, true);
+            } else {
+              await HideoutFacilityAPI.installMod(selectedCode!, mod.id);
+              await this.reloadSaveAfterAction();
+              this.setNotice(`已安装 ${mod.name}`, true);
+            }
+          } catch (e: any) {
+            this.setNotice(`操作失败：${this.errorText(e)}`, false);
+          }
+        }, `small ${isInstalled ? 'danger' : 'green'}`);
+        action.disabled = slotBlocked;
+        modEl.appendChild(action);
+        body.appendChild(modEl);
+      }
+    }
+
+    // 护甲维修
     const armorItems = stash.filter((item) => isArmorItemId(item.itemId || ''));
-    if (armorItems.length === 0) return;
-    const section = document.createElement('div');
-    const title = document.createElement('div');
-    title.textContent = '护甲维修';
-    title.style.cssText = 'margin:10px 0 6px;font-size:15px;color:#4ad94a;font-weight:bold;';
-    section.appendChild(title);
-    const message = document.createElement('div');
-    message.style.cssText = 'min-height:18px;font-size:13px;color:#ffaa66;margin-top:4px;';
+    body.appendChild(this.sectionTitle('护甲维修'));
+    if (armorItems.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'bh-empty';
+      empty.textContent = '仓库中没有护甲。';
+      body.appendChild(empty);
+    }
     for (const item of armorItems) {
-      const code = weaponInstanceCode(item);
-      const rule = catalog.armors.find((entry) => entry.armorCode === (item.itemId || ''));
+      const itemId = item.itemId || '';
+      const rule = catalog.armors.find((a) => a.armorCode === itemId);
       if (!rule) continue;
+      const code = weaponInstanceCode(item);
       const current = this.extractItemDurability(item, rule.maxDurability);
       const cost = Math.max(0, Math.ceil((rule.maxDurability - current) * rule.repairCostPerPoint));
       const row = document.createElement('div');
-      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;margin-bottom:6px;border:1px solid #333;background:#1b1b1b;font-size:13px;color:#dddddd;';
-      const label = document.createElement('span');
-      label.textContent = `${rule.name} [${code}] — 等级 ${rule.armorClass}  耐久 ${current.toFixed(1)}/${rule.maxDurability}`
-        + (cost > 0 ? `  维修 ₽${cost}` : '  （已满）');
-      row.appendChild(label);
+      row.className = 'bh-row';
+      const main = document.createElement('div');
+      main.className = 'main';
+      main.innerHTML = `<div>${this.escape(rule.name)} [${this.escape(code)}] · 等级 ${rule.armorClass}</div>`
+        + `<div class="sub">耐久 ${current.toFixed(1)}/${rule.maxDurability}`
+        + `${cost > 0 ? ` · 维修 <span class="price">₽ ${cost}</span>` : ' · 已满'}</div>`;
+      row.appendChild(main);
       if (cost > 0) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = '维修';
-        btn.style.cssText = 'padding:4px 12px;border:1px solid #4ad94a;background:#222;color:#4ad94a;cursor:pointer;font-family:monospace;font-size:13px;';
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
+        row.appendChild(this.button('维修', async () => {
           try {
             await HideoutFacilityAPI.repairWeapon(code);
             await this.reloadSaveAfterAction();
-            if (body.isConnected) await this.renderWorkbenchAsync(body);
-          } catch (error: any) {
-            btn.disabled = false;
-            message.style.color = '#d94a4a';
-            message.textContent = `维修失败：${error?.response?.data?.message || error?.message || '请稍后重试'}`;
+            this.setNotice(`已维修 ${rule.name}`, true);
+          } catch (e: any) {
+            this.setNotice(`维修失败：${this.errorText(e)}`, false);
           }
-        });
-        row.appendChild(btn);
+        }, 'small green'));
       }
-      section.appendChild(row);
+      body.appendChild(row);
     }
-    section.appendChild(message);
-    body.appendChild(section);
+
+    return this.card('🔧 工作台 WORKBENCH', `${weapons.length} 把武器 · ${armorItems.length} 件护甲`, body);
+  }
+
+  // ==================== 商人弹窗 ====================
+  private renderTraderModal(): HTMLElement {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'bh-modal-backdrop';
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) {
+        this.traderOpen = false;
+        this.renderAll();
+      }
+    });
+    const modal = document.createElement('div');
+    modal.className = 'bh-modal';
+    const head = document.createElement('div');
+    head.className = 'bh-modal-head';
+    const title = document.createElement('span');
+    title.textContent = '💰 机械师商人';
+    head.appendChild(title);
+    head.appendChild(this.button('关闭 [Esc]', () => {
+      this.traderOpen = false;
+      this.renderAll();
+    }, 'small'));
+    const body = document.createElement('div');
+    body.className = 'bh-modal-body';
+    modal.append(head, body);
+    backdrop.appendChild(modal);
+
+    if (!this.traderCatalog) {
+      const loading = document.createElement('div');
+      loading.className = 'bh-empty';
+      loading.textContent = '正在加载商人目录...';
+      body.appendChild(loading);
+      return backdrop;
+    }
+    const catalog = this.traderCatalog;
+    const saveData = SaveManager.getSaveData();
+    const stash = this.stash();
+    const rubles = saveData?.rubles ?? catalog.rubles;
+    const goodsById = new Map(catalog.goods.map((g) => [g.itemId, g]));
+    const info = document.createElement('div');
+    info.className = 'bh-hint';
+    info.textContent = `当前卢布：₽ ${rubles}；买入立即入库，出售立即获得卢布。`;
+    body.appendChild(info);
+
+    const grid = document.createElement('div');
+    grid.className = 'bh-trader-grid';
+    const buyCol = document.createElement('div');
+    buyCol.appendChild(this.sectionTitle('购买'));
+    for (const good of catalog.goods.filter((g) => g.buyPrice > 0)) {
+      const row = document.createElement('div');
+      row.className = 'bh-row';
+      const main = document.createElement('div');
+      main.className = 'main';
+      main.innerHTML = `<div>${this.escape(good.name)}</div><div class="sub">${this.escape(good.itemId)} · 售价 <span class="price">₽ ${good.buyPrice}</span></div>`;
+      row.appendChild(main);
+      row.appendChild(this.button('购买', async () => {
+        try {
+          await HideoutFacilityAPI.buyFromTrader(good.itemId);
+          await this.reloadSaveAfterAction();
+          this.setNotice(`已购买 ${good.name}`, true);
+        } catch (e: any) {
+          this.setNotice(`购买失败：${this.errorText(e)}`, false);
+        }
+      }, 'small green'));
+      buyCol.appendChild(row);
+    }
+
+    const sellCol = document.createElement('div');
+    sellCol.appendChild(this.sectionTitle('出售'));
+    const sellable = stash.filter((item) => {
+      const good = goodsById.get(item.itemId || '');
+      return good && good.sellPrice > 0;
+    });
+    if (sellable.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'bh-empty';
+      empty.textContent = '仓库中没有商人收购的物品。';
+      sellCol.appendChild(empty);
+    }
+    for (const item of sellable) {
+      const code = weaponInstanceCode(item);
+      const good = goodsById.get(item.itemId || '')!;
+      const row = document.createElement('div');
+      row.className = 'bh-row';
+      const main = document.createElement('div');
+      main.className = 'main';
+      const count = item.count && item.count > 1 ? ` ×${item.count}` : '';
+      main.innerHTML = `<div>${this.escape(resolveItemName(item))}${count}</div>`
+        + `<div class="sub">[${this.escape(code)}] · 收购价 <span class="price">₽ ${good.sellPrice}</span></div>`;
+      row.appendChild(main);
+      row.appendChild(this.button('出售', async () => {
+        try {
+          await HideoutFacilityAPI.sellToTrader(code);
+          await this.reloadSaveAfterAction();
+          this.setNotice(`已出售 ${resolveItemName(item)}`, true);
+        } catch (e: any) {
+          this.setNotice(`出售失败：${this.errorText(e)}`, false);
+        }
+      }, 'small danger'));
+      sellCol.appendChild(row);
+    }
+    grid.append(buyCol, sellCol);
+    body.appendChild(grid);
+    return backdrop;
+  }
+
+  // ==================== 工具 ====================
+  private escape(text: string): string {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
   private extractItemDurability(item: StashDisplayItem, maxDurability: number): number {
-    const raw = (item as unknown as { durability?: unknown }).durability;
+    const raw = item.durability;
     if (typeof raw !== 'number' || !Number.isFinite(raw)) return maxDurability;
     return Math.max(0, Math.min(raw, maxDurability));
   }
 
   private extractItemMods(item: StashDisplayItem): string[] {
-    const raw = (item as unknown as { mods?: unknown }).mods;
+    const raw = item.mods;
     if (!Array.isArray(raw)) return [];
     return raw.filter((entry): entry is string => typeof entry === 'string');
   }
@@ -744,160 +714,14 @@ export class HideoutScene extends Phaser.Scene {
     return effects.length > 0 ? effects.join('，') : '无属性变化';
   }
 
-  private renderTrader(body: HTMLDivElement): void {
-    body.innerHTML = '';
-    const loading = document.createElement('div');
-    loading.textContent = '加载商人商品...';
-    loading.style.cssText = 'padding:10px;color:#888888;font-size:13px;';
-    body.appendChild(loading);
-    void this.renderTraderAsync(body);
-  }
-
-  private async renderTraderAsync(body: HTMLDivElement): Promise<void> {
-    let catalog: TraderCatalogVO;
-    try {
-      catalog = await HideoutFacilityAPI.traderCatalog();
-    } catch (error: any) {
-      if (!body.isConnected) return;
-      body.innerHTML = '';
-      const msg = document.createElement('div');
-      msg.textContent = `加载商人商品失败：${error?.message || '请稍后重试'}`;
-      msg.style.cssText = 'padding:10px;color:#d94a4a;font-size:13px;';
-      body.appendChild(msg);
-      return;
+  private destroyUi(): void {
+    if (this.keyHandler) {
+      document.removeEventListener('keydown', this.keyHandler);
+      this.keyHandler = null;
     }
-    if (!body.isConnected) return;
-    body.innerHTML = '';
-
-    const saveData = SaveManager.getSaveData();
-    const stash = (saveData?.stash ?? []) as StashDisplayItem[];
-    const rubles = saveData?.rubles ?? catalog.rubles;
-    const goodsById = new Map(catalog.goods.map((good) => [good.itemId, good]));
-
-    const info = document.createElement('div');
-    info.textContent = `机械师（Mechanic）— 卢布: ₽ ${rubles}；购买物品立即入库，出售物品立即获得卢布。`;
-    info.style.cssText = 'font-size:13px;color:#aaaaaa;line-height:1.6;';
-    body.appendChild(info);
-
-    const message = document.createElement('div');
-    message.style.cssText = 'min-height:18px;font-size:13px;color:#ffaa66;margin:6px 0;';
-
-    const renderSection = (titleText: string, rows: HTMLDivElement[]) => {
-      const section = document.createElement('div');
-      const title = document.createElement('div');
-      title.textContent = titleText;
-      title.style.cssText = 'margin-bottom:6px;font-size:15px;color:#4ad94a;font-weight:bold;';
-      section.appendChild(title);
-      rows.forEach((row) => section.appendChild(row));
-      body.appendChild(section);
-    };
-
-    const buyRows: HTMLDivElement[] = [];
-    for (const good of catalog.goods.filter((entry) => entry.buyPrice > 0)) {
-      const row = document.createElement('div');
-      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;margin-bottom:6px;border:1px solid #333;background:#1b1b1b;font-size:13px;';
-      const label = document.createElement('span');
-      label.textContent = `${good.name} — ₽ ${good.buyPrice}`;
-      label.style.cssText = 'color:#dddddd;';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = '购买';
-      btn.style.cssText = 'padding:4px 12px;border:1px solid #4a90d9;background:#222;color:#4ad94a;cursor:pointer;font-family:monospace;font-size:13px;';
-      btn.addEventListener('click', async () => {
-        btn.disabled = true;
-        try {
-          await HideoutFacilityAPI.buyFromTrader(good.itemId);
-          await this.reloadSaveAfterAction();
-          if (body.isConnected) await this.renderTraderAsync(body);
-        } catch (error: any) {
-          message.style.color = '#d94a4a';
-          message.textContent = `购买失败：${error?.response?.data?.message || error?.message || '请稍后重试'}`;
-          btn.disabled = false;
-        }
-      });
-      row.appendChild(label);
-      row.appendChild(btn);
-      buyRows.push(row);
-    }
-    renderSection('商人出售（购买）', buyRows);
-
-    const sellRows: HTMLDivElement[] = [];
-    for (const item of stash) {
-      const code = weaponInstanceCode(item);
-      const good = goodsById.get(item.itemId || '');
-      if (!good || good.sellPrice <= 0) continue;
-      const row = document.createElement('div');
-      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;margin-bottom:6px;border:1px solid #333;background:#1b1b1b;font-size:13px;';
-      const label = document.createElement('span');
-      const installed = this.extractItemMods(item);
-      label.textContent = `${resolveItemName(item)} [${code}]${installed.length > 0 ? `（含配件 x${installed.length}）` : ''} — 收购价 ₽ ${good.sellPrice}`;
-      label.style.cssText = 'color:#dddddd;';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = '出售';
-      btn.style.cssText = 'padding:4px 12px;border:1px solid #ffaa66;background:#222;color:#ffaa66;cursor:pointer;font-family:monospace;font-size:13px;';
-      btn.addEventListener('click', async () => {
-        btn.disabled = true;
-        try {
-          await HideoutFacilityAPI.sellToTrader(code);
-          await this.reloadSaveAfterAction();
-          if (body.isConnected) await this.renderTraderAsync(body);
-        } catch (error: any) {
-          message.style.color = '#d94a4a';
-          message.textContent = `出售失败：${error?.response?.data?.message || error?.message || '请稍后重试'}`;
-          btn.disabled = false;
-        }
-      });
-      row.appendChild(label);
-      row.appendChild(btn);
-      sellRows.push(row);
-    }
-    if (sellRows.length === 0) {
-      const empty = document.createElement('div');
-      empty.textContent = '仓库中没有商人收购的物品。';
-      empty.style.cssText = 'padding:8px 0;color:#888888;font-size:13px;';
-      const wrapper = document.createElement('div');
-      wrapper.appendChild(empty);
-      body.appendChild(wrapper);
-    } else {
-      renderSection('仓库出售', sellRows);
-    }
-    body.appendChild(message);
-  }
-
-  private async reloadSaveAfterAction(): Promise<void> {
-    const data = await SaveManager.loadSave();
-    hideoutStore.getState().initFromSave(data);
-    playerStore.getState().initFromSave(data);
-    if (this.rublesText) this.rublesText.setText(`₽ ${data.rubles}`);
-    if (this.stashCountText) this.stashCountText.setText(`Stash: ${data.stash.length} items`);
-  }
-
-  private createPanelSection(title: string, lines: string[]): HTMLDivElement {
-    const section = document.createElement('div');
-    const heading = document.createElement('div');
-    heading.textContent = title;
-    heading.style.cssText = 'margin-bottom:6px;font-size:15px;color:#4ad94a;font-weight:bold;';
-    section.appendChild(heading);
-    for (const line of lines) {
-      const row = document.createElement('div');
-      row.textContent = line;
-      row.style.cssText = 'padding:3px 0;font-size:13px;color:#dddddd;line-height:1.5;';
-      section.appendChild(row);
-    }
-    return section;
-  }
-
-  private destroyFacilityPanel(): void {
-    if (this.facilityKeyHandler) {
-      document.removeEventListener('keydown', this.facilityKeyHandler);
-      this.facilityKeyHandler = null;
-    }
-    if (this.facilityPanel) {
-      this.facilityPanel.remove();
-      this.facilityPanel = null;
-    }
-    document.getElementById('bh-facility-panel')?.remove();
+    this.root?.remove();
+    this.root = null;
+    document.getElementById('bh-hideout')?.remove();
   }
 
   private openDeploy(): void {
@@ -909,7 +733,7 @@ export class HideoutScene extends Phaser.Scene {
   }
 
   async onLeave(): Promise<void> {
-    this.destroyFacilityPanel();
+    this.destroyUi();
     await SaveManager.forceSync();
   }
 }

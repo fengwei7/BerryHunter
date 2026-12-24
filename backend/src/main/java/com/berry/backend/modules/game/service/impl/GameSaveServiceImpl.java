@@ -345,7 +345,9 @@ public class GameSaveServiceImpl implements GameSaveService {
         Set<String> usedCodes = new HashSet<>();
         for (JsonNode item : stash) {
             String itemId = item.path("itemId").asText("");
-            if (!ammoIds.contains(itemId)) {
+            boolean medicalItem = lootConfig.items().containsKey(itemId)
+                    && lootConfig.item(itemId).category() == com.berry.backend.modules.game.simulation.item.ItemCategory.MEDICAL;
+            if (!ammoIds.contains(itemId) && !medicalItem) {
                 continue;
             }
             String itemCode = itemInstanceCode(item);
@@ -353,7 +355,7 @@ public class GameSaveServiceImpl implements GameSaveService {
                 continue;
             }
             JsonNode countNode = item.path("count");
-            int count = countNode.isNumber() ? Math.max(1, countNode.asInt()) : lootConfig.ammoRoundsPerItem();
+            int count = countNode.isNumber() ? Math.max(1, countNode.asInt()) : 1;
             ammos.add(new PlayerLoadout.DeployedAmmo(itemId, itemCode, count));
         }
         return ammos;

@@ -190,7 +190,8 @@ public final class GameConfigParser {
                     intField(node, "gridHeight"),
                     new LinkedHashSet<>(stringList(required(node, "tags"))),
                     intField(node, "maxAffixes"),
-                    text(node, "lootTableId")));
+                    text(node, "lootTableId"),
+                    intFieldOrDefault(node, "healAmount", 0)));
         }
         Map<String, List<LootTableEntry>> tables = new LinkedHashMap<>();
         for (Map.Entry<String, JsonNode> entry : required(root, "tables").properties()) {
@@ -396,6 +397,11 @@ public final class GameConfigParser {
             throw new IllegalArgumentException("field must be string: " + field);
         }
         return value.asText();
+    }
+
+    private static int intFieldOrDefault(JsonNode node, String field, int defaultValue) {
+        JsonNode value = node.path(field);
+        return value.isNumber() ? value.asInt() : defaultValue;
     }
 
     private static int intField(JsonNode node, String field) {

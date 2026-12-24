@@ -5,6 +5,7 @@ import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.component.ContainerComponent;
 import com.berry.backend.modules.game.simulation.component.ContainerState;
 import com.berry.backend.modules.game.simulation.component.ColliderComponent;
+import com.berry.backend.modules.game.simulation.component.HealthComponent;
 import com.berry.backend.modules.game.simulation.component.InputComponent;
 import com.berry.backend.modules.game.simulation.component.InventoryComponent;
 import com.berry.backend.modules.game.simulation.component.ItemDropComponent;
@@ -14,11 +15,14 @@ import com.berry.backend.modules.game.simulation.engine.PlayerSlot;
 import com.berry.backend.modules.game.simulation.engine.RoomContext;
 import com.berry.backend.modules.game.simulation.engine.RoomState;
 import com.berry.backend.modules.game.simulation.item.InventoryManager;
+import com.berry.backend.modules.game.simulation.item.ItemCategory;
 import com.berry.backend.modules.game.simulation.item.ItemInstance;
 import com.berry.backend.modules.game.simulation.item.LootConfig;
 import com.berry.backend.modules.game.simulation.item.LootGenerator;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ContainerSearchedEvent;
+import com.berry.backend.modules.game.simulation.protocol.GameDefaults;
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ItemPickedUpEvent;
+import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ItemUsedEvent;
 import com.berry.backend.modules.game.simulation.protocol.InteractAction;
 import com.berry.backend.modules.game.simulation.protocol.RaidEventType;
 import com.berry.backend.modules.game.simulation.random.RngStream;
@@ -53,6 +57,12 @@ public final class LootInteractionSystem implements System {
 
     @Override
     public void handleCommand(RoomContext ctx, GameCommand command) {
+        if (command instanceof GameCommand.UseItem useItem) {
+            if (ctx.state() == RoomState.RUNNING && useItem.slot() != GameDefaults.THROWABLE_SLOT) {
+                handleUseItem(ctx, useItem);
+            }
+            return;
+        }
         if (!(command instanceof GameCommand.Interact interact)) {
             return;
         }
@@ -116,6 +126,48 @@ public final class LootInteractionSystem implements System {
         }
         int ticks = Math.max(1, (int) Math.round(lootConfig.searchTicks() / lootSpeed));
         container.setSearchTicksRemaining(ticks);
+    }
+
+    private void handleUseItem(RoomContext ctx, GameCommand.UseItem useItem) {
+        PlayerSlot slot = ctx.findPlayer(useItem.userCode());
+        if (slot == null || !slot.acceptSeq(useItem.seq())) {
+            return;
+        }
+        SimEntity player = ctx.world().getById(slot.getEntityId());
+        if (player == null) {
+            return;
+        }
+        HealthComponent health = player.get(HealthComponent.class);
+        InventoryComponent inventory = player.get(InventoryComponent.class);
+        if (health == null || inventory == null || health.getCurrent() <= 0
+                || health.getCurrent() >= health.getMax() || useItem.targetCode() == null) {
+            return;
+        }
+        for (int i = 0; i < inventory.getItems().size(); i++) {
+            ItemInstance item = inventory.getItems().get(i);
+            if (!item.itemInstanceCode().equals(useItem.targetCode())) {
+                continue;
+            }
+            var def = lootConfig.item(item.itemId());
+            if (item.category() != ItemCategory.MEDICAL || def.healAmount() <= 0) {
+                return;
+            }
+            int before = health.getCurrent();
+            int after = Math.min(health.getMax(), before + def.healAmount());
+            health.setCurrent(after);
+            if (item.count() > 1) {
+                inventory.getItems().set(i, item.withCount(item.count() - 1));
+            } else {
+                inventory.getItems().remove(i);
+            }
+            StatComponent stat = player.get(StatComponent.class);
+            if (stat != null) {
+                PlayerStatCalculator.recompute(stat, inventory, affixConfig);
+            }
+            ctx.emitEvent(RaidEventType.ITEM_USED, new ItemUsedEvent(useItem.userCode(),
+                    item.itemInstanceCode(), item.itemId(), after - before, after));
+            return;
+        }
     }
 
     private void handlePickup(RoomContext ctx, SimEntity player, String itemInstanceCode) {

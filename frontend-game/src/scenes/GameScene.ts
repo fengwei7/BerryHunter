@@ -595,10 +595,21 @@ export class GameScene extends Phaser.Scene {
     let lineY = y + 72;
     for (const item of this.selfInventory) {
       const affixNames = item.affixes.map((a) => a.name).join(' / ');
-      const label = `${item.category === 'DOG_TAG' ? '[狗牌] ' : ''}${item.name}${item.count && item.count > 1 ? ` x${item.count}` : ''} [${affixNames || '无词条'}] 点击丢弃`;
-      this.panelText(x + 15, lineY, label, item.category === 'DOG_TAG' ? '#ffd34a' : '#eeeeee', '14px', () => {
-        this.raidClient.sendInteract(item.itemInstanceCode, InteractAction.Drop);
-      });
+      const isMedical = item.category === 'MEDICAL' || item.itemId === 'bandage' || item.itemId === 'medkit';
+      const label = `${item.category === 'DOG_TAG' ? '[狗牌] ' : ''}${item.name}${item.count && item.count > 1 ? ` x${item.count}` : ''} [${affixNames || '无词条'}]`;
+      this.panelText(x + 15, lineY, label, item.category === 'DOG_TAG' ? '#ffd34a' : '#eeeeee', '13px');
+      if (isMedical) {
+        this.panelText(x + 300, lineY, '[使用]', '#4ad94a', '13px', () => {
+          this.raidClient.sendUseItem(3, item.itemInstanceCode);
+        });
+        this.panelText(x + 365, lineY, '[丢弃]', '#ffaa66', '13px', () => {
+          this.raidClient.sendInteract(item.itemInstanceCode, InteractAction.Drop);
+        });
+      } else {
+        this.panelText(x + 365, lineY, '[丢弃]', '#ffaa66', '13px', () => {
+          this.raidClient.sendInteract(item.itemInstanceCode, InteractAction.Drop);
+        });
+      }
       lineY += 22;
       for (const affix of item.affixes) {
         this.panelText(x + 30, lineY, `  ${affix.name}: ${affix.flavorText}`, '#999999', '12px');
@@ -713,6 +724,15 @@ export class GameScene extends Phaser.Scene {
             flash.destroy();
           },
         });
+      } else if (event.type === 'item_used') {
+        const data = event.data as { userCode?: string; healAmount?: number; healthAfter?: number };
+        if (data.userCode === this.userCode) {
+          const text = this.add.text(this.scale.width / 2, 150,
+            `使用医疗物品 +${data.healAmount ?? 0} HP`, {
+              fontSize: '18px', fontFamily: 'monospace', color: '#4ad94a',
+            }).setOrigin(0.5).setScrollFactor(0).setDepth(120);
+          this.time.delayedCall(1200, () => text.destroy());
+        }
       } else if (event.type === 'entity_died') {
         const data = event.data as { entityCode?: string; killerCode?: string; cause?: string };
         if (data.entityCode && data.entityCode !== this.selfEntityCode) {
@@ -870,6 +890,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (input.isPressed(InputAction.QUICK_SLOT_1)) this.requestSwitchSlot(0);
       if (input.isPressed(InputAction.QUICK_SLOT_2)) this.requestSwitchSlot(1);
+      if (input.isPressed(InputAction.QUICK_SLOT_3)) this.useFirstMedicalItem();
       // 打开搜刮/背包面板或点击面板 UI 时，左键点击不应触发射击；松开鼠标后才恢复开火
       const panelOpen = this.lootContainerCode !== null || this.inventoryOpen;
       if (panelOpen && input.isMouseDown(0)) {
@@ -924,6 +945,16 @@ export class GameScene extends Phaser.Scene {
     input.update();
   }
 
+  private useFirstMedicalItem(): void {
+    const item = this.selfInventory.find((entry) =>
+      entry.category === 'MEDICAL' || entry.itemId === 'bandage' || entry.itemId === 'medkit');
+    if (!item) {
+      this.hintText.setText('背包中没有可使用的医疗物品');
+      return;
+    }
+    this.raidClient.sendUseItem(3, item.itemInstanceCode);
+  }
+
   private buildInputKeys(): number {
     const input = InputManager;
     let keys = 0;
@@ -961,9 +992,9 @@ export class GameScene extends Phaser.Scene {
         ? '搜刮尸体'
         : (nearContainer.state === 'unsearched' ? '搜索容器'
           : (nearContainer.state === 'searching' ? '搜索中...' : '查看/拾取'));
-      this.hintText.setText(`按 F ${action}  |  1/2 切枪  |  Tab 背包`);
+      this.hintText.setText(`按 F ${action}  |  1/2 切枪  3 医疗  |  Tab 背包`);
     } else {
-      this.hintText.setText('1/2 切枪  |  Tab 背包  |  靠近容器按 F 搜索  |  撤离点按 F 撤离');
+      this.hintText.setText('1/2 切枪  3 用绷带  |  Tab 背包  |  靠近容器/尸体按 F  |  撤离点按 F 撤离');
     }
   }
 

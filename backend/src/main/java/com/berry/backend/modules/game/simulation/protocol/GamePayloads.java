@@ -161,4 +161,8 @@ public final class GamePayloads {
     public record DogTagDrawnEvent(String userCode, String itemInstanceCode, String itemId,
                                    List<AffixInstance> affixes) {
     }
+
+    public record ItemUsedEvent(String userCode, String itemInstanceCode, String itemId,
+                                int healAmount, int healthAfter) {
+    }
 }

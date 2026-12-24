@@ -236,4 +236,21 @@ class LootAndDogTagSimulationTest {
         assertEquals(a, b);
         assertFalse(a.isEmpty());
     }
+
+    @Test
+    void useBandage_healsAndConsumesItem() {
+        GameRoom room = newFactoryRoom();
+        join(room);
+        SimEntity player = room.world().getById(room.findPlayer(USER_CODE).getEntityId());
+        player.require(HealthComponent.class).setCurrent(40);
+        InventoryComponent inventory = player.require(InventoryComponent.class);
+        inventory.getItems().add(new ItemInstance("bandage-1", "bandage", "绷带",
+                ItemCategory.MEDICAL, 0.1, 1, 1, List.of()));
+        room.submit(new GameCommand.UseItem(USER_CODE, 1, 3, "bandage-1"));
+        List<OutboundDelivery> deliveries = tickFor(room, 1);
+
+        assertEquals(70, player.require(HealthComponent.class).getCurrent());
+        assertTrue(inventory.getItems().stream().noneMatch(i -> i.itemInstanceCode().equals("bandage-1")));
+        assertTrue(hasEvent(deliveries, RaidEventType.ITEM_USED));
+    }
 }

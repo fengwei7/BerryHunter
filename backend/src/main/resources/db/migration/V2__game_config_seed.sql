@@ -341,7 +341,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('loot', '2026-12-24-4', NULL, $config$
+    ('loot', '2026-12-24-5', NULL, $config$
 {
   "items": {
     "ak74m": {
@@ -380,7 +380,8 @@ VALUES
         "medical"
       ],
       "maxAffixes": 0,
-      "lootTableId": "common"
+      "lootTableId": "common",
+      "healAmount": 30
     },
     "ammo_545": {
       "name": "5.45 弹药",
@@ -530,6 +531,19 @@ VALUES
       ],
       "maxAffixes": 0,
       "lootTableId": "ammo"
+    },
+    "medkit": {
+      "name": "急救包",
+      "category": "MEDICAL",
+      "weight": 0.4,
+      "gridWidth": 1,
+      "gridHeight": 1,
+      "tags": [
+        "medical"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "rare",
+      "healAmount": 60
     }
   },
   "tables": {
@@ -603,6 +617,12 @@ VALUES
         "weight": 4,
         "minCount": 1,
         "maxCount": 1
+      },
+      {
+        "itemId": "medkit",
+        "weight": 6,
+        "minCount": 1,
+        "maxCount": 1
       }
     ],
     "rare": [
@@ -639,6 +659,12 @@ VALUES
       {
         "itemId": "armor_vest",
         "weight": 8,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "medkit",
+        "weight": 10,
         "minCount": 1,
         "maxCount": 1
       }
@@ -1520,7 +1546,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('trader', '2026-12-24-3', NULL, $config$
+    ('trader', '2026-12-24-4', NULL, $config$
 {
   "goods": {
     "ak74m": {
@@ -1582,6 +1608,10 @@ VALUES
     "helmet_scav": {
       "buyPrice": 3500,
       "sellPrice": 1700
+    },
+    "medkit": {
+      "buyPrice": 800,
+      "sellPrice": 250
     }
   }
 }

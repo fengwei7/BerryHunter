@@ -14,7 +14,13 @@ public record ItemDefinition(
         int gridHeight,
         Set<String> tags,
         int maxAffixes,
-        String lootTableId) {
+        String lootTableId,
+        int healAmount) {
+
+    public ItemDefinition(String id, String name, ItemCategory category, double weight, int gridWidth,
+                          int gridHeight, Set<String> tags, int maxAffixes, String lootTableId) {
+        this(id, name, category, weight, gridWidth, gridHeight, tags, maxAffixes, lootTableId, 0);
+    }
 
     public ItemDefinition {
         tags = Set.copyOf(tags);

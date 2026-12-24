@@ -13,7 +13,8 @@ public enum RaidEventType {
     EXPLOSION("explosion"),
     CONTAINER_SEARCHED("container_searched"),
     ITEM_PICKED_UP("item_picked_up"),
-    DOG_TAG_DRAWN("dog_tag_drawn");
+    DOG_TAG_DRAWN("dog_tag_drawn"),
+    ITEM_USED("item_used");
 
     private final String wire;
 
