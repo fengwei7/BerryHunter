@@ -41,10 +41,6 @@ public final class MapGenerator {
         this.config = config;
     }
 
-    public static MapGenerator defaults() {
-        return new MapGenerator(MapGenerationConfig.defaults());
-    }
-
     public MapGenerationConfig config() {
         return config;
     }

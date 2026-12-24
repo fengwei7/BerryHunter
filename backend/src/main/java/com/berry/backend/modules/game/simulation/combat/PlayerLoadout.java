@@ -29,14 +29,11 @@ public record PlayerLoadout(List<DeployedWeapon> weapons) {
         weapons = weapons == null ? List.of() : List.copyOf(weapons);
     }
 
-    /** 测试/内部默认配装：不关联仓库物品实例 */
+    /** 测试/内部默认配装：不关联仓库物品实例（仅测试/兼容旧命令构造） */
     public static PlayerLoadout defaultTest() {
-        CombatConfig config = CombatConfig.defaults();
-        List<DeployedWeapon> weapons = new ArrayList<>();
-        for (String weaponCode : config.defaultLoadout()) {
-            weapons.add(new DeployedWeapon(weaponCode, ""));
-        }
-        return new PlayerLoadout(weapons);
+        return new PlayerLoadout(List.of(
+                new DeployedWeapon(CombatConfig.AK74M, ""),
+                new DeployedWeapon(CombatConfig.PM, "")));
     }
 
     public List<String> deployedItemCodes() {

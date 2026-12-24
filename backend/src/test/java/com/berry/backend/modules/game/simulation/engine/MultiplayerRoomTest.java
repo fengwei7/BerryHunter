@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.exception.GameErrorCode;
 import com.berry.backend.modules.game.exception.GameException;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
@@ -52,9 +54,9 @@ class MultiplayerRoomTest {
         ManualScheduler scheduler = new ManualScheduler();
         List<OutboundDelivery> deliveries = new ArrayList<>();
         GameSimulationEngine engine = new GameSimulationEngine(scheduler, SimulationSettings.defaults(),
-                deliveries::add);
+                deliveries::add, TestGameConfig.mapGenerator());
         GameRoom room = engine.createRoom("host", "factory", MapGenerationMode.STANDARD,
-                "mp-seed", 600, ConfigSnapshot.empty(), 2);
+                "mp-seed", 600, TestGameConfig.snapshot(), 2);
         scheduler.runAll();
         assertEquals(RoomState.WAITING, room.getState());
         assertEquals(1, room.playerCount());
@@ -93,9 +95,9 @@ class MultiplayerRoomTest {
         ManualScheduler scheduler = new ManualScheduler();
         List<OutboundDelivery> deliveries = new ArrayList<>();
         GameSimulationEngine engine = new GameSimulationEngine(scheduler, SimulationSettings.defaults(),
-                deliveries::add);
+                deliveries::add, TestGameConfig.mapGenerator());
         GameRoom room = engine.createRoom("host", "factory", MapGenerationMode.STANDARD,
-                "mp-seed-2", 600, ConfigSnapshot.empty(), 3);
+                "mp-seed-2", 600, TestGameConfig.snapshot(), 3);
         scheduler.runAll();
         engine.joinLobby("guest", room.roomCode());
         scheduler.runAll();
@@ -112,17 +114,17 @@ class MultiplayerRoomTest {
         ManualScheduler scheduler = new ManualScheduler();
         List<OutboundDelivery> deliveries = new ArrayList<>();
         GameSimulationEngine engine = new GameSimulationEngine(scheduler, SimulationSettings.defaults(),
-                deliveries::add);
+                deliveries::add, TestGameConfig.mapGenerator());
         GameRoom roomA = engine.matchOrCreateRoom("u1", "factory", MapGenerationMode.STANDARD,
-                "match-seed", 600, ConfigSnapshot.empty(), 2);
+                "match-seed", 600, TestGameConfig.snapshot(), 2);
         scheduler.runAll();
         GameRoom roomA2 = engine.matchOrCreateRoom("u2", "factory", MapGenerationMode.STANDARD,
-                "match-seed-2", 600, ConfigSnapshot.empty(), 2);
+                "match-seed-2", 600, TestGameConfig.snapshot(), 2);
         scheduler.runAll();
         assertEquals(roomA.roomCode(), roomA2.roomCode());
         assertEquals(2, roomA.playerCount());
         GameRoom roomB = engine.matchOrCreateRoom("u3", "factory", MapGenerationMode.STANDARD,
-                "match-seed-3", 600, ConfigSnapshot.empty(), 2);
+                "match-seed-3", 600, TestGameConfig.snapshot(), 2);
         scheduler.runAll();
         assertNotNull(roomB);
         assertTrue(!roomB.roomCode().equals(roomA.roomCode()));
@@ -136,9 +138,9 @@ class MultiplayerRoomTest {
         List<OutboundDelivery> deliveries = new ArrayList<>();
         List<RoomEndedEvent> endedEvents = new ArrayList<>();
         GameSimulationEngine engine = new GameSimulationEngine(scheduler, SimulationSettings.defaults(),
-                deliveries::add, MapGenerator.defaults(), endedEvents::add);
+                deliveries::add, TestGameConfig.mapGenerator(), endedEvents::add);
         GameRoom room = engine.createRoom("host", "factory", MapGenerationMode.STANDARD,
-                "mp-death-seed", 600, ConfigSnapshot.empty(), 2);
+                "mp-death-seed", 600, TestGameConfig.snapshot(), 2);
         engine.joinLobby("guest", room.roomCode());
         scheduler.runAll();
         engine.submit("host", new GameCommand.ReadyRoom("host", true));

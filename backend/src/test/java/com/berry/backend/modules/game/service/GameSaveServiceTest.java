@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.service;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.entity.PlayerHideout;
 import com.berry.backend.modules.game.repository.PlayerCharacterRepository;
 import com.berry.backend.modules.game.repository.PlayerHideoutRepository;
@@ -42,7 +44,7 @@ class GameSaveServiceTest {
 
     @BeforeEach
     void setUp() {
-        org.mockito.Mockito.lenient().when(gameConfigService.loadSnapshot()).thenReturn(ConfigSnapshot.empty());
+        org.mockito.Mockito.lenient().when(gameConfigService.loadSnapshot()).thenReturn(TestGameConfig.snapshot());
         service = new GameSaveServiceImpl(hideoutRepository, characterRepository, objectMapper, gameConfigService);
     }
 

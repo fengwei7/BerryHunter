@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.stat;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.simulation.affix.AffixConfig;
 import com.berry.backend.modules.game.simulation.affix.AffixGenerator;
 import com.berry.backend.modules.game.simulation.affix.AffixInstance;
@@ -52,7 +54,7 @@ class StatAndAffixTest {
 
     @Test
     void affixGenerator_deterministicAndConflictFree() {
-        AffixConfig config = AffixConfig.defaults();
+        AffixConfig config = TestGameConfig.snapshot().affixConfig();
         RngStream a = new RngStream(12345L);
         RngStream b = new RngStream(12345L);
         List<AffixInstance> listA = AffixGenerator.generate(config, Set.of("dog_tag"), 1, a, 2);
@@ -75,7 +77,7 @@ class StatAndAffixTest {
 
     @Test
     void affixPool_containsPositiveNegativeMemeAffixes() {
-        AffixConfig config = AffixConfig.defaults();
+        AffixConfig config = TestGameConfig.snapshot().affixConfig();
         assertTrue(config.definitions().containsKey("sharp"));
         assertTrue(config.definitions().containsKey("slavic_economics"));
         assertTrue(config.definitions().containsKey("soviet_joke"));
@@ -85,7 +87,7 @@ class StatAndAffixTest {
 
     @Test
     void playerStatCalculator_appliesDogTagAffixModifiers() {
-        AffixConfig config = AffixConfig.defaults();
+        AffixConfig config = TestGameConfig.snapshot().affixConfig();
         RngStream rng = new RngStream(999L);
         List<AffixInstance> affixes = AffixGenerator.generate(config, Set.of("dog_tag"), 1, rng, 1);
         assertFalse(affixes.isEmpty());

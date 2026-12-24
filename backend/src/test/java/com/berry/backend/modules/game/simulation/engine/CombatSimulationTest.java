@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
@@ -39,7 +41,7 @@ class CombatSimulationTest {
 
     private GameRoom newRoom() {
         return new GameRoom("room-combat", "raid-combat", "test_arena",
-                MapGenerationMode.STANDARD, "combat-seed", 60, ConfigSnapshot.empty(), SETTINGS);
+                MapGenerationMode.STANDARD, "combat-seed", 60, TestGameConfig.snapshot(), SETTINGS);
     }
 
     private void join(GameRoom room) {
@@ -166,7 +168,7 @@ class CombatSimulationTest {
         room.tick();
         room.drainOutbound();
         assertTrue(holder.getSlots().get(0).getReloadTicksRemaining() > 0);
-        tickFor(room, CombatConfig.defaults().weapon(CombatConfig.AK74M).reloadTicks());
+        tickFor(room, TestGameConfig.snapshot().combatConfig().weapon(CombatConfig.AK74M).reloadTicks());
         assertTrue(holder.getSlots().get(0).getAmmoInMag() == 30);
         assertTrue(holder.getSlots().get(0).getReserveAmmo() == 88);
     }
@@ -179,7 +181,7 @@ class CombatSimulationTest {
         WeaponHolderComponent holder = player.require(WeaponHolderComponent.class);
         assertEquals(List.of(CombatConfig.AK74M, CombatConfig.PM),
                 holder.getSlots().stream().map(s -> s.getWeaponId()).toList());
-        assertEquals("AK-74M", CombatConfig.defaults().weapon(CombatConfig.AK74M).name());
+        assertEquals("AK-74M", TestGameConfig.snapshot().combatConfig().weapon(CombatConfig.AK74M).name());
 
         room.submit(new GameCommand.SwitchSlot(USER_CODE, 1, 1));
         List<OutboundDelivery> deliveries = tickFor(room, 4);
@@ -269,7 +271,7 @@ class CombatSimulationTest {
 
     @Test
     void weaponModsApplyConfiguredStatDeltas() {
-        CombatConfig config = CombatConfig.defaults();
+        CombatConfig config = TestGameConfig.snapshot().combatConfig();
         WeaponConfig base = config.weapon(CombatConfig.AK74M);
         WeaponConfig modded = config.effectiveWeapon(CombatConfig.AK74M,
                 List.of("ak_muzzle_brake", "ak_extended_mag"));

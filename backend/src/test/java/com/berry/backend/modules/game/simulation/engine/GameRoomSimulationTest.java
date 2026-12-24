@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.component.PlayerStateComponent;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
@@ -35,7 +37,7 @@ class GameRoomSimulationTest {
 
     private GameRoom newRoom(String seed, int durationSeconds) {
         return new GameRoom("room-test-1", "raid-test-1", "test_arena",
-                MapGenerationMode.STANDARD, seed, durationSeconds, ConfigSnapshot.empty(), SETTINGS);
+                MapGenerationMode.STANDARD, seed, durationSeconds, TestGameConfig.snapshot(), SETTINGS);
     }
 
     private List<OutboundDelivery> drain(GameRoom room) {

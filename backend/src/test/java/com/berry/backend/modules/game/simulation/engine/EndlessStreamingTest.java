@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.component.TransformComponent;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
@@ -25,9 +27,9 @@ class EndlessStreamingTest {
     private static final SimulationSettings SETTINGS = new SimulationSettings(60, 3, 256);
 
     private GameRoom newEndlessRoom(String seed) {
-        GeneratedMap map = MapGenerator.defaults().generate("factory", seed, MapGenerationMode.ENDLESS);
+        GeneratedMap map = TestGameConfig.mapGenerator().generate("factory", seed, MapGenerationMode.ENDLESS);
         return new GameRoom("room-endless", "raid-endless", "factory", MapGenerationMode.ENDLESS,
-                seed, 600, ConfigSnapshot.empty(), SETTINGS, map);
+                seed, 600, TestGameConfig.snapshot(), SETTINGS, map);
     }
 
     @Test
@@ -78,9 +80,9 @@ class EndlessStreamingTest {
 
     @Test
     void standardModeDoesNotExtend() {
-        GeneratedMap map = MapGenerator.defaults().generate("factory", "standard-seed", MapGenerationMode.STANDARD);
+        GeneratedMap map = TestGameConfig.mapGenerator().generate("factory", "standard-seed", MapGenerationMode.STANDARD);
         GameRoom room = new GameRoom("room-std", "raid-std", "factory", MapGenerationMode.STANDARD,
-                "standard-seed", 600, ConfigSnapshot.empty(), SETTINGS, map);
+                "standard-seed", 600, TestGameConfig.snapshot(), SETTINGS, map);
         room.submit(new GameCommand.JoinRoom(USER_CODE));
         room.tick();
         room.drainOutbound();

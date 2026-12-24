@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.exception.GameErrorCode;
 import com.berry.backend.modules.game.exception.GameException;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
@@ -46,10 +48,10 @@ class GameSimulationEngineTest {
         ManualScheduler scheduler = new ManualScheduler();
         List<OutboundDelivery> deliveries = new ArrayList<>();
         SimulationSettings settings = SimulationSettings.defaults();
-        GameSimulationEngine engine = new GameSimulationEngine(scheduler, settings, deliveries::add);
+        GameSimulationEngine engine = new GameSimulationEngine(scheduler, settings, deliveries::add, TestGameConfig.mapGenerator());
 
         GameRoom room = engine.createSoloRoom("user-code-1", "factory",
-                MapGenerationMode.STANDARD, "seed-1", 60, ConfigSnapshot.empty());
+                MapGenerationMode.STANDARD, "seed-1", 60, TestGameConfig.snapshot());
         assertEquals(1, engine.roomCount());
         scheduler.runAll();
 
@@ -81,7 +83,7 @@ class GameSimulationEngineTest {
 
         GameException duplicate = assertThrows(GameException.class, () ->
                 engine.createSoloRoom("user-code-1", "factory", MapGenerationMode.STANDARD,
-                        "seed-2", 60, ConfigSnapshot.empty()));
+                        "seed-2", 60, TestGameConfig.snapshot()));
         assertEquals(GameErrorCode.RAID_IN_PROGRESS.getCode(), duplicate.getCode());
 
         assertTrue(engine.submit("user-code-1", new GameCommand.Extract("user-code-1", 1, "extract-default")));

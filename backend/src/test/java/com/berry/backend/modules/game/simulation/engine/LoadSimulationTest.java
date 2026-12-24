@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.protocol.InputKeys;
@@ -30,7 +32,7 @@ class LoadSimulationTest {
         for (int r = 0; r < ROOMS; r++) {
             GameRoom room = new GameRoom("load-room-" + r, "load-raid-" + r, "test_arena",
                     MapGenerationMode.STANDARD, "load-seed-" + r, 1800,
-                    ConfigSnapshot.empty(), SETTINGS, PLAYERS);
+                    TestGameConfig.snapshot(), SETTINGS, PLAYERS);
             for (int p = 0; p < PLAYERS; p++) {
                 room.submit(new GameCommand.JoinLobby("load-user-" + r + "-" + p));
             }

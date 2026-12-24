@@ -12,7 +12,4 @@ public record DogTagConfig(
         int bossAffixExtra,
         int itemLevel) {
 
-    public static DogTagConfig defaults() {
-        return new DogTagConfig(1.0, 1, 2, 1, 2, 1, 1);
-    }
 }

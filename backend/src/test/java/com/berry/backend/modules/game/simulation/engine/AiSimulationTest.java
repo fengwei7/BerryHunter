@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.simulation.ai.AiConfig;
 import com.berry.backend.modules.game.simulation.ai.AiEntityFactory;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
@@ -34,7 +36,7 @@ class AiSimulationTest {
 
     private GameRoom newArenaRoom() {
         return new GameRoom("room-ai", "raid-ai", "test_arena",
-                MapGenerationMode.STANDARD, "ai-seed", 60, ConfigSnapshot.empty(), SETTINGS);
+                MapGenerationMode.STANDARD, "ai-seed", 60, TestGameConfig.snapshot(), SETTINGS);
     }
 
     private List<OutboundDelivery> tickFor(GameRoom room, int ticks) {
@@ -53,8 +55,8 @@ class AiSimulationTest {
         room.tick();
         room.drainOutbound();
 
-        AiConfig aiConfig = AiConfig.defaults();
-        CombatConfig combatConfig = CombatConfig.defaults();
+        AiConfig aiConfig = TestGameConfig.snapshot().aiConfig();
+        CombatConfig combatConfig = TestGameConfig.snapshot().combatConfig();
         SimEntity ai = AiEntityFactory.spawn(room.world(), AiRank.SCAV, 250, 528, aiConfig, combatConfig);
         AiComponent aiComponent = ai.require(AiComponent.class);
         assertEquals(AiState.IDLE, aiComponent.getState());
@@ -84,7 +86,7 @@ class AiSimulationTest {
         room.drainOutbound();
 
         SimEntity ai = AiEntityFactory.spawn(room.world(), AiRank.SCAV, 550, 528,
-                AiConfig.defaults(), CombatConfig.defaults());
+                TestGameConfig.snapshot().aiConfig(), TestGameConfig.snapshot().combatConfig());
         AiComponent aiComponent = ai.require(AiComponent.class);
         room.tick();
         room.drainOutbound();

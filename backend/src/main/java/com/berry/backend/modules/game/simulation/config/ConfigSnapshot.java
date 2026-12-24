@@ -11,14 +11,13 @@ import com.berry.backend.modules.game.simulation.trader.TraderConfig;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
- * 不可变配置快照：房间开局时绑定，整局不随配置表更新变化。
- * 同时携带解析后的强类型配置（combat/loot/affix/ai/dog_tag），供模拟层直接使用。
+ * 不可变配置快照：由 GameConfigServiceImpl 从 t_game_config_version 加载解析后创建，
+ * 房间开局绑定，整局不随配置更新变化。不存在代码内兜底默认配置。
  */
 public final class ConfigSnapshot {
-
-    public static final String EMPTY_VERSION = "empty";
 
     private final String version;
     private final Map<String, String> tableVersions;
@@ -31,31 +30,23 @@ public final class ConfigSnapshot {
     private final MapGenerationConfig mapGenerationConfig;
     private final TraderConfig traderConfig;
 
-    public ConfigSnapshot(String version, Map<String, String> tableVersions, Map<String, String> rawTables) {
-        this(version, tableVersions, rawTables, CombatConfig.defaults(), LootConfig.defaults(),
-                AffixConfig.defaults(), AiConfig.defaults(), DogTagConfig.defaults(),
-                MapGenerationConfig.defaults(), TraderConfig.defaults());
-    }
-
     public ConfigSnapshot(String version, Map<String, String> tableVersions, Map<String, String> rawTables,
                           CombatConfig combatConfig, LootConfig lootConfig, AffixConfig affixConfig,
                           AiConfig aiConfig, DogTagConfig dogTagConfig,
                           MapGenerationConfig mapGenerationConfig, TraderConfig traderConfig) {
-        this.version = version == null || version.isBlank() ? EMPTY_VERSION : version;
+        if (version == null || version.isBlank()) {
+            throw new IllegalArgumentException("ConfigSnapshot version must not be blank");
+        }
+        this.version = version;
         this.tableVersions = Collections.unmodifiableMap(new LinkedHashMap<>(tableVersions));
         this.rawTables = Collections.unmodifiableMap(new LinkedHashMap<>(rawTables));
-        this.combatConfig = combatConfig == null ? CombatConfig.defaults() : combatConfig;
-        this.lootConfig = lootConfig == null ? LootConfig.defaults() : lootConfig;
-        this.affixConfig = affixConfig == null ? AffixConfig.defaults() : affixConfig;
-        this.aiConfig = aiConfig == null ? AiConfig.defaults() : aiConfig;
-        this.dogTagConfig = dogTagConfig == null ? DogTagConfig.defaults() : dogTagConfig;
-        this.mapGenerationConfig = mapGenerationConfig == null
-                ? MapGenerationConfig.defaults() : mapGenerationConfig;
-        this.traderConfig = traderConfig == null ? TraderConfig.defaults() : traderConfig;
-    }
-
-    public static ConfigSnapshot empty() {
-        return new ConfigSnapshot(EMPTY_VERSION, Map.of(), Map.of());
+        this.combatConfig = Objects.requireNonNull(combatConfig, "combatConfig");
+        this.lootConfig = Objects.requireNonNull(lootConfig, "lootConfig");
+        this.affixConfig = Objects.requireNonNull(affixConfig, "affixConfig");
+        this.aiConfig = Objects.requireNonNull(aiConfig, "aiConfig");
+        this.dogTagConfig = Objects.requireNonNull(dogTagConfig, "dogTagConfig");
+        this.mapGenerationConfig = Objects.requireNonNull(mapGenerationConfig, "mapGenerationConfig");
+        this.traderConfig = Objects.requireNonNull(traderConfig, "traderConfig");
     }
 
     public String version() {

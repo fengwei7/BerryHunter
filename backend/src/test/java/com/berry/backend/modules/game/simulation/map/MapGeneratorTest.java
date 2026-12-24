@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.map;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.simulation.protocol.GamePayloads.ExtractPointInfo;
 import com.berry.backend.modules.game.simulation.protocol.MapGenerationMode;
 import org.junit.jupiter.api.Test;
@@ -14,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MapGeneratorTest {
 
-    private final MapGenerator generator = MapGenerator.defaults();
+    private final MapGenerator generator = TestGameConfig.mapGenerator();
 
     @Test
     void standardMap_sameSeedDeterministic() {

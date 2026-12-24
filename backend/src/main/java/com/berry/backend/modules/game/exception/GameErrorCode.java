@@ -43,6 +43,9 @@ public enum GameErrorCode implements ErrorCode {
 
     // 配置表相关
     CONFIG_NOT_FOUND(404, "配置表不存在"),
+    CONFIG_INVALID(400, "配置内容非法"),
+    CONFIG_ALREADY_EXISTS(409, "配置表已存在"),
+    CONFIG_TABLE_REQUIRED(400, "核心配置表不允许删除"),
 
     // WS 相关
     WS_NOT_IN_ROOM(400, "未加入房间"),

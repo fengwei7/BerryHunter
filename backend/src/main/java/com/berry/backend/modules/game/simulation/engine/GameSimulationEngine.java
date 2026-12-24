@@ -35,12 +35,6 @@ public final class GameSimulationEngine implements AutoCloseable {
     private final Map<String, String> roomCodeByUser = new ConcurrentHashMap<>();
 
     public GameSimulationEngine(RoomScheduler scheduler, SimulationSettings settings,
-                                Consumer<OutboundDelivery> outboundSink) {
-        this(scheduler, settings, outboundSink, MapGenerator.defaults(), event -> {
-        });
-    }
-
-    public GameSimulationEngine(RoomScheduler scheduler, SimulationSettings settings,
                                 Consumer<OutboundDelivery> outboundSink, MapGenerator mapGenerator) {
         this(scheduler, settings, outboundSink, mapGenerator, event -> {
         });

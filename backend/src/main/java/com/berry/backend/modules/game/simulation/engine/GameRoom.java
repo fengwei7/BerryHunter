@@ -227,7 +227,10 @@ public final class GameRoom implements RoomContext {
     }
 
     private static ConfigSnapshot normalizeConfig(ConfigSnapshot config) {
-        return config == null ? ConfigSnapshot.empty() : config;
+        if (config == null) {
+            throw new IllegalArgumentException("ConfigSnapshot is required");
+        }
+        return config;
     }
 
     private static GeneratedMap testArenaGeneratedMap(String mapTemplateCode, String mapSeed,

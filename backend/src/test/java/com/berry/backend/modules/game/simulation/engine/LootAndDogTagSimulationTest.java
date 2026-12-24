@@ -1,5 +1,7 @@
 package com.berry.backend.modules.game.simulation.engine;
 
+import com.berry.backend.modules.game.config.TestGameConfig;
+
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.WeaponHolderFactory;
@@ -45,9 +47,9 @@ class LootAndDogTagSimulationTest {
     private static final SimulationSettings SETTINGS = new SimulationSettings(60, 3, 256);
 
     private GameRoom newFactoryRoom() {
-        GeneratedMap map = MapGenerator.defaults().generate("factory", "loot-seed", MapGenerationMode.STANDARD);
+        GeneratedMap map = TestGameConfig.mapGenerator().generate("factory", "loot-seed", MapGenerationMode.STANDARD);
         return new GameRoom("room-loot", "raid-loot", "factory", MapGenerationMode.STANDARD,
-                "loot-seed", 60, ConfigSnapshot.empty(), SETTINGS, map);
+                "loot-seed", 60, TestGameConfig.snapshot(), SETTINGS, map);
     }
 
     private void join(GameRoom room) {
@@ -185,7 +187,7 @@ class LootAndDogTagSimulationTest {
         GameRoom room = newFactoryRoom();
         join(room);
         SimEntity dummy = spawnDummy(room, AiRank.SCAV, 30);
-        WeaponHolderComponent holder = WeaponHolderFactory.createDefault(CombatConfig.defaults());
+        WeaponHolderComponent holder = WeaponHolderFactory.createDefault(TestGameConfig.snapshot().combatConfig());
         holder.setActiveSlot(1);
         dummy.put(WeaponHolderComponent.class, holder);
         room.submit(new GameCommand.Fire(USER_CODE, 1, 0, 0.0));
@@ -224,12 +226,12 @@ class LootAndDogTagSimulationTest {
 
     @Test
     void lotGenerator_sameStreamSameItems() {
-        LootConfig loot = LootConfig.defaults();
+        LootConfig loot = TestGameConfig.snapshot().lootConfig();
         var a = com.berry.backend.modules.game.simulation.item.LootGenerator.generateContainer(
-                loot, com.berry.backend.modules.game.simulation.affix.AffixConfig.defaults(),
+                loot, TestGameConfig.snapshot().affixConfig(),
                 "common", "container-1", new com.berry.backend.modules.game.simulation.random.RngStream(7L));
         var b = com.berry.backend.modules.game.simulation.item.LootGenerator.generateContainer(
-                loot, com.berry.backend.modules.game.simulation.affix.AffixConfig.defaults(),
+                loot, TestGameConfig.snapshot().affixConfig(),
                 "common", "container-1", new com.berry.backend.modules.game.simulation.random.RngStream(7L));
         assertEquals(a, b);
         assertFalse(a.isEmpty());
