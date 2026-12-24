@@ -56,6 +56,12 @@ cd backend && mvn spring-boot:run
 # 可用环境变量：DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASSWORD
 ```
 
+开发阶段当前不需要保留任何数据：如果修改了 Flyway 迁移脚本/配置 seed 导致 checksum 冲突或旧配置缺字段，直接重置本地库即可（下次启动会重新执行 V1/V2 并生成最新配置缓存）：
+
+```bash
+./backend/scripts/reset-dev-db.sh
+```
+
 ### 游戏前端
 
 ```bash
