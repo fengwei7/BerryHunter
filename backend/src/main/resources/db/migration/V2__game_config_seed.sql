@@ -5,7 +5,7 @@
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('combat', '2026-12-23-2', NULL, $config$
+    ('combat', '2026-12-24-2', NULL, $config$
 {
   "defaultLoadout": [
     "ak74m",
@@ -91,6 +91,93 @@ VALUES
     "knockback": 220.0,
     "occludedDamageFactor": 0.15,
     "fragmentSpreadDegrees": 360.0
+  },
+  "mods": {
+    "ak_muzzle_brake": {
+      "name": "AK 制退器",
+      "description": "降低连发后坐力，略微收紧散射",
+      "slot": "muzzle",
+      "allowedWeapons": [
+        "ak74m"
+      ],
+      "costRubles": 1500,
+      "damageDelta": 0,
+      "magazineSizeDelta": 0,
+      "reloadTicksDelta": 0,
+      "spreadDegreesDelta": 0.0,
+      "spreadPerShotDegreesDelta": -0.02,
+      "maxSpreadDegreesDelta": -0.1,
+      "recoilPerShotDegreesDelta": -0.12,
+      "maxRecoilDegreesDelta": -0.8
+    },
+    "ak_extended_mag": {
+      "name": "AK 40 发弹匣",
+      "description": "弹匣容量 +10，换弹略慢",
+      "slot": "magazine",
+      "allowedWeapons": [
+        "ak74m"
+      ],
+      "costRubles": 1200,
+      "damageDelta": 0,
+      "magazineSizeDelta": 10,
+      "reloadTicksDelta": 15,
+      "spreadDegreesDelta": 0.0,
+      "spreadPerShotDegreesDelta": 0.0,
+      "maxSpreadDegreesDelta": 0.0,
+      "recoilPerShotDegreesDelta": 0.0,
+      "maxRecoilDegreesDelta": 0.0
+    },
+    "ak_foregrip": {
+      "name": "AK 战术握把",
+      "description": "改善连续射击散布",
+      "slot": "grip",
+      "allowedWeapons": [
+        "ak74m"
+      ],
+      "costRubles": 1000,
+      "damageDelta": 0,
+      "magazineSizeDelta": 0,
+      "reloadTicksDelta": 0,
+      "spreadDegreesDelta": 0.0,
+      "spreadPerShotDegreesDelta": -0.05,
+      "maxSpreadDegreesDelta": -0.3,
+      "recoilPerShotDegreesDelta": -0.05,
+      "maxRecoilDegreesDelta": -0.2
+    },
+    "pm_match_trigger": {
+      "name": "PM 比赛扳机",
+      "description": "手枪首发与连发散布降低",
+      "slot": "trigger",
+      "allowedWeapons": [
+        "pm"
+      ],
+      "costRubles": 600,
+      "damageDelta": 2,
+      "magazineSizeDelta": 0,
+      "reloadTicksDelta": -5,
+      "spreadDegreesDelta": -0.1,
+      "spreadPerShotDegreesDelta": -0.1,
+      "maxSpreadDegreesDelta": -0.2,
+      "recoilPerShotDegreesDelta": -0.05,
+      "maxRecoilDegreesDelta": -0.2
+    },
+    "pm_extended_mag": {
+      "name": "PM 加长弹匣",
+      "description": "弹匣容量 +4",
+      "slot": "magazine",
+      "allowedWeapons": [
+        "pm"
+      ],
+      "costRubles": 500,
+      "damageDelta": 0,
+      "magazineSizeDelta": 4,
+      "reloadTicksDelta": 10,
+      "spreadDegreesDelta": 0.0,
+      "spreadPerShotDegreesDelta": 0.0,
+      "maxSpreadDegreesDelta": 0.0,
+      "recoilPerShotDegreesDelta": 0.0,
+      "maxRecoilDegreesDelta": 0.0
+    }
   }
 }
 $config$::jsonb,
@@ -1132,6 +1219,54 @@ VALUES
         "HIGH_VALUE": 0.15,
         "CONNECTOR": 0.3
       }
+    }
+  }
+}
+$config$::jsonb,
+     'system', now(), 'system', now(), 0, 1)
+ON CONFLICT (config_name) DO NOTHING;
+
+INSERT INTO t_game_config_version
+    (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
+VALUES
+    ('trader', '2026-12-24-1', NULL, $config$
+{
+  "goods": {
+    "ak74m": {
+      "buyPrice": 32000,
+      "sellPrice": 16000
+    },
+    "pm": {
+      "buyPrice": 6500,
+      "sellPrice": 3000
+    },
+    "ammo_545": {
+      "buyPrice": 900,
+      "sellPrice": 300
+    },
+    "ammo_918": {
+      "buyPrice": 480,
+      "sellPrice": 150
+    },
+    "bandage": {
+      "buyPrice": 300,
+      "sellPrice": 80
+    },
+    "gold_chain": {
+      "buyPrice": 0,
+      "sellPrice": 1200
+    },
+    "hard_drive": {
+      "buyPrice": 0,
+      "sellPrice": 800
+    },
+    "dog_tag_scav": {
+      "buyPrice": 0,
+      "sellPrice": 500
+    },
+    "dog_tag_boss": {
+      "buyPrice": 0,
+      "sellPrice": 1500
     }
   }
 }

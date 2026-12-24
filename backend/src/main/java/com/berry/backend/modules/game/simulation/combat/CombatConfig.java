@@ -19,6 +19,7 @@ public final class CombatConfig {
     private final Map<Limb, Double> limbMultipliers;
     private final ExplosionConfig explosion;
     private final List<String> defaultLoadout;
+    private final Map<String, WeaponModConfig> mods;
     private final double armorPenetrationPerRating;
     private final double armorBluntDamageFactor;
     private final double armorDurabilityLossFactor;
@@ -27,6 +28,15 @@ public final class CombatConfig {
                         Map<Limb, Double> limbMultipliers, ExplosionConfig explosion,
                         List<String> defaultLoadout, double armorPenetrationPerRating,
                         double armorBluntDamageFactor, double armorDurabilityLossFactor) {
+        this(weapons, ammos, limbMultipliers, explosion, defaultLoadout, Map.of(),
+                armorPenetrationPerRating, armorBluntDamageFactor, armorDurabilityLossFactor);
+    }
+
+    public CombatConfig(Map<String, WeaponConfig> weapons, Map<String, AmmoConfig> ammos,
+                        Map<Limb, Double> limbMultipliers, ExplosionConfig explosion,
+                        List<String> defaultLoadout, Map<String, WeaponModConfig> mods,
+                        double armorPenetrationPerRating,
+                        double armorBluntDamageFactor, double armorDurabilityLossFactor) {
         this.weapons = Map.copyOf(weapons);
         this.ammos = Map.copyOf(ammos);
         EnumMap<Limb, Double> limbMap = new EnumMap<>(Limb.class);
@@ -34,6 +44,7 @@ public final class CombatConfig {
         this.limbMultipliers = Map.copyOf(limbMap);
         this.explosion = explosion;
         this.defaultLoadout = List.copyOf(defaultLoadout);
+        this.mods = mods == null ? Map.of() : Map.copyOf(mods);
         this.armorPenetrationPerRating = armorPenetrationPerRating;
         this.armorBluntDamageFactor = armorBluntDamageFactor;
         this.armorDurabilityLossFactor = armorDurabilityLossFactor;
@@ -62,12 +73,79 @@ public final class CombatConfig {
                 Limb.LEG, 0.6);
         ExplosionConfig explosion = new ExplosionConfig(
                 140.0, 80, 8, 15, 600.0, 10.0, 45, 420.0, 600.0, 0.45, 220.0, 0.15, 360.0);
+        Map<String, WeaponModConfig> mods = new java.util.LinkedHashMap<>();
+        mods.put("ak_muzzle_brake", new WeaponModConfig("ak_muzzle_brake", "AK 制退器",
+                "降低连发后坐力，略微收紧散射", "muzzle", java.util.Set.of(AK74M), 1500,
+                0, 0, 0, 0.0, -0.02, -0.1, -0.12, -0.8));
+        mods.put("ak_extended_mag", new WeaponModConfig("ak_extended_mag", "AK 40 发弹匣",
+                "弹匣容量 +10，换弹略慢", "magazine", java.util.Set.of(AK74M), 1200,
+                0, 10, 15, 0.0, 0.0, 0.0, 0.0, 0.0));
+        mods.put("ak_foregrip", new WeaponModConfig("ak_foregrip", "AK 战术握把",
+                "改善连续射击散布", "grip", java.util.Set.of(AK74M), 1000,
+                0, 0, 0, 0.0, -0.05, -0.3, -0.05, -0.2));
+        mods.put("pm_match_trigger", new WeaponModConfig("pm_match_trigger", "PM 比赛扳机",
+                "手枪首发与连发散布降低", "trigger", java.util.Set.of(PM), 600,
+                2, 0, -5, -0.1, -0.1, -0.2, -0.05, -0.2));
+        mods.put("pm_extended_mag", new WeaponModConfig("pm_extended_mag", "PM 加长弹匣",
+                "弹匣容量 +4", "magazine", java.util.Set.of(PM), 500,
+                0, 4, 10, 0.0, 0.0, 0.0, 0.0, 0.0));
         return new CombatConfig(weapons, ammos, limbMultipliers, explosion,
-                List.of(AK74M, PM), 5.0, 0.2, 0.25);
+                List.of(AK74M, PM), mods, 5.0, 0.2, 0.25);
     }
 
     public boolean hasWeapon(String id) {
         return weapons.containsKey(id);
+    }
+
+    public Map<String, WeaponModConfig> mods() {
+        return mods;
+    }
+
+    public boolean hasMod(String id) {
+        return mods.containsKey(id);
+    }
+
+    public WeaponModConfig mod(String id) {
+        WeaponModConfig config = mods.get(id);
+        if (config == null) {
+            throw new IllegalArgumentException("Unknown weapon mod: " + id);
+        }
+        return config;
+    }
+
+    /** 计算应用配件后的有效武器属性（对弹匣/伤害/换弹与散布/后坐力做下限保护） */
+    public WeaponConfig effectiveWeapon(String id, List<String> modIds) {
+        WeaponConfig base = weapon(id);
+        if (modIds == null || modIds.isEmpty()) {
+            return base;
+        }
+        int damage = base.damage();
+        int magazine = base.magazineSize();
+        int reload = base.reloadTicks();
+        double spread = base.spreadDegrees();
+        double spreadPerShot = base.spreadPerShotDegrees();
+        double maxSpread = base.maxSpreadDegrees();
+        double recoilPerShot = base.recoilPerShotDegrees();
+        double maxRecoil = base.maxRecoilDegrees();
+        for (String modId : modIds) {
+            WeaponModConfig mod = mods.get(modId);
+            if (mod == null || !mod.allowedWeapons().contains(id)) {
+                continue;
+            }
+            damage += mod.damageDelta();
+            magazine += mod.magazineSizeDelta();
+            reload += mod.reloadTicksDelta();
+            spread += mod.spreadDegreesDelta();
+            spreadPerShot += mod.spreadPerShotDegreesDelta();
+            maxSpread += mod.maxSpreadDegreesDelta();
+            recoilPerShot += mod.recoilPerShotDegreesDelta();
+            maxRecoil += mod.maxRecoilDegreesDelta();
+        }
+        return new WeaponConfig(base.id(), base.name(), Math.max(1, damage), base.fireRateRpm(),
+                Math.max(1, magazine), base.reserveAmmo(), Math.max(1, reload),
+                Math.max(0.0, spread), Math.max(0.0, spreadPerShot), Math.max(0.0, maxSpread),
+                Math.max(0.0, recoilPerShot), Math.max(0.0, maxRecoil),
+                base.recoilRecoveryTicks(), base.ammoId());
     }
 
     public WeaponConfig weapon(String id) {

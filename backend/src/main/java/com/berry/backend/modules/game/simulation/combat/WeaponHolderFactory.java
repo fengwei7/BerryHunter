@@ -29,10 +29,11 @@ public final class WeaponHolderFactory {
         PlayerLoadout actual = loadout == null ? PlayerLoadout.defaultTest() : loadout;
         WeaponHolderComponent holder = new WeaponHolderComponent();
         for (PlayerLoadout.DeployedWeapon deployed : actual.weapons()) {
-            WeaponConfig weapon = combatConfig.weapon(deployed.weaponCode());
+            WeaponConfig weapon = combatConfig.effectiveWeapon(deployed.weaponCode(), deployed.mods());
             WeaponState state = new WeaponState();
             state.setWeaponId(weapon.id());
             state.setItemInstanceCode(deployed.itemInstanceCode());
+            state.setMods(deployed.mods());
             state.setAmmoInMag(weapon.magazineSize());
             state.setReserveAmmo(weapon.reserveAmmo());
             holder.getSlots().add(state);

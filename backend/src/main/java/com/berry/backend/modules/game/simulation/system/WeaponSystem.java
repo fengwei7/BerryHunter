@@ -67,7 +67,7 @@ public final class WeaponSystem implements System {
                 continue;
             }
             for (WeaponState state : holder.getSlots()) {
-                WeaponConfig weapon = config.weapon(state.getWeaponId());
+                WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods());
                 if (state.getFireCooldownTicks() > 0) {
                     state.setFireCooldownTicks(state.getFireCooldownTicks() - 1);
                 }
@@ -126,7 +126,7 @@ public final class WeaponSystem implements System {
             return;
         }
         WeaponState state = holder.getSlots().get(slotIndex);
-        WeaponConfig weapon = config.weapon(state.getWeaponId());
+        WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods());
         AmmoConfig ammo = config.ammo(weapon.ammoId());
         if (state.getReloadTicksRemaining() > 0 || state.getFireCooldownTicks() > 0
                 || state.getAmmoInMag() <= 0) {
@@ -156,7 +156,7 @@ public final class WeaponSystem implements System {
         double muzzleY = transform.getY() + collider.getHeight() * 0.5;
         StatComponent stats = entity.get(StatComponent.class);
         double damageMultiplier = stats == null ? 1.0 : stats.getDamageMultiplier();
-        spawnProjectile(ctx, entity.getCode(), entity.getId(), weapon.id(), ammo, muzzleX, muzzleY, angle,
+        spawnProjectile(ctx, entity.getCode(), entity.getId(), weapon, ammo, muzzleX, muzzleY, angle,
                 damageMultiplier);
         ctx.emitEvent(RaidEventType.PROJECTILE_FIRED,
                 new ProjectileFiredEvent(entity.getCode(), weapon.id(), muzzleX, muzzleY, angle));
@@ -182,7 +182,7 @@ public final class WeaponSystem implements System {
             slotIndex = holder.getActiveSlot();
         }
         WeaponState state = holder.getSlots().get(slotIndex);
-        WeaponConfig weapon = config.weapon(state.getWeaponId());
+        WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods());
         if (state.getReloadTicksRemaining() > 0
                 || state.getAmmoInMag() >= weapon.magazineSize()
                 || state.getReserveAmmo() <= 0) {
@@ -218,7 +218,7 @@ public final class WeaponSystem implements System {
     }
 
     private void finishReload(WeaponState state) {
-        WeaponConfig weapon = config.weapon(state.getWeaponId());
+        WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods());
         int needed = weapon.magazineSize() - state.getAmmoInMag();
         int moved = Math.min(needed, state.getReserveAmmo());
         state.setAmmoInMag(state.getAmmoInMag() + moved);
@@ -231,7 +231,7 @@ public final class WeaponSystem implements System {
         return Math.max(1, (int) Math.ceil(ticks));
     }
 
-    private void spawnProjectile(RoomContext ctx, String ownerCode, long ownerId, String weaponId,
+    private void spawnProjectile(RoomContext ctx, String ownerCode, long ownerId, WeaponConfig weapon,
                                  AmmoConfig ammo, double x, double y, double angle, double damageMultiplier) {
         SimEntity projectile = ctx.world().spawn(EntityType.PROJECTILE);
         projectile.put(TransformComponent.class, new TransformComponent(x, y));
@@ -240,8 +240,8 @@ public final class WeaponSystem implements System {
         ProjectileComponent component = new ProjectileComponent();
         component.setOwnerEntityId(ownerId);
         component.setOwnerEntityCode(ownerCode);
-        component.setWeaponId(weaponId);
-        component.setDamage(config.weapon(weaponId).damage() * ammo.damageMultiplier() * damageMultiplier);
+        component.setWeaponId(weapon.id());
+        component.setDamage(weapon.damage() * ammo.damageMultiplier() * damageMultiplier);
         component.setPenetrationRemaining(ammo.penetration());
         component.setDamageDecayPerPenetration(ammo.damageDecayPerPenetration());
         component.setFalloffStart(ammo.falloffStart());

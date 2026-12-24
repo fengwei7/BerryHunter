@@ -14,6 +14,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
+
 import com.berry.backend.modules.game.exception.GameErrorCode;
 import com.berry.backend.modules.game.exception.GameException;
 import org.junit.jupiter.api.Assertions;
@@ -174,5 +176,59 @@ class GameSaveServiceTest {
         assertEquals(2, loadout.weapons().size());
         assertEquals("ak74m", loadout.weapons().get(0).weaponCode());
         assertEquals("pm", loadout.weapons().get(1).weaponCode());
+    }
+
+    @Test
+    void traderBuyAndSell_updateRublesAndStash() {
+        PlayerHideout hideout = new PlayerHideout();
+        hideout.setId(20L);
+        hideout.setUserId(20L);
+        hideout.setRubles(5000L);
+        hideout.setStashItems("[{\"itemInstanceCode\":\"gold-1\",\"itemId\":\"gold_chain\"}]");
+        when(hideoutRepository.findByUserId(20L)).thenReturn(hideout);
+
+        service.buyFromTrader(20L, "bandage");
+        assertEquals(4700L, hideout.getRubles());
+        assertTrue(hideout.getStashItems().contains("bandage"));
+        assertTrue(hideout.getStashItems().contains("trade-"));
+
+        service.sellToTrader(20L, "gold-1");
+        assertEquals(5900L, hideout.getRubles());
+        assertTrue(!hideout.getStashItems().contains("gold-1"));
+
+        GameException insufficient = assertThrows(GameException.class,
+                () -> service.buyFromTrader(20L, "ak74m"));
+        assertEquals(GameErrorCode.INSUFFICIENT_FUNDS.getCode(), insufficient.getCode());
+    }
+
+    @Test
+    void workbenchInstallRemove_validateSlotAndRubles() {
+        PlayerHideout hideout = new PlayerHideout();
+        hideout.setId(21L);
+        hideout.setUserId(21L);
+        hideout.setRubles(5000L);
+        hideout.setStashItems("[{\"itemInstanceCode\":\"ak-1\",\"itemId\":\"ak74m\"}]");
+        when(hideoutRepository.findByUserId(21L)).thenReturn(hideout);
+
+        service.installWeaponMod(21L, "ak-1", "ak_muzzle_brake");
+        assertEquals(3500L, hideout.getRubles());
+        assertTrue(hideout.getStashItems().contains("ak_muzzle_brake"));
+        PlayerLoadout loadout = service.loadDeploymentLoadout(21L);
+        assertEquals(1, loadout.weapons().size());
+        assertEquals(List.of("ak_muzzle_brake"), loadout.weapons().get(0).mods());
+
+        // 同槽位再安装其他配件应被拒绝（这里用同 mod 模拟已占用）
+        GameException occupied = assertThrows(GameException.class,
+                () -> service.installWeaponMod(21L, "ak-1", "ak_muzzle_brake"));
+        assertEquals(GameErrorCode.MOD_SLOT_OCCUPIED.getCode(), occupied.getCode());
+
+        // 不支持的武器配件
+        GameException notAllowed = assertThrows(GameException.class,
+                () -> service.installWeaponMod(21L, "ak-1", "pm_extended_mag"));
+        assertEquals(GameErrorCode.MOD_NOT_ALLOWED.getCode(), notAllowed.getCode());
+
+        service.removeWeaponMod(21L, "ak-1", "ak_muzzle_brake");
+        assertTrue(!hideout.getStashItems().contains("ak_muzzle_brake"));
+        assertEquals(3500L, hideout.getRubles());
     }
 }

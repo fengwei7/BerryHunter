@@ -10,7 +10,14 @@ import java.util.List;
  */
 public record PlayerLoadout(List<DeployedWeapon> weapons) {
 
-    public record DeployedWeapon(String weaponCode, String itemInstanceCode) {
+    public record DeployedWeapon(String weaponCode, String itemInstanceCode, List<String> mods) {
+        public DeployedWeapon(String weaponCode, String itemInstanceCode) {
+            this(weaponCode, itemInstanceCode, List.of());
+        }
+
+        public DeployedWeapon {
+            mods = mods == null ? List.of() : List.copyOf(mods);
+        }
     }
 
     public PlayerLoadout {

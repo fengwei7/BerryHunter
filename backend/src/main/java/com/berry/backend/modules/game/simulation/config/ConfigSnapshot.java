@@ -6,6 +6,7 @@ import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.dogtag.DogTagConfig;
 import com.berry.backend.modules.game.simulation.item.LootConfig;
 import com.berry.backend.modules.game.simulation.map.MapGenerationConfig;
+import com.berry.backend.modules.game.simulation.trader.TraderConfig;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -28,17 +29,18 @@ public final class ConfigSnapshot {
     private final AiConfig aiConfig;
     private final DogTagConfig dogTagConfig;
     private final MapGenerationConfig mapGenerationConfig;
+    private final TraderConfig traderConfig;
 
     public ConfigSnapshot(String version, Map<String, String> tableVersions, Map<String, String> rawTables) {
         this(version, tableVersions, rawTables, CombatConfig.defaults(), LootConfig.defaults(),
                 AffixConfig.defaults(), AiConfig.defaults(), DogTagConfig.defaults(),
-                MapGenerationConfig.defaults());
+                MapGenerationConfig.defaults(), TraderConfig.defaults());
     }
 
     public ConfigSnapshot(String version, Map<String, String> tableVersions, Map<String, String> rawTables,
                           CombatConfig combatConfig, LootConfig lootConfig, AffixConfig affixConfig,
                           AiConfig aiConfig, DogTagConfig dogTagConfig,
-                          MapGenerationConfig mapGenerationConfig) {
+                          MapGenerationConfig mapGenerationConfig, TraderConfig traderConfig) {
         this.version = version == null || version.isBlank() ? EMPTY_VERSION : version;
         this.tableVersions = Collections.unmodifiableMap(new LinkedHashMap<>(tableVersions));
         this.rawTables = Collections.unmodifiableMap(new LinkedHashMap<>(rawTables));
@@ -49,6 +51,7 @@ public final class ConfigSnapshot {
         this.dogTagConfig = dogTagConfig == null ? DogTagConfig.defaults() : dogTagConfig;
         this.mapGenerationConfig = mapGenerationConfig == null
                 ? MapGenerationConfig.defaults() : mapGenerationConfig;
+        this.traderConfig = traderConfig == null ? TraderConfig.defaults() : traderConfig;
     }
 
     public static ConfigSnapshot empty() {
@@ -97,5 +100,9 @@ public final class ConfigSnapshot {
 
     public MapGenerationConfig mapGenerationConfig() {
         return mapGenerationConfig;
+    }
+
+    public TraderConfig traderConfig() {
+        return traderConfig;
     }
 }

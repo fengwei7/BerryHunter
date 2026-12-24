@@ -3,6 +3,8 @@ package com.berry.backend.modules.game.service;
 import com.berry.backend.modules.game.entity.PlayerCharacter;
 import com.berry.backend.modules.game.entity.PlayerHideout;
 import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
+import com.berry.backend.modules.game.vo.TraderCatalogVO;
+import com.berry.backend.modules.game.vo.WorkbenchCatalogVO;
 
 /**
  * 游戏存档服务
@@ -34,4 +36,16 @@ public interface GameSaveService {
      * 进入战局前调用，不在此处扣减仓库；阵亡/迷失在结算时扣除对应物品实例。
      */
     PlayerLoadout loadDeploymentLoadout(Long userId);
+
+    TraderCatalogVO traderCatalog(Long userId);
+
+    PlayerHideout buyFromTrader(Long userId, String itemId);
+
+    PlayerHideout sellToTrader(Long userId, String itemInstanceCode);
+
+    WorkbenchCatalogVO workbenchCatalog(Long userId);
+
+    PlayerHideout installWeaponMod(Long userId, String itemInstanceCode, String modId);
+
+    PlayerHideout removeWeaponMod(Long userId, String itemInstanceCode, String modId);
 }

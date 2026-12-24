@@ -1,6 +1,7 @@
 package com.berry.backend.modules.game.simulation.engine;
 
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
+import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
 import com.berry.backend.modules.game.simulation.command.GameCommand;
 import com.berry.backend.modules.game.simulation.component.ArmorComponent;
 import com.berry.backend.modules.game.simulation.component.ColliderComponent;
@@ -264,5 +265,17 @@ class CombatSimulationTest {
     private boolean hasEvent(OutboundDelivery delivery, RaidEventType type) {
         RaidEventPayload payload = (RaidEventPayload) delivery.frame().data();
         return payload.events().stream().anyMatch(e -> e.type().equals(type.wire()));
+    }
+
+    @Test
+    void weaponModsApplyConfiguredStatDeltas() {
+        CombatConfig config = CombatConfig.defaults();
+        WeaponConfig base = config.weapon(CombatConfig.AK74M);
+        WeaponConfig modded = config.effectiveWeapon(CombatConfig.AK74M,
+                List.of("ak_muzzle_brake", "ak_extended_mag"));
+        assertEquals(40, modded.magazineSize());
+        assertEquals(base.reloadTicks() + 15, modded.reloadTicks());
+        assertEquals(base.recoilPerShotDegrees() - 0.12, modded.recoilPerShotDegrees(), 1e-9);
+        assertEquals(base.maxRecoilDegrees() - 0.8, modded.maxRecoilDegrees(), 1e-9);
     }
 }

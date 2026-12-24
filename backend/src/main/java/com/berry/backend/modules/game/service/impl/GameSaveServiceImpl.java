@@ -10,8 +10,15 @@ import com.berry.backend.modules.game.service.GameConfigService;
 import com.berry.backend.modules.game.service.GameSaveService;
 import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.PlayerLoadout;
+import com.berry.backend.modules.game.simulation.combat.WeaponModConfig;
+import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.item.ItemInstance;
 import com.berry.backend.modules.game.simulation.item.LootConfig;
+import com.berry.backend.modules.game.simulation.trader.TraderConfig;
+import com.berry.backend.modules.game.vo.TraderCatalogVO;
+import com.berry.backend.modules.game.vo.TraderGoodVO;
+import com.berry.backend.modules.game.vo.WeaponModVO;
+import com.berry.backend.modules.game.vo.WorkbenchCatalogVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -19,11 +26,15 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 游戏存档服务实现
@@ -34,6 +45,7 @@ import java.util.Set;
 public class GameSaveServiceImpl implements GameSaveService {
 
     private static final int MAX_DEPLOYED_WEAPONS = 2;
+    private static final int MAX_STASH_ITEMS = 200;
     private static final String EMPTY_ARRAY = "[]";
 
     private final PlayerHideoutRepository hideoutRepository;
@@ -48,7 +60,7 @@ public class GameSaveServiceImpl implements GameSaveService {
         if (hideout == null) {
             hideout = new PlayerHideout();
             hideout.setUserId(userId);
-            hideout.setRubles(0L);
+            hideout.setRubles(5000L);
             hideout.setHideoutLevel(1);
             hideout.setSafeBoxSize(1);
             hideout.setFacilityLevels("{}");
@@ -243,7 +255,7 @@ public class GameSaveServiceImpl implements GameSaveService {
                         || !usedItemCodes.add(itemCode)) {
                     continue;
                 }
-                selected.add(new PlayerLoadout.DeployedWeapon(weaponCode, itemCode));
+                selected.add(new PlayerLoadout.DeployedWeapon(weaponCode, itemCode, itemMods(matched)));
             }
             return selected;
         }
@@ -282,11 +294,203 @@ public class GameSaveServiceImpl implements GameSaveService {
                 if (itemCode.isBlank() || !usedItemCodes.add(itemCode)) {
                     continue;
                 }
-                selected.add(new PlayerLoadout.DeployedWeapon(weaponCode, itemCode));
+                selected.add(new PlayerLoadout.DeployedWeapon(weaponCode, itemCode, itemMods(item)));
                 break;
             }
         }
         return selected;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public TraderCatalogVO traderCatalog(Long userId) {
+        PlayerHideout hideout = loadOrCreateHideout(userId);
+        ConfigSnapshot config = gameConfigService.loadSnapshot();
+        LootConfig loot = config.lootConfig();
+        TraderConfig trader = config.traderConfig();
+        List<TraderGoodVO> goods = new java.util.ArrayList<>();
+        for (TraderConfig.Good good : trader.goods().values()) {
+            String name = loot.items().containsKey(good.itemId())
+                    ? loot.item(good.itemId()).name() : good.itemId();
+            String category = loot.items().containsKey(good.itemId())
+                    ? loot.item(good.itemId()).category().name() : "";
+            goods.add(new TraderGoodVO(good.itemId(), name, category, good.buyPrice(), good.sellPrice()));
+        }
+        return new TraderCatalogVO(hideout.getRubles() == null ? 0L : hideout.getRubles(), goods);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PlayerHideout buyFromTrader(Long userId, String itemId) {
+        PlayerHideout hideout = loadOrCreateHideout(userId);
+        ConfigSnapshot config = gameConfigService.loadSnapshot();
+        TraderConfig.Good good = config.traderConfig().good(itemId);
+        if (good == null || good.buyPrice() <= 0 || !config.lootConfig().items().containsKey(itemId)) {
+            throw new GameException(GameErrorCode.TRADE_NOT_ALLOWED);
+        }
+        long rubles = hideout.getRubles() == null ? 0L : hideout.getRubles();
+        if (rubles < good.buyPrice()) {
+            throw new GameException(GameErrorCode.INSUFFICIENT_FUNDS);
+        }
+        ArrayNode stash = readJsonArray(hideout.getStashItems());
+        if (stash.size() >= MAX_STASH_ITEMS) {
+            throw new GameException(GameErrorCode.INVENTORY_FULL);
+        }
+        var def = config.lootConfig().item(itemId);
+        ItemInstance bought = new ItemInstance("trade-" + UUID.randomUUID(), def.id(), def.name(),
+                def.category(), def.weight(), def.gridWidth(), def.gridHeight(), List.of());
+        stash.add(objectMapper.valueToTree(bought));
+        hideout.setStashItems(writeJson(stash));
+        hideout.setRubles(rubles - good.buyPrice());
+        hideoutRepository.save(hideout);
+        return hideout;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PlayerHideout sellToTrader(Long userId, String itemInstanceCode) {
+        PlayerHideout hideout = loadOrCreateHideout(userId);
+        TraderConfig trader = gameConfigService.loadSnapshot().traderConfig();
+        ArrayNode stash = readJsonArray(hideout.getStashItems());
+        int index = findStashIndex(stash, itemInstanceCode);
+        if (index < 0) {
+            throw new GameException(GameErrorCode.ITEM_NOT_FOUND);
+        }
+        JsonNode item = stash.get(index);
+        TraderConfig.Good good = trader.good(item.path("itemId").asText(""));
+        if (good == null || good.sellPrice() <= 0) {
+            throw new GameException(GameErrorCode.TRADE_NOT_ALLOWED);
+        }
+        stash.remove(index);
+        long rubles = hideout.getRubles() == null ? 0L : hideout.getRubles();
+        hideout.setStashItems(writeJson(stash));
+        hideout.setRubles(rubles + good.sellPrice());
+        hideoutRepository.save(hideout);
+        return hideout;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public WorkbenchCatalogVO workbenchCatalog(Long userId) {
+        PlayerHideout hideout = loadOrCreateHideout(userId);
+        CombatConfig combat = gameConfigService.loadSnapshot().combatConfig();
+        List<WeaponModVO> mods = new java.util.ArrayList<>();
+        for (WeaponModConfig mod : combat.mods().values()) {
+            mods.add(new WeaponModVO(mod.id(), mod.name(), mod.description(), mod.slot(),
+                    List.copyOf(mod.allowedWeapons()), mod.costRubles(),
+                    mod.damageDelta(), mod.magazineSizeDelta(), mod.reloadTicksDelta(),
+                    mod.spreadDegreesDelta(), mod.spreadPerShotDegreesDelta(),
+                    mod.maxSpreadDegreesDelta(), mod.recoilPerShotDegreesDelta(),
+                    mod.maxRecoilDegreesDelta()));
+        }
+        return new WorkbenchCatalogVO(hideout.getRubles() == null ? 0L : hideout.getRubles(), mods);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PlayerHideout installWeaponMod(Long userId, String itemInstanceCode, String modId) {
+        PlayerHideout hideout = loadOrCreateHideout(userId);
+        CombatConfig combat = gameConfigService.loadSnapshot().combatConfig();
+        if (!combat.hasMod(modId)) {
+            throw new GameException(GameErrorCode.MOD_NOT_ALLOWED);
+        }
+        WeaponModConfig mod = combat.mod(modId);
+        ArrayNode stash = readJsonArray(hideout.getStashItems());
+        int index = findStashIndex(stash, itemInstanceCode);
+        if (index < 0 || !(stash.get(index) instanceof ObjectNode weaponNode)) {
+            throw new GameException(GameErrorCode.ITEM_NOT_FOUND);
+        }
+        String weaponId = weaponNode.path("itemId").asText("");
+        if (!combat.hasWeapon(weaponId) || !mod.allowedWeapons().contains(weaponId)) {
+            throw new GameException(GameErrorCode.MOD_NOT_ALLOWED);
+        }
+        ArrayNode mods = weaponNode.path("mods") instanceof ArrayNode existing ? existing : weaponNode.putArray("mods");
+        for (JsonNode installedNode : mods) {
+            String installedId = installedNode.asText("");
+            if (installedId.equals(modId)) {
+                throw new GameException(GameErrorCode.MOD_SLOT_OCCUPIED);
+            }
+            if (combat.hasMod(installedId) && combat.mod(installedId).slot().equals(mod.slot())) {
+                throw new GameException(GameErrorCode.MOD_SLOT_OCCUPIED);
+            }
+        }
+        long rubles = hideout.getRubles() == null ? 0L : hideout.getRubles();
+        if (rubles < mod.costRubles()) {
+            throw new GameException(GameErrorCode.INSUFFICIENT_FUNDS);
+        }
+        mods.add(modId);
+        hideout.setStashItems(writeJson(stash));
+        hideout.setRubles(rubles - mod.costRubles());
+        hideoutRepository.save(hideout);
+        return hideout;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PlayerHideout removeWeaponMod(Long userId, String itemInstanceCode, String modId) {
+        PlayerHideout hideout = loadOrCreateHideout(userId);
+        ArrayNode stash = readJsonArray(hideout.getStashItems());
+        int index = findStashIndex(stash, itemInstanceCode);
+        if (index < 0 || !(stash.get(index) instanceof ObjectNode weaponNode)) {
+            throw new GameException(GameErrorCode.ITEM_NOT_FOUND);
+        }
+        if (!(weaponNode.path("mods") instanceof ArrayNode mods)) {
+            throw new GameException(GameErrorCode.MOD_NOT_ALLOWED);
+        }
+        boolean removed = false;
+        for (int i = mods.size() - 1; i >= 0; i--) {
+            if (modId.equals(mods.get(i).asText(""))) {
+                mods.remove(i);
+                removed = true;
+            }
+        }
+        if (!removed) {
+            throw new GameException(GameErrorCode.MOD_NOT_ALLOWED);
+        }
+        hideout.setStashItems(writeJson(stash));
+        hideoutRepository.save(hideout);
+        return hideout;
+    }
+
+    private ArrayNode readJsonArray(String json) {
+        try {
+            JsonNode node = json == null || json.isBlank()
+                    ? objectMapper.readTree(EMPTY_ARRAY) : objectMapper.readTree(json);
+            if (node instanceof ArrayNode array) {
+                return array;
+            }
+        } catch (Exception e) {
+            log.warn("Failed to parse hideout array json", e);
+        }
+        return objectMapper.createArrayNode();
+    }
+
+    private int findStashIndex(ArrayNode stash, String itemInstanceCode) {
+        if (itemInstanceCode == null || itemInstanceCode.isBlank()) {
+            return -1;
+        }
+        for (int i = 0; i < stash.size(); i++) {
+            JsonNode item = stash.get(i);
+            if (itemInstanceCode.equals(itemInstanceCode(item))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private List<String> itemMods(JsonNode item) {
+        JsonNode mods = item.path("mods");
+        if (!mods.isArray()) {
+            return List.of();
+        }
+        List<String> result = new java.util.ArrayList<>();
+        for (JsonNode mod : mods) {
+            String id = mod.asText("");
+            if (!id.isBlank()) {
+                result.add(id);
+            }
+        }
+        return List.copyOf(result);
     }
 
     private List<ItemInstance> starterItems() {

@@ -16,6 +16,12 @@ import {
   type WeaponCatalogEntry,
 } from '../config/weapon.catalog';
 import type {LoadoutPreset} from '../data/types/save.types';
+import {
+  HideoutFacilityAPI,
+  type TraderCatalogVO,
+  type WeaponModVO,
+  type WorkbenchCatalogVO,
+} from '../api/hideout.api';
 import {resolveItemName, type StashDisplayItem} from '../config/item.catalog';
 
 /**
@@ -61,6 +67,7 @@ export class HideoutScene extends Phaser.Scene {
   private healthText!: Phaser.GameObjects.Text;
   private staminaText!: Phaser.GameObjects.Text;
   private facilityPanel: HTMLDivElement | null = null;
+  private workbenchSelectedCode: string | null = null;
   private facilityKeyHandler: ((event: KeyboardEvent) => void) | null = null;
 
   constructor() {
@@ -443,30 +450,291 @@ export class HideoutScene extends Phaser.Scene {
   }
 
   private renderWorkbench(body: HTMLDivElement): void {
-    body.appendChild(this.createPanelSection('工作台状态', [
-      '⚠️ 功能建设中：当前仅提供信息展示，改装/维修操作暂未开放。',
-      '可用武器: AK-74M、PM 手枪',
-    ]));
-    body.appendChild(this.createPanelSection('后续开放内容', [
-      '武器改装：枪口 / 瞄具 / 护木 / 弹匣 / 握把 / 枪托槽位',
-      '武器耐久与维修（消耗材料与卢布）',
-      '配件兼容表与改装后属性预览',
-    ]));
+    body.innerHTML = '';
+    const loading = document.createElement('div');
+    loading.textContent = '加载工作台配置...';
+    loading.style.cssText = 'padding:10px;color:#888888;font-size:13px;';
+    body.appendChild(loading);
+    void this.renderWorkbenchAsync(body);
+  }
+
+  private async renderWorkbenchAsync(body: HTMLDivElement): Promise<void> {
+    let catalog: WorkbenchCatalogVO;
+    try {
+      catalog = await HideoutFacilityAPI.workbenchMods();
+    } catch (error: any) {
+      if (!body.isConnected) return;
+      body.innerHTML = '';
+      const msg = document.createElement('div');
+      msg.textContent = `加载工作台失败：${error?.message || '请稍后重试'}`;
+      msg.style.cssText = 'padding:10px;color:#d94a4a;font-size:13px;';
+      body.appendChild(msg);
+      return;
+    }
+    if (!body.isConnected) return;
+    body.innerHTML = '';
+
+    const saveData = SaveManager.getSaveData();
+    const stash = (saveData?.stash ?? []) as StashDisplayItem[];
+    const modsById = new Map(catalog.mods.map((mod) => [mod.id, mod]));
+    const weaponCodes = new Set<string>();
+    for (const mod of catalog.mods) {
+      for (const weaponCode of mod.allowedWeapons) weaponCodes.add(weaponCode);
+    }
+    const weapons = stash.filter((item) => weaponCodes.has(item.itemId || ''));
+    const rubles = saveData?.rubles ?? catalog.rubles;
+
+    const info = document.createElement('div');
+    info.textContent = `卢布: ₽ ${rubles}    选择仓库中的武器安装或拆卸配件（安装立即扣费，拆卸不退款）`;
+    info.style.cssText = 'font-size:13px;color:#aaaaaa;line-height:1.6;';
+    body.appendChild(info);
+
+    if (weapons.length === 0) {
+      body.appendChild(this.createPanelSection('仓库武器', ['仓库中没有可改装的武器。']));
+      return;
+    }
+
+    let selectedCode = this.workbenchSelectedCode;
+    if (!selectedCode || !weapons.some((item) => weaponInstanceCode(item) === selectedCode)) {
+      selectedCode = weaponInstanceCode(weapons[0]);
+      this.workbenchSelectedCode = selectedCode;
+    }
+    const selectedWeapon = weapons.find((item) => weaponInstanceCode(item) === selectedCode)!;
+    const selectedWeaponCode = selectedWeapon.itemId || '';
+
+    const weaponTitle = document.createElement('div');
+    weaponTitle.textContent = `选择武器（点击切换）`;
+    weaponTitle.style.cssText = 'margin-bottom:6px;font-size:15px;color:#4ad94a;font-weight:bold;';
+    body.appendChild(weaponTitle);
+
+    for (const item of weapons) {
+      const code = weaponInstanceCode(item);
+      const installed = this.extractItemMods(item);
+      const isSelected = code === selectedCode;
+      const row = document.createElement('div');
+      row.textContent = `${isSelected ? '▶ ' : '  '}${resolveItemName(item)} [${code}]`
+        + (installed.length > 0 ? ` — 已装: ${installed.map((id) => modsById.get(id)?.name || id).join(' / ')}` : ' — 未改装');
+      row.style.cssText = `padding:8px 10px;margin-bottom:6px;border:1px solid ${isSelected ? '#4a90d9' : '#333'};background:#1b1b1b;color:${isSelected ? '#4a90d9' : '#dddddd'};font-size:13px;cursor:pointer;`;
+      row.addEventListener('click', () => {
+        this.workbenchSelectedCode = code;
+        void this.renderWorkbenchAsync(body);
+      });
+      body.appendChild(row);
+    }
+
+    const installedIds = this.extractItemMods(selectedWeapon);
+    const installedMods = installedIds.map((id) => modsById.get(id)).filter((m): m is WeaponModVO => !!m);
+    const occupiedSlots = new Map(installedMods.map((mod) => [mod.slot, mod.id]));
+    const availableMods = catalog.mods.filter((mod) => mod.allowedWeapons.includes(selectedWeaponCode));
+
+    const section = document.createElement('div');
+    const sectionTitle = document.createElement('div');
+    sectionTitle.textContent = `可安装配件 — ${resolveItemName(selectedWeapon)}`;
+    sectionTitle.style.cssText = 'margin-bottom:6px;font-size:15px;color:#4ad94a;font-weight:bold;';
+    section.appendChild(sectionTitle);
+
+    const message = document.createElement('div');
+    message.style.cssText = 'min-height:18px;font-size:13px;color:#ffaa66;margin-bottom:6px;';
+
+    for (const mod of availableMods) {
+      const isInstalled = installedIds.includes(mod.id);
+      const occupiedBy = occupiedSlots.get(mod.slot);
+      const slotBlocked = !isInstalled && occupiedBy != null && occupiedBy !== mod.id;
+      const row = document.createElement('div');
+      row.style.cssText = `padding:10px;margin-bottom:6px;border:1px solid ${isInstalled ? '#4ad94a' : '#333'};background:#1b1b1b;`;
+      const title = document.createElement('div');
+      title.textContent = `${mod.name}  [槽位: ${mod.slot}]  ₽ ${mod.costRubles}`;
+      title.style.cssText = 'font-size:14px;color:#4a90d9;font-weight:bold;margin-bottom:4px;';
+      row.appendChild(title);
+      const desc = document.createElement('div');
+      desc.textContent = `${mod.description}  |  ${this.formatModEffects(mod)}`;
+      desc.style.cssText = 'font-size:12px;color:#bbbbbb;line-height:1.5;margin-bottom:6px;';
+      row.appendChild(desc);
+
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.textContent = isInstalled ? '拆卸' : (slotBlocked ? `槽位已被占用` : '安装');
+      action.disabled = slotBlocked;
+      action.style.cssText = `padding:4px 12px;border:1px solid ${isInstalled ? '#ffaa66' : '#4a90d9'};background:#222;color:${isInstalled ? '#ffaa66' : '#4ad94a'};cursor:${slotBlocked ? 'not-allowed' : 'pointer'};font-family:monospace;font-size:13px;`;
+      action.addEventListener('click', async () => {
+        action.disabled = true;
+        try {
+          if (isInstalled) {
+            await HideoutFacilityAPI.removeMod(selectedCode!, mod.id);
+            message.style.color = '#4ad94a';
+            message.textContent = `已拆卸 ${mod.name}`;
+          } else {
+            await HideoutFacilityAPI.installMod(selectedCode!, mod.id);
+            message.style.color = '#4ad94a';
+            message.textContent = `已安装 ${mod.name}`;
+          }
+          await this.reloadSaveAfterAction();
+          if (body.isConnected) await this.renderWorkbenchAsync(body);
+        } catch (error: any) {
+          message.style.color = '#d94a4a';
+          message.textContent = `操作失败：${error?.response?.data?.message || error?.message || '请稍后重试'}`;
+          action.disabled = false;
+        }
+      });
+      row.appendChild(action);
+      section.appendChild(row);
+    }
+    if (availableMods.length === 0) {
+      const none = document.createElement('div');
+      none.textContent = '该武器暂无可用配件。';
+      none.style.cssText = 'color:#888888;font-size:13px;';
+      section.appendChild(none);
+    }
+    section.appendChild(message);
+    body.appendChild(section);
+  }
+
+  private extractItemMods(item: StashDisplayItem): string[] {
+    const raw = (item as unknown as { mods?: unknown }).mods;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((entry): entry is string => typeof entry === 'string');
+  }
+
+  private formatModEffects(mod: WeaponModVO): string {
+    const effects: string[] = [];
+    if (mod.damageDelta !== 0) effects.push(`伤害${mod.damageDelta > 0 ? '+' : ''}${mod.damageDelta}`);
+    if (mod.magazineSizeDelta !== 0) effects.push(`弹匣${mod.magazineSizeDelta > 0 ? '+' : ''}${mod.magazineSizeDelta}`);
+    if (mod.reloadTicksDelta !== 0) effects.push(`换弹${mod.reloadTicksDelta > 0 ? '+' : ''}${(mod.reloadTicksDelta / 60).toFixed(2)}s`);
+    if (mod.spreadDegreesDelta !== 0) effects.push(`首发散布${mod.spreadDegreesDelta > 0 ? '+' : ''}${mod.spreadDegreesDelta}°`);
+    if (mod.spreadPerShotDegreesDelta !== 0) effects.push(`连发散布${mod.spreadPerShotDegreesDelta > 0 ? '+' : ''}${mod.spreadPerShotDegreesDelta}°/发`);
+    if (mod.maxSpreadDegreesDelta !== 0) effects.push(`散射上限${mod.maxSpreadDegreesDelta > 0 ? '+' : ''}${mod.maxSpreadDegreesDelta}°`);
+    if (mod.recoilPerShotDegreesDelta !== 0) effects.push(`后坐力${mod.recoilPerShotDegreesDelta > 0 ? '+' : ''}${mod.recoilPerShotDegreesDelta}°/发`);
+    if (mod.maxRecoilDegreesDelta !== 0) effects.push(`后坐力上限${mod.maxRecoilDegreesDelta > 0 ? '+' : ''}${mod.maxRecoilDegreesDelta}°`);
+    return effects.length > 0 ? effects.join('，') : '无属性变化';
   }
 
   private renderTrader(body: HTMLDivElement): void {
-    body.appendChild(this.createPanelSection('机械师（Mechanic）', [
-      '沉默寡言的老兵械匠，经营武器、配件、改装与护甲。',
-      '交易功能筹备中：当前商品目录只读展示，不会扣除卢布；后续开放可用卢布购买武器/弹药补货。',
-    ]));
+    body.innerHTML = '';
+    const loading = document.createElement('div');
+    loading.textContent = '加载商人商品...';
+    loading.style.cssText = 'padding:10px;color:#888888;font-size:13px;';
+    body.appendChild(loading);
+    void this.renderTraderAsync(body);
+  }
 
-    const goods: string[] = [
-      'AK-74M 突击步枪 — ₽ 32,000 — 筹备中',
-      '5.45×39 弹药 ×30 — ₽ 900 — 筹备中',
-      'PM 手枪 — ₽ 6,500 — 筹备中',
-      '9×18 弹药 ×24 — ₽ 480 — 筹备中',
-    ];
-    body.appendChild(this.createPanelSection('商品目录', goods));
+  private async renderTraderAsync(body: HTMLDivElement): Promise<void> {
+    let catalog: TraderCatalogVO;
+    try {
+      catalog = await HideoutFacilityAPI.traderCatalog();
+    } catch (error: any) {
+      if (!body.isConnected) return;
+      body.innerHTML = '';
+      const msg = document.createElement('div');
+      msg.textContent = `加载商人商品失败：${error?.message || '请稍后重试'}`;
+      msg.style.cssText = 'padding:10px;color:#d94a4a;font-size:13px;';
+      body.appendChild(msg);
+      return;
+    }
+    if (!body.isConnected) return;
+    body.innerHTML = '';
+
+    const saveData = SaveManager.getSaveData();
+    const stash = (saveData?.stash ?? []) as StashDisplayItem[];
+    const rubles = saveData?.rubles ?? catalog.rubles;
+    const goodsById = new Map(catalog.goods.map((good) => [good.itemId, good]));
+
+    const info = document.createElement('div');
+    info.textContent = `机械师（Mechanic）— 卢布: ₽ ${rubles}；购买物品立即入库，出售物品立即获得卢布。`;
+    info.style.cssText = 'font-size:13px;color:#aaaaaa;line-height:1.6;';
+    body.appendChild(info);
+
+    const message = document.createElement('div');
+    message.style.cssText = 'min-height:18px;font-size:13px;color:#ffaa66;margin:6px 0;';
+
+    const renderSection = (titleText: string, rows: HTMLDivElement[]) => {
+      const section = document.createElement('div');
+      const title = document.createElement('div');
+      title.textContent = titleText;
+      title.style.cssText = 'margin-bottom:6px;font-size:15px;color:#4ad94a;font-weight:bold;';
+      section.appendChild(title);
+      rows.forEach((row) => section.appendChild(row));
+      body.appendChild(section);
+    };
+
+    const buyRows: HTMLDivElement[] = [];
+    for (const good of catalog.goods.filter((entry) => entry.buyPrice > 0)) {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;margin-bottom:6px;border:1px solid #333;background:#1b1b1b;font-size:13px;';
+      const label = document.createElement('span');
+      label.textContent = `${good.name} — ₽ ${good.buyPrice}`;
+      label.style.cssText = 'color:#dddddd;';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '购买';
+      btn.style.cssText = 'padding:4px 12px;border:1px solid #4a90d9;background:#222;color:#4ad94a;cursor:pointer;font-family:monospace;font-size:13px;';
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await HideoutFacilityAPI.buyFromTrader(good.itemId);
+          await this.reloadSaveAfterAction();
+          if (body.isConnected) await this.renderTraderAsync(body);
+        } catch (error: any) {
+          message.style.color = '#d94a4a';
+          message.textContent = `购买失败：${error?.response?.data?.message || error?.message || '请稍后重试'}`;
+          btn.disabled = false;
+        }
+      });
+      row.appendChild(label);
+      row.appendChild(btn);
+      buyRows.push(row);
+    }
+    renderSection('商人出售（购买）', buyRows);
+
+    const sellRows: HTMLDivElement[] = [];
+    for (const item of stash) {
+      const code = weaponInstanceCode(item);
+      const good = goodsById.get(item.itemId || '');
+      if (!good || good.sellPrice <= 0) continue;
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;margin-bottom:6px;border:1px solid #333;background:#1b1b1b;font-size:13px;';
+      const label = document.createElement('span');
+      const installed = this.extractItemMods(item);
+      label.textContent = `${resolveItemName(item)} [${code}]${installed.length > 0 ? `（含配件 x${installed.length}）` : ''} — 收购价 ₽ ${good.sellPrice}`;
+      label.style.cssText = 'color:#dddddd;';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '出售';
+      btn.style.cssText = 'padding:4px 12px;border:1px solid #ffaa66;background:#222;color:#ffaa66;cursor:pointer;font-family:monospace;font-size:13px;';
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await HideoutFacilityAPI.sellToTrader(code);
+          await this.reloadSaveAfterAction();
+          if (body.isConnected) await this.renderTraderAsync(body);
+        } catch (error: any) {
+          message.style.color = '#d94a4a';
+          message.textContent = `出售失败：${error?.response?.data?.message || error?.message || '请稍后重试'}`;
+          btn.disabled = false;
+        }
+      });
+      row.appendChild(label);
+      row.appendChild(btn);
+      sellRows.push(row);
+    }
+    if (sellRows.length === 0) {
+      const empty = document.createElement('div');
+      empty.textContent = '仓库中没有商人收购的物品。';
+      empty.style.cssText = 'padding:8px 0;color:#888888;font-size:13px;';
+      const wrapper = document.createElement('div');
+      wrapper.appendChild(empty);
+      body.appendChild(wrapper);
+    } else {
+      renderSection('仓库出售', sellRows);
+    }
+    body.appendChild(message);
+  }
+
+  private async reloadSaveAfterAction(): Promise<void> {
+    const data = await SaveManager.loadSave();
+    hideoutStore.getState().initFromSave(data);
+    playerStore.getState().initFromSave(data);
+    if (this.rublesText) this.rublesText.setText(`₽ ${data.rubles}`);
+    if (this.stashCountText) this.stashCountText.setText(`Stash: ${data.stash.length} items`);
   }
 
   private createPanelSection(title: string, lines: string[]): HTMLDivElement {

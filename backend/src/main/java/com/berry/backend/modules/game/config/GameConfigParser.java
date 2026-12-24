@@ -11,6 +11,7 @@ import com.berry.backend.modules.game.simulation.combat.CombatConfig;
 import com.berry.backend.modules.game.simulation.combat.ExplosionConfig;
 import com.berry.backend.modules.game.simulation.combat.Limb;
 import com.berry.backend.modules.game.simulation.combat.WeaponConfig;
+import com.berry.backend.modules.game.simulation.combat.WeaponModConfig;
 import com.berry.backend.modules.game.simulation.component.AiRank;
 import com.berry.backend.modules.game.simulation.dogtag.DogTagConfig;
 import com.berry.backend.modules.game.simulation.item.ItemCategory;
@@ -29,6 +30,7 @@ import com.berry.backend.modules.game.simulation.map.PortSide;
 import com.berry.backend.modules.game.simulation.world.TileType;
 import com.berry.backend.modules.game.simulation.stat.ModifierOp;
 import com.berry.backend.modules.game.simulation.stat.StatKey;
+import com.berry.backend.modules.game.simulation.trader.TraderConfig;
 import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
@@ -96,6 +98,29 @@ public final class GameConfigParser {
         for (Map.Entry<String, JsonNode> entry : required(root, "limbMultipliers").properties()) {
             limbMultipliers.put(Limb.valueOf(entry.getKey()), number(entry.getValue(), "limbMultipliers"));
         }
+        Map<String, WeaponModConfig> mods = new LinkedHashMap<>();
+        JsonNode modsNode = root.path("mods");
+        if (modsNode.isObject()) {
+            for (Map.Entry<String, JsonNode> entry : modsNode.properties()) {
+                String id = entry.getKey();
+                JsonNode node = entry.getValue();
+                mods.put(id, new WeaponModConfig(
+                        id,
+                        text(node, "name"),
+                        text(node, "description"),
+                        text(node, "slot"),
+                        new LinkedHashSet<>(stringList(required(node, "allowedWeapons"))),
+                        intField(node, "costRubles"),
+                        intField(node, "damageDelta"),
+                        intField(node, "magazineSizeDelta"),
+                        intField(node, "reloadTicksDelta"),
+                        doubleField(node, "spreadDegreesDelta"),
+                        doubleField(node, "spreadPerShotDegreesDelta"),
+                        doubleField(node, "maxSpreadDegreesDelta"),
+                        doubleField(node, "recoilPerShotDegreesDelta"),
+                        doubleField(node, "maxRecoilDegreesDelta")));
+            }
+        }
         JsonNode explosionNode = required(root, "explosion");
         ExplosionConfig explosion = new ExplosionConfig(
                 doubleField(explosionNode, "radius"),
@@ -124,7 +149,7 @@ public final class GameConfigParser {
                 throw new IllegalArgumentException("weapon " + weapon.id() + " references unknown ammo: " + weapon.ammoId());
             }
         }
-        return new CombatConfig(weapons, ammos, limbMultipliers, explosion, defaultLoadout,
+        return new CombatConfig(weapons, ammos, limbMultipliers, explosion, defaultLoadout, mods,
                 doubleField(root, "armorPenetrationPerRating"),
                 doubleField(root, "armorBluntDamageFactor"),
                 doubleField(root, "armorDurabilityLossFactor"));
@@ -219,6 +244,20 @@ public final class GameConfigParser {
             throw new IllegalArgumentException("ai.ranks must not be empty");
         }
         return new AiConfig(ranks);
+    }
+
+    public static TraderConfig parseTrader(JsonNode root) {
+        Map<String, TraderConfig.Good> goods = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonNode> entry : required(root, "goods").properties()) {
+            String itemId = entry.getKey();
+            JsonNode node = entry.getValue();
+            goods.put(itemId, new TraderConfig.Good(itemId,
+                    intField(node, "buyPrice"), intField(node, "sellPrice")));
+        }
+        if (goods.isEmpty()) {
+            throw new IllegalArgumentException("trader.goods must not be empty");
+        }
+        return new TraderConfig(goods);
     }
 
     public static MapGenerationConfig parseMapGeneration(JsonNode root) {

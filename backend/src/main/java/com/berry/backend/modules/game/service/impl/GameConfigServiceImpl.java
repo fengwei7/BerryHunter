@@ -15,6 +15,7 @@ import com.berry.backend.modules.game.simulation.config.ConfigSnapshot;
 import com.berry.backend.modules.game.simulation.dogtag.DogTagConfig;
 import com.berry.backend.modules.game.simulation.item.LootConfig;
 import com.berry.backend.modules.game.simulation.map.MapGenerationConfig;
+import com.berry.backend.modules.game.simulation.trader.TraderConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -96,6 +97,7 @@ public class GameConfigServiceImpl extends ServiceImpl<GameConfigVersionMapper, 
         AiConfig aiConfig = AiConfig.defaults();
         DogTagConfig dogTagConfig = DogTagConfig.defaults();
         MapGenerationConfig mapGenerationConfig = MapGenerationConfig.defaults();
+        TraderConfig traderConfig = TraderConfig.defaults();
 
         Map<String, String> versions = new LinkedHashMap<>();
         Map<String, String> contents = new LinkedHashMap<>();
@@ -130,6 +132,7 @@ public class GameConfigServiceImpl extends ServiceImpl<GameConfigVersionMapper, 
                     case "ai" -> aiConfig = GameConfigParser.parseAi(root);
                     case "dog_tag" -> dogTagConfig = GameConfigParser.parseDogTag(root);
                     case "map_generation" -> mapGenerationConfig = GameConfigParser.parseMapGeneration(root);
+                    case "trader" -> traderConfig = GameConfigParser.parseTrader(root);
                     default -> log.debug("Unknown game config table '{}', kept as raw data", name);
                 }
             } catch (Exception e) {
@@ -138,7 +141,7 @@ public class GameConfigServiceImpl extends ServiceImpl<GameConfigVersionMapper, 
         }
         String version = versions.isEmpty() ? ConfigSnapshot.EMPTY_VERSION : sha256Hex(hashInput.toString());
         cachedSnapshot = new ConfigSnapshot(version, versions, contents,
-                combatConfig, lootConfig, affixConfig, aiConfig, dogTagConfig, mapGenerationConfig);
+                combatConfig, lootConfig, affixConfig, aiConfig, dogTagConfig, mapGenerationConfig, traderConfig);
         cacheLoaded = true;
         log.info("Game config cache loaded: version={}, tables={}", version, versions.keySet());
     }

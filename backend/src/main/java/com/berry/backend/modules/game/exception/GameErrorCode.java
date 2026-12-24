@@ -29,6 +29,9 @@ public enum GameErrorCode implements ErrorCode {
     INSUFFICIENT_FUNDS(400, "资金不足"),
     INVENTORY_FULL(400, "仓库空间不足"),
     ITEM_NOT_FOUND(404, "物品不存在"),
+    TRADE_NOT_ALLOWED(400, "该物品不可交易"),
+    MOD_NOT_ALLOWED(400, "该武器无法安装此配件"),
+    MOD_SLOT_OCCUPIED(409, "该配件槽位已安装其他配件"),
 
     // 商人/任务相关
     TRADER_NOT_FOUND(404, "商人不存在"),
