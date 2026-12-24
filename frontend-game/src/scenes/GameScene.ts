@@ -406,7 +406,9 @@ export class GameScene extends Phaser.Scene {
     }
     const text = this.selfWeapons.map((weapon, index) => {
       const marker = index === this.activeWeaponSlot ? '▶' : ' ';
-      return `${marker} [${index + 1}] ${weapon.name} ${weapon.ammoInMag}/${weapon.reserveAmmo}`;
+      const durabilityPct = weapon.maxDurability > 0
+        ? Math.round((weapon.durability / weapon.maxDurability) * 100) : 100;
+      return `${marker} [${index + 1}] ${weapon.name} ${weapon.ammoInMag}/${weapon.reserveAmmo} 耐久${durabilityPct}%`;
     }).join('   ');
     this.weaponText.setText(text);
   }

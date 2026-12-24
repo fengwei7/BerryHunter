@@ -70,7 +70,11 @@ public final class GameConfigParser {
                     doubleField(node, "recoilPerShotDegrees"),
                     doubleField(node, "maxRecoilDegrees"),
                     intField(node, "recoilRecoveryTicks"),
-                    text(node, "ammoId")));
+                    text(node, "ammoId"),
+                    intField(node, "maxDurability"),
+                    doubleField(node, "durabilityLossPerShot"),
+                    doubleField(node, "wornPenalty"),
+                    doubleField(node, "repairCostPerPoint")));
         }
         if (weapons.isEmpty()) {
             throw new IllegalArgumentException("combat.weapons must not be empty");

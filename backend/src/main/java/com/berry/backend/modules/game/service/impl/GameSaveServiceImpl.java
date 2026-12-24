@@ -17,6 +17,7 @@ import com.berry.backend.modules.game.simulation.item.LootConfig;
 import com.berry.backend.modules.game.simulation.trader.TraderConfig;
 import com.berry.backend.modules.game.vo.TraderCatalogVO;
 import com.berry.backend.modules.game.vo.TraderGoodVO;
+import com.berry.backend.modules.game.vo.WeaponDurabilityVO;
 import com.berry.backend.modules.game.vo.WeaponModVO;
 import com.berry.backend.modules.game.vo.WorkbenchCatalogVO;
 import lombok.RequiredArgsConstructor;
@@ -206,7 +207,7 @@ public class GameSaveServiceImpl implements GameSaveService {
         List<PlayerLoadout.DeployedWeapon> selected = selectFromActivePreset(
                 hideout.getLoadoutPresets(), array, combatConfig);
         if (selected.isEmpty()) {
-            selected = selectAutoByPriority(array, combatConfig.defaultLoadout());
+            selected = selectAutoByPriority(array, combatConfig);
         }
         return new PlayerLoadout(selected);
     }
@@ -255,7 +256,8 @@ public class GameSaveServiceImpl implements GameSaveService {
                         || !usedItemCodes.add(itemCode)) {
                     continue;
                 }
-                selected.add(new PlayerLoadout.DeployedWeapon(weaponCode, itemCode, itemMods(matched)));
+                selected.add(new PlayerLoadout.DeployedWeapon(weaponCode, itemCode,
+                        itemMods(matched), itemDurability(matched, combatConfig)));
             }
             return selected;
         }
@@ -279,10 +281,10 @@ public class GameSaveServiceImpl implements GameSaveService {
         return null;
     }
 
-    private List<PlayerLoadout.DeployedWeapon> selectAutoByPriority(ArrayNode stash, List<String> weaponPriority) {
+    private List<PlayerLoadout.DeployedWeapon> selectAutoByPriority(ArrayNode stash, CombatConfig combatConfig) {
         List<PlayerLoadout.DeployedWeapon> selected = new ArrayList<>();
         Set<String> usedItemCodes = new HashSet<>();
-        for (String weaponCode : weaponPriority) {
+        for (String weaponCode : combatConfig.defaultLoadout()) {
             if (selected.size() >= MAX_DEPLOYED_WEAPONS) {
                 break;
             }
@@ -294,7 +296,8 @@ public class GameSaveServiceImpl implements GameSaveService {
                 if (itemCode.isBlank() || !usedItemCodes.add(itemCode)) {
                     continue;
                 }
-                selected.add(new PlayerLoadout.DeployedWeapon(weaponCode, itemCode, itemMods(item)));
+                selected.add(new PlayerLoadout.DeployedWeapon(weaponCode, itemCode,
+                        itemMods(item), itemDurability(item, combatConfig)));
                 break;
             }
         }
@@ -383,7 +386,13 @@ public class GameSaveServiceImpl implements GameSaveService {
                     mod.maxSpreadDegreesDelta(), mod.recoilPerShotDegreesDelta(),
                     mod.maxRecoilDegreesDelta()));
         }
-        return new WorkbenchCatalogVO(hideout.getRubles() == null ? 0L : hideout.getRubles(), mods);
+        List<WeaponDurabilityVO> weapons = new java.util.ArrayList<>();
+        for (var weapon : combat.weapons().values()) {
+            weapons.add(new WeaponDurabilityVO(weapon.id(), weapon.name(), weapon.maxDurability(),
+                    weapon.repairCostPerPoint()));
+        }
+        return new WorkbenchCatalogVO(hideout.getRubles() == null ? 0L : hideout.getRubles(),
+                mods, weapons);
     }
 
     @Override
@@ -450,6 +459,51 @@ public class GameSaveServiceImpl implements GameSaveService {
         hideout.setStashItems(writeJson(stash));
         hideoutRepository.save(hideout);
         return hideout;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PlayerHideout repairWeapon(Long userId, String itemInstanceCode) {
+        PlayerHideout hideout = loadOrCreateHideout(userId);
+        CombatConfig combat = gameConfigService.loadSnapshot().combatConfig();
+        ArrayNode stash = readJsonArray(hideout.getStashItems());
+        int index = findStashIndex(stash, itemInstanceCode);
+        if (index < 0 || !(stash.get(index) instanceof ObjectNode weaponNode)) {
+            throw new GameException(GameErrorCode.ITEM_NOT_FOUND);
+        }
+        String weaponId = weaponNode.path("itemId").asText("");
+        if (!combat.hasWeapon(weaponId)) {
+            throw new GameException(GameErrorCode.ITEM_NOT_FOUND);
+        }
+        var weaponConfig = combat.weapon(weaponId);
+        double maxDurability = weaponConfig.maxDurability();
+        double current = itemDurability(weaponNode, combat);
+        if (current >= maxDurability - 1e-6) {
+            throw new GameException(GameErrorCode.WEAPON_NOT_DAMAGED);
+        }
+        long cost = (long) Math.ceil((maxDurability - current) * weaponConfig.repairCostPerPoint());
+        long rubles = hideout.getRubles() == null ? 0L : hideout.getRubles();
+        if (rubles < cost) {
+            throw new GameException(GameErrorCode.INSUFFICIENT_FUNDS);
+        }
+        weaponNode.put("durability", maxDurability);
+        hideout.setStashItems(writeJson(stash));
+        hideout.setRubles(rubles - cost);
+        hideoutRepository.save(hideout);
+        return hideout;
+    }
+
+    private double itemDurability(JsonNode item, CombatConfig combatConfig) {
+        String weaponId = item.path("itemId").asText("");
+        if (!combatConfig.hasWeapon(weaponId)) {
+            return -1.0;
+        }
+        double max = combatConfig.weapon(weaponId).maxDurability();
+        JsonNode durability = item.path("durability");
+        if (!durability.isNumber()) {
+            return max;
+        }
+        return Math.max(0.0, Math.min(durability.asDouble(), max));
     }
 
     private ArrayNode readJsonArray(String json) {

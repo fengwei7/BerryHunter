@@ -48,7 +48,8 @@ public final class GamePayloads {
             long serverTime) {
     }
 
-    public record WeaponSnapshot(String weaponCode, String name, int ammoInMag, int reserveAmmo) {
+    public record WeaponSnapshot(String weaponCode, String name, int ammoInMag, int reserveAmmo,
+                                 int durability, int maxDurability) {
     }
 
     public record PlayerSnapshot(

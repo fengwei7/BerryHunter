@@ -231,4 +231,26 @@ class GameSaveServiceTest {
         assertTrue(!hideout.getStashItems().contains("ak_muzzle_brake"));
         assertEquals(3500L, hideout.getRubles());
     }
+
+    @Test
+    void repairWeapon_consumesRublesAndRestoresDurability() {
+        PlayerHideout hideout = new PlayerHideout();
+        hideout.setId(30L);
+        hideout.setUserId(30L);
+        hideout.setRubles(5000L);
+        hideout.setStashItems("[{\"itemInstanceCode\":\"ak-worn\",\"itemId\":\"ak74m\",\"durability\":20.0}]");
+        when(hideoutRepository.findByUserId(30L)).thenReturn(hideout);
+
+        service.repairWeapon(30L, "ak-worn");
+        assertEquals(4360L, hideout.getRubles());
+        assertTrue(hideout.getStashItems().contains("\"durability\":100.0"));
+
+        GameException full = assertThrows(GameException.class,
+                () -> service.repairWeapon(30L, "ak-worn"));
+        assertEquals(GameErrorCode.WEAPON_NOT_DAMAGED.getCode(), full.getCode());
+
+        GameException notFound = assertThrows(GameException.class,
+                () -> service.repairWeapon(30L, "missing"));
+        assertEquals(GameErrorCode.ITEM_NOT_FOUND.getCode(), notFound.getCode());
+    }
 }

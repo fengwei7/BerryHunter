@@ -17,6 +17,7 @@ public final class WeaponHolderFactory {
             WeaponConfig weapon = combatConfig.weapon(weaponId);
             WeaponState state = new WeaponState();
             state.setWeaponId(weapon.id());
+            state.setDurability(weapon.maxDurability());
             state.setAmmoInMag(weapon.magazineSize());
             state.setReserveAmmo(weapon.reserveAmmo());
             holder.getSlots().add(state);
@@ -34,6 +35,8 @@ public final class WeaponHolderFactory {
             state.setWeaponId(weapon.id());
             state.setItemInstanceCode(deployed.itemInstanceCode());
             state.setMods(deployed.mods());
+            state.setDurability(deployed.durability() > 0.0 ? Math.min(deployed.durability(), weapon.maxDurability())
+                    : weapon.maxDurability());
             state.setAmmoInMag(weapon.magazineSize());
             state.setReserveAmmo(weapon.reserveAmmo());
             holder.getSlots().add(state);

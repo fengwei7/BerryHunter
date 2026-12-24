@@ -42,6 +42,40 @@ export const WEAPON_CATALOG: WeaponCatalogEntry[] = [
     defaultCarried: true,
   },
   {
+    code: 'm4a1',
+    name: 'M4A1',
+    caliber: '5.56×45',
+    weaponType: '突击步枪',
+    damage: 32,
+    fireRateRpm: 750,
+    magazineSize: 30,
+    reserveAmmo: 120,
+    reloadSeconds: 1.33,
+    spreadPerShotDegrees: 0.08,
+    maxSpreadDegrees: 0.9,
+    recoilPerShotDegrees: 0.35,
+    maxRecoilDegrees: 2.8,
+    description: '高射速 5.56 步枪，首发精准，连发后坐力与散射增长较温和。',
+    defaultCarried: false,
+  },
+  {
+    code: 'mp5',
+    name: 'MP5',
+    caliber: '9×19',
+    weaponType: '冲锋枪',
+    damage: 22,
+    fireRateRpm: 800,
+    magazineSize: 30,
+    reserveAmmo: 120,
+    reloadSeconds: 1.25,
+    spreadPerShotDegrees: 0.18,
+    maxSpreadDegrees: 2.2,
+    recoilPerShotDegrees: 0.22,
+    maxRecoilDegrees: 1.6,
+    description: '高射速冲锋枪，30 发弹匣，中近距离压制力强但单发伤害偏低。',
+    defaultCarried: false,
+  },
+  {
     code: 'pm',
     name: 'PM 手枪',
     caliber: '9×18',
@@ -97,6 +131,7 @@ export function selectAutomaticLoadout(stash: StashDisplayItem[]): AutomaticLoad
   const result: AutomaticLoadoutSlot[] = [];
   for (const weapon of WEAPON_CATALOG) {
     if (result.length >= MAX_RAID_WEAPONS) break;
+    if (!weapon.defaultCarried) continue;
     const item = stash.find((candidate) => {
       const code = candidate.itemId || candidate.id || '';
       const instanceCode = candidate.itemInstanceCode || candidate.id || '';

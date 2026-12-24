@@ -5,7 +5,7 @@
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('combat', '2026-12-24-2', NULL, $config$
+    ('combat', '2026-12-24-3', NULL, $config$
 {
   "defaultLoadout": [
     "ak74m",
@@ -28,7 +28,11 @@ VALUES
       "recoilPerShotDegrees": 0.5,
       "maxRecoilDegrees": 4.0,
       "recoilRecoveryTicks": 35,
-      "ammoId": "ammo_545"
+      "ammoId": "ammo_545",
+      "maxDurability": 100,
+      "durabilityLossPerShot": 0.25,
+      "wornPenalty": 0.5,
+      "repairCostPerPoint": 8.0
     },
     "pm": {
       "name": "PM 手枪",
@@ -43,7 +47,49 @@ VALUES
       "recoilPerShotDegrees": 0.3,
       "maxRecoilDegrees": 1.8,
       "recoilRecoveryTicks": 30,
-      "ammoId": "ammo_918"
+      "ammoId": "ammo_918",
+      "maxDurability": 100,
+      "durabilityLossPerShot": 0.2,
+      "wornPenalty": 0.5,
+      "repairCostPerPoint": 4.0
+    },
+    "m4a1": {
+      "name": "M4A1",
+      "damage": 32,
+      "fireRateRpm": 750.0,
+      "magazineSize": 30,
+      "reserveAmmo": 120,
+      "reloadTicks": 80,
+      "spreadDegrees": 0.0,
+      "spreadPerShotDegrees": 0.08,
+      "maxSpreadDegrees": 0.9,
+      "recoilPerShotDegrees": 0.35,
+      "maxRecoilDegrees": 2.8,
+      "recoilRecoveryTicks": 30,
+      "ammoId": "ammo_556",
+      "maxDurability": 100,
+      "durabilityLossPerShot": 0.22,
+      "wornPenalty": 0.5,
+      "repairCostPerPoint": 10.0
+    },
+    "mp5": {
+      "name": "MP5",
+      "damage": 22,
+      "fireRateRpm": 800.0,
+      "magazineSize": 30,
+      "reserveAmmo": 120,
+      "reloadTicks": 75,
+      "spreadDegrees": 0.3,
+      "spreadPerShotDegrees": 0.18,
+      "maxSpreadDegrees": 2.2,
+      "recoilPerShotDegrees": 0.22,
+      "maxRecoilDegrees": 1.6,
+      "recoilRecoveryTicks": 25,
+      "ammoId": "ammo_919",
+      "maxDurability": 100,
+      "durabilityLossPerShot": 0.18,
+      "wornPenalty": 0.5,
+      "repairCostPerPoint": 6.0
     }
   },
   "ammos": {
@@ -68,6 +114,28 @@ VALUES
       "falloffStart": 500.0,
       "falloffPerUnit": 0.0015,
       "damageDecayPerPenetration": 0.18
+    },
+    "ammo_556": {
+      "velocity": 950.0,
+      "gravity": 40.0,
+      "damageMultiplier": 1.0,
+      "penetration": 28.0,
+      "armorPenetration": 18.0,
+      "maxRange": 1600.0,
+      "falloffStart": 900.0,
+      "falloffPerUnit": 0.0009,
+      "damageDecayPerPenetration": 0.14
+    },
+    "ammo_919": {
+      "velocity": 420.0,
+      "gravity": 30.0,
+      "damageMultiplier": 1.0,
+      "penetration": 10.0,
+      "armorPenetration": 8.0,
+      "maxRange": 700.0,
+      "falloffStart": 350.0,
+      "falloffPerUnit": 0.002,
+      "damageDecayPerPenetration": 0.2
     }
   },
   "limbMultipliers": {
@@ -177,6 +245,74 @@ VALUES
       "maxSpreadDegreesDelta": 0.0,
       "recoilPerShotDegreesDelta": 0.0,
       "maxRecoilDegreesDelta": 0.0
+    },
+    "m4_muzzle_brake": {
+      "name": "M4 制退器",
+      "description": "降低连发后坐力",
+      "slot": "muzzle",
+      "allowedWeapons": [
+        "m4a1"
+      ],
+      "costRubles": 1600,
+      "damageDelta": 0,
+      "magazineSizeDelta": 0,
+      "reloadTicksDelta": 0,
+      "spreadDegreesDelta": 0.0,
+      "spreadPerShotDegreesDelta": -0.01,
+      "maxSpreadDegreesDelta": -0.1,
+      "recoilPerShotDegreesDelta": -0.1,
+      "maxRecoilDegreesDelta": -0.7
+    },
+    "m4_extended_mag": {
+      "name": "M4 40 发弹匣",
+      "description": "弹匣容量 +10",
+      "slot": "magazine",
+      "allowedWeapons": [
+        "m4a1"
+      ],
+      "costRubles": 1300,
+      "damageDelta": 0,
+      "magazineSizeDelta": 10,
+      "reloadTicksDelta": 12,
+      "spreadDegreesDelta": 0.0,
+      "spreadPerShotDegreesDelta": 0.0,
+      "maxSpreadDegreesDelta": 0.0,
+      "recoilPerShotDegreesDelta": 0.0,
+      "maxRecoilDegreesDelta": 0.0
+    },
+    "mp5_foregrip": {
+      "name": "MP5 垂直握把",
+      "description": "改善连发散布与后坐力",
+      "slot": "grip",
+      "allowedWeapons": [
+        "mp5"
+      ],
+      "costRubles": 900,
+      "damageDelta": 0,
+      "magazineSizeDelta": 0,
+      "reloadTicksDelta": 0,
+      "spreadDegreesDelta": 0.0,
+      "spreadPerShotDegreesDelta": -0.05,
+      "maxSpreadDegreesDelta": -0.3,
+      "recoilPerShotDegreesDelta": -0.04,
+      "maxRecoilDegreesDelta": -0.2
+    },
+    "mp5_extended_mag": {
+      "name": "MP5 45 发弹匣",
+      "description": "弹匣容量 +15",
+      "slot": "magazine",
+      "allowedWeapons": [
+        "mp5"
+      ],
+      "costRubles": 800,
+      "damageDelta": 0,
+      "magazineSizeDelta": 15,
+      "reloadTicksDelta": 10,
+      "spreadDegreesDelta": 0.0,
+      "spreadPerShotDegreesDelta": 0.0,
+      "maxSpreadDegreesDelta": 0.0,
+      "recoilPerShotDegreesDelta": 0.0,
+      "maxRecoilDegreesDelta": 0.0
     }
   }
 }
@@ -187,7 +323,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('loot', '2026-12-23-1', NULL, $config$
+    ('loot', '2026-12-24-2', NULL, $config$
 {
   "items": {
     "ak74m": {
@@ -288,6 +424,56 @@ VALUES
       ],
       "maxAffixes": 3,
       "lootTableId": "dog_tag"
+    },
+    "m4a1": {
+      "name": "M4A1",
+      "category": "WEAPON",
+      "weight": 3.1,
+      "gridWidth": 4,
+      "gridHeight": 2,
+      "tags": [
+        "weapon",
+        "rifle"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "weapon"
+    },
+    "mp5": {
+      "name": "MP5",
+      "category": "WEAPON",
+      "weight": 2.5,
+      "gridWidth": 3,
+      "gridHeight": 2,
+      "tags": [
+        "weapon",
+        "smg"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "weapon"
+    },
+    "ammo_556": {
+      "name": "5.56 弹药",
+      "category": "AMMO",
+      "weight": 0.01,
+      "gridWidth": 1,
+      "gridHeight": 1,
+      "tags": [
+        "ammo"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "ammo"
+    },
+    "ammo_919": {
+      "name": "9×19 弹药",
+      "category": "AMMO",
+      "weight": 0.01,
+      "gridWidth": 1,
+      "gridHeight": 1,
+      "tags": [
+        "ammo"
+      ],
+      "maxAffixes": 0,
+      "lootTableId": "ammo"
     }
   },
   "tables": {
@@ -331,6 +517,18 @@ VALUES
         "weight": 20,
         "minCount": 1,
         "maxCount": 1
+      },
+      {
+        "itemId": "mp5",
+        "weight": 8,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "ammo_919",
+        "weight": 20,
+        "minCount": 1,
+        "maxCount": 1
       }
     ],
     "rare": [
@@ -349,6 +547,18 @@ VALUES
       {
         "itemId": "ammo_545",
         "weight": 20,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "m4a1",
+        "weight": 8,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "itemId": "ammo_556",
+        "weight": 12,
         "minCount": 1,
         "maxCount": 1
       }
@@ -1229,7 +1439,7 @@ ON CONFLICT (config_name) DO NOTHING;
 INSERT INTO t_game_config_version
     (config_name, config_version, content_hash, content, create_by, create_time, update_by, update_time, deleted, version)
 VALUES
-    ('trader', '2026-12-24-1', NULL, $config$
+    ('trader', '2026-12-24-2', NULL, $config$
 {
   "goods": {
     "ak74m": {
@@ -1267,6 +1477,22 @@ VALUES
     "dog_tag_boss": {
       "buyPrice": 0,
       "sellPrice": 1500
+    },
+    "m4a1": {
+      "buyPrice": 28000,
+      "sellPrice": 14000
+    },
+    "mp5": {
+      "buyPrice": 12000,
+      "sellPrice": 6000
+    },
+    "ammo_556": {
+      "buyPrice": 1000,
+      "sellPrice": 350
+    },
+    "ammo_919": {
+      "buyPrice": 400,
+      "sellPrice": 130
     }
   }
 }

@@ -30,9 +30,17 @@ export interface WeaponModVO {
   maxRecoilDegreesDelta: number;
 }
 
+export interface WeaponDurabilityVO {
+  weaponCode: string;
+  name: string;
+  maxDurability: number;
+  repairCostPerPoint: number;
+}
+
 export interface WorkbenchCatalogVO {
   rubles: number;
   mods: WeaponModVO[];
+  weapons: WeaponDurabilityVO[];
 }
 
 const network = NetworkManager.getInstance();
@@ -47,4 +55,6 @@ export const HideoutFacilityAPI = {
     network.post<unknown>('/api/game/workbench/install', {itemInstanceCode, modId}),
   removeMod: (itemInstanceCode: string, modId: string) =>
     network.post<unknown>('/api/game/workbench/remove', {itemInstanceCode, modId}),
+  repairWeapon: (itemInstanceCode: string) =>
+    network.post<unknown>('/api/game/workbench/repair', {itemInstanceCode}),
 };

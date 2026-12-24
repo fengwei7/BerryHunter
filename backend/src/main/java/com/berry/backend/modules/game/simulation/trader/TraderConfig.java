@@ -42,6 +42,10 @@ public final class TraderConfig {
         goods.put("ammo_545", new Good("ammo_545", 900, 300));
         goods.put("ammo_918", new Good("ammo_918", 480, 150));
         goods.put("bandage", new Good("bandage", 300, 80));
+        goods.put("m4a1", new Good("m4a1", 28000, 14000));
+        goods.put("mp5", new Good("mp5", 12000, 6000));
+        goods.put("ammo_556", new Good("ammo_556", 1000, 350));
+        goods.put("ammo_919", new Good("ammo_919", 400, 130));
         goods.put("gold_chain", new Good("gold_chain", 0, 1200));
         goods.put("hard_drive", new Good("hard_drive", 0, 800));
         goods.put("dog_tag_scav", new Good("dog_tag_scav", 0, 500));

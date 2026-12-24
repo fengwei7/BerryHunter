@@ -16,6 +16,10 @@ export interface StashDisplayItem {
 export const ITEM_DISPLAY_NAMES: Record<string, string> = {
   ak74m: 'AK-74M',
   pm: 'PM 手枪',
+  m4a1: 'M4A1',
+  mp5: 'MP5',
+  ammo_556: '5.56 弹药',
+  ammo_919: '9×19 弹药',
   bandage: '绷带',
   ammo_545: '5.45 弹药',
   ammo_918: '9×18 弹药',

@@ -522,6 +522,36 @@ export class HideoutScene extends Phaser.Scene {
       body.appendChild(row);
     }
 
+    const durabilityRule = catalog.weapons.find((rule) => rule.weaponCode === selectedWeaponCode);
+    const maxDurability = durabilityRule?.maxDurability ?? 100;
+    const currentDurability = this.extractItemDurability(selectedWeapon, maxDurability);
+    const repairCost = Math.max(0, Math.ceil((maxDurability - currentDurability)
+      * (durabilityRule?.repairCostPerPoint ?? 0)));
+    const durabilityBox = document.createElement('div');
+    durabilityBox.style.cssText = 'padding:10px;margin-bottom:8px;border:1px solid #333;background:#1b1b1b;font-size:13px;color:#dddddd;';
+    const durabilityInfo = document.createElement('span');
+    durabilityInfo.textContent = `当前武器耐久：${currentDurability.toFixed(1)} / ${maxDurability}`
+      + (repairCost > 0 ? `    维修费用：₽ ${repairCost}` : '    （耐久已满）');
+    durabilityBox.appendChild(durabilityInfo);
+    if (repairCost > 0) {
+      const repairBtn = document.createElement('button');
+      repairBtn.type = 'button';
+      repairBtn.textContent = '维修至满耐久';
+      repairBtn.style.cssText = 'margin-left:12px;padding:4px 12px;border:1px solid #4ad94a;background:#222;color:#4ad94a;cursor:pointer;font-family:monospace;font-size:13px;';
+      repairBtn.addEventListener('click', async () => {
+        repairBtn.disabled = true;
+        try {
+          await HideoutFacilityAPI.repairWeapon(selectedCode!);
+          await this.reloadSaveAfterAction();
+          if (body.isConnected) await this.renderWorkbenchAsync(body);
+        } catch (error: any) {
+          repairBtn.disabled = false;
+          message.style.color = '#d94a4a';
+          message.textContent = `维修失败：${error?.response?.data?.message || error?.message || '请稍后重试'}`;
+        }
+      });
+      durabilityBox.appendChild(repairBtn);
+    }
     const installedIds = this.extractItemMods(selectedWeapon);
     const installedMods = installedIds.map((id) => modsById.get(id)).filter((m): m is WeaponModVO => !!m);
     const occupiedSlots = new Map(installedMods.map((mod) => [mod.slot, mod.id]));
@@ -529,9 +559,10 @@ export class HideoutScene extends Phaser.Scene {
 
     const section = document.createElement('div');
     const sectionTitle = document.createElement('div');
-    sectionTitle.textContent = `可安装配件 — ${resolveItemName(selectedWeapon)}`;
+    sectionTitle.textContent = `配件改装 — ${resolveItemName(selectedWeapon)}`;
     sectionTitle.style.cssText = 'margin-bottom:6px;font-size:15px;color:#4ad94a;font-weight:bold;';
     section.appendChild(sectionTitle);
+    section.appendChild(durabilityBox);
 
     const message = document.createElement('div');
     message.style.cssText = 'min-height:18px;font-size:13px;color:#ffaa66;margin-bottom:6px;';
@@ -587,6 +618,12 @@ export class HideoutScene extends Phaser.Scene {
     }
     section.appendChild(message);
     body.appendChild(section);
+  }
+
+  private extractItemDurability(item: StashDisplayItem, maxDurability: number): number {
+    const raw = (item as unknown as { durability?: unknown }).durability;
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return maxDurability;
+    return Math.max(0, Math.min(raw, maxDurability));
   }
 
   private extractItemMods(item: StashDisplayItem): string[] {

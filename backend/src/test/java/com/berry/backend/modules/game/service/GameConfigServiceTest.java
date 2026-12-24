@@ -49,7 +49,9 @@ class GameConfigServiceTest {
                       "reserveAmmo": 90, "reloadTicks": 90, "spreadDegrees": 0.0,
                       "spreadPerShotDegrees": 0.5, "maxSpreadDegrees": 4.0,
                       "recoilPerShotDegrees": 0.6, "maxRecoilDegrees": 3.0,
-                      "recoilRecoveryTicks": 35, "ammoId": "ammo_545"
+                      "recoilRecoveryTicks": 35, "ammoId": "ammo_545",
+                      "maxDurability": 100, "durabilityLossPerShot": 0.25,
+                      "wornPenalty": 0.5, "repairCostPerPoint": 8.0
                     }
                   },
                   "ammos": {

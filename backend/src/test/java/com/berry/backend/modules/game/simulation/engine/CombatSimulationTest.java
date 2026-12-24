@@ -277,5 +277,13 @@ class CombatSimulationTest {
         assertEquals(base.reloadTicks() + 15, modded.reloadTicks());
         assertEquals(base.recoilPerShotDegrees() - 0.12, modded.recoilPerShotDegrees(), 1e-9);
         assertEquals(base.maxRecoilDegrees() - 0.8, modded.maxRecoilDegrees(), 1e-9);
+
+        // 50% 耐久时 wornPenalty=0.5 -> 散布/后坐力放大约 1.25 倍
+        WeaponConfig worn = config.effectiveWeapon(CombatConfig.AK74M, List.of(), 50.0);
+        assertEquals(base.spreadPerShotDegrees() * 1.25, worn.spreadPerShotDegrees(), 1e-9);
+        assertEquals(base.recoilPerShotDegrees() * 1.25, worn.recoilPerShotDegrees(), 1e-9);
+        WeaponConfig brokenStats = config.effectiveWeapon(CombatConfig.M4A1,
+                List.of("m4_extended_mag"), 100.0);
+        assertEquals(40, brokenStats.magazineSize());
     }
 }

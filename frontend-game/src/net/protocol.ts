@@ -147,6 +147,8 @@ export interface WeaponSnapshot {
   name: string;
   ammoInMag: number;
   reserveAmmo: number;
+  durability: number;
+  maxDurability: number;
 }
 
 export interface PlayerSnapshot {

@@ -38,6 +38,14 @@ public final class LootConfig {
                 3.3, 4, 2, Set.of("weapon", "rifle"), 0, "weapon"));
         items.put(CombatConfig.PM, new ItemDefinition(CombatConfig.PM, "PM 手枪", ItemCategory.WEAPON,
                 0.73, 2, 1, Set.of("weapon", "pistol"), 0, "weapon"));
+        items.put(CombatConfig.M4A1, new ItemDefinition(CombatConfig.M4A1, "M4A1", ItemCategory.WEAPON,
+                3.1, 4, 2, Set.of("weapon", "rifle"), 0, "weapon"));
+        items.put(CombatConfig.MP5, new ItemDefinition(CombatConfig.MP5, "MP5", ItemCategory.WEAPON,
+                2.5, 3, 2, Set.of("weapon", "smg"), 0, "weapon"));
+        items.put(CombatConfig.AMMO_556, new ItemDefinition(CombatConfig.AMMO_556, "5.56 弹药", ItemCategory.AMMO,
+                0.01, 1, 1, Set.of("ammo"), 0, "ammo"));
+        items.put(CombatConfig.AMMO_919, new ItemDefinition(CombatConfig.AMMO_919, "9×19 弹药", ItemCategory.AMMO,
+                0.01, 1, 1, Set.of("ammo"), 0, "ammo"));
         items.put("bandage", new ItemDefinition("bandage", "绷带", ItemCategory.MEDICAL, 0.1, 1, 1,
                 Set.of("medical"), 0, "common"));
         items.put("ammo_545", new ItemDefinition("ammo_545", "5.45 弹药", ItemCategory.AMMO, 0.01, 1, 1,
@@ -59,11 +67,15 @@ public final class LootConfig {
         tables.put("military", List.of(
                 new LootTableEntry("ammo_545", 50, 1, 1),
                 new LootTableEntry("gold_chain", 30, 1, 1),
-                new LootTableEntry("hard_drive", 20, 1, 1)));
+                new LootTableEntry("hard_drive", 20, 1, 1),
+                new LootTableEntry("mp5", 8, 1, 1),
+                new LootTableEntry("ammo_919", 20, 1, 1)));
         tables.put("rare", List.of(
                 new LootTableEntry("gold_chain", 50, 1, 1),
                 new LootTableEntry("hard_drive", 30, 1, 1),
-                new LootTableEntry("ammo_545", 20, 1, 1)));
+                new LootTableEntry("ammo_545", 20, 1, 1),
+                new LootTableEntry("m4a1", 8, 1, 1),
+                new LootTableEntry("ammo_556", 12, 1, 1)));
         return new LootConfig(items, tables, 45, 20, 30.0);
     }
 

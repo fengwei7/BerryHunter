@@ -10,9 +10,14 @@ import java.util.List;
  */
 public record PlayerLoadout(List<DeployedWeapon> weapons) {
 
-    public record DeployedWeapon(String weaponCode, String itemInstanceCode, List<String> mods) {
+    public record DeployedWeapon(String weaponCode, String itemInstanceCode, List<String> mods,
+                                 double durability) {
         public DeployedWeapon(String weaponCode, String itemInstanceCode) {
-            this(weaponCode, itemInstanceCode, List.of());
+            this(weaponCode, itemInstanceCode, List.of(), -1.0);
+        }
+
+        public DeployedWeapon(String weaponCode, String itemInstanceCode, List<String> mods) {
+            this(weaponCode, itemInstanceCode, mods, -1.0);
         }
 
         public DeployedWeapon {

@@ -99,6 +99,15 @@ public class GameSettlementServiceImpl implements GameSettlementService {
             stashJson = appendStashItems(stashJson, event.result().extractedItems());
             stashChanged = true;
         }
+        if (raidStatus != RaidStatus.DIED && raidStatus != RaidStatus.MISSING
+                && !event.deployedWeaponDurability().isEmpty()) {
+            String updatedStash = updateStashWeaponDurability(stashJson,
+                    event.deployedWeaponDurability());
+            if (!updatedStash.equals(stashJson)) {
+                stashJson = updatedStash;
+                stashChanged = true;
+            }
+        }
         if (stashChanged) {
             hideout.setStashItems(stashJson);
             hideoutRepository.save(hideout);
@@ -142,6 +151,42 @@ public class GameSettlementServiceImpl implements GameSettlementService {
         }
         try {
             return objectMapper.writeValueAsString(kept);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to serialize stash items", e);
+        }
+    }
+
+    private String updateStashWeaponDurability(String existingJson, java.util.Map<String, Double> durabilityByCode) {
+        ArrayNode array;
+        try {
+            JsonNode node = existingJson == null || existingJson.isBlank()
+                    ? objectMapper.readTree(EMPTY_ARRAY) : objectMapper.readTree(existingJson);
+            if (node instanceof ArrayNode existingArray) {
+                array = existingArray;
+            } else {
+                array = objectMapper.createArrayNode();
+            }
+        } catch (Exception e) {
+            array = objectMapper.createArrayNode();
+        }
+        boolean changed = false;
+        for (JsonNode item : array) {
+            String code = item.path("itemInstanceCode").asText("");
+            if (code.isBlank()) {
+                code = item.path("id").asText("");
+            }
+            Double durability = durabilityByCode.get(code);
+            if (durability != null && item instanceof ObjectNode objectNode) {
+                double rounded = Math.round(durability * 100.0) / 100.0;
+                objectNode.put("durability", rounded);
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return existingJson;
+        }
+        try {
+            return objectMapper.writeValueAsString(array);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to serialize stash items", e);
         }

@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.berry.backend.common.constants.ApiConstants;
 import com.berry.backend.common.vo.Result;
 import com.berry.backend.modules.game.convert.GameConvert;
+import com.berry.backend.modules.game.dto.RepairWeaponDTO;
 import com.berry.backend.modules.game.dto.WeaponModActionDTO;
 import com.berry.backend.modules.game.entity.PlayerCharacter;
 import com.berry.backend.modules.game.entity.PlayerHideout;
@@ -35,6 +36,14 @@ public class GameWorkbenchController {
         Long userId = StpUtil.getLoginIdAsLong();
         PlayerHideout hideout = gameSaveService.installWeaponMod(userId,
                 dto.getItemInstanceCode(), dto.getModId());
+        PlayerCharacter character = gameSaveService.loadOrCreateCharacter(userId);
+        return Result.success(gameConvert.toHideoutVO(hideout, character));
+    }
+
+    @PostMapping("/repair")
+    public Result<HideoutVO> repair(@RequestBody RepairWeaponDTO dto) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        PlayerHideout hideout = gameSaveService.repairWeapon(userId, dto.getItemInstanceCode());
         PlayerCharacter character = gameSaveService.loadOrCreateCharacter(userId);
         return Result.success(gameConvert.toHideoutVO(hideout, character));
     }

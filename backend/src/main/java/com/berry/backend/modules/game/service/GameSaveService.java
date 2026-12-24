@@ -48,4 +48,6 @@ public interface GameSaveService {
     PlayerHideout installWeaponMod(Long userId, String itemInstanceCode, String modId);
 
     PlayerHideout removeWeaponMod(Long userId, String itemInstanceCode, String modId);
+
+    PlayerHideout repairWeapon(Long userId, String itemInstanceCode);
 }

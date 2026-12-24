@@ -32,6 +32,7 @@ public enum GameErrorCode implements ErrorCode {
     TRADE_NOT_ALLOWED(400, "该物品不可交易"),
     MOD_NOT_ALLOWED(400, "该武器无法安装此配件"),
     MOD_SLOT_OCCUPIED(409, "该配件槽位已安装其他配件"),
+    WEAPON_NOT_DAMAGED(400, "武器耐久已满，无需维修"),
 
     // 商人/任务相关
     TRADER_NOT_FOUND(404, "商人不存在"),

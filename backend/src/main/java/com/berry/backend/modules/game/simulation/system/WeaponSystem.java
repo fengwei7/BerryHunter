@@ -67,7 +67,7 @@ public final class WeaponSystem implements System {
                 continue;
             }
             for (WeaponState state : holder.getSlots()) {
-                WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods());
+                WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods(), state.getDurability());
                 if (state.getFireCooldownTicks() > 0) {
                     state.setFireCooldownTicks(state.getFireCooldownTicks() - 1);
                 }
@@ -126,13 +126,15 @@ public final class WeaponSystem implements System {
             return;
         }
         WeaponState state = holder.getSlots().get(slotIndex);
-        WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods());
+        WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods(), state.getDurability());
         AmmoConfig ammo = config.ammo(weapon.ammoId());
+        double durability = state.getDurability() < 0.0 ? weapon.maxDurability() : state.getDurability();
         if (state.getReloadTicksRemaining() > 0 || state.getFireCooldownTicks() > 0
-                || state.getAmmoInMag() <= 0) {
+                || state.getAmmoInMag() <= 0 || durability <= 0.0) {
             return;
         }
         int burstShotIndex = state.getConsecutiveShots();
+        state.setDurability(Math.max(0.0, durability - weapon.durabilityLossPerShot()));
         state.setAmmoInMag(state.getAmmoInMag() - 1);
         state.setFireCooldownTicks(fireIntervalTicks(weapon, ctx.settings().tickRate()));
         state.setConsecutiveShots(burstShotIndex + 1);
@@ -182,7 +184,7 @@ public final class WeaponSystem implements System {
             slotIndex = holder.getActiveSlot();
         }
         WeaponState state = holder.getSlots().get(slotIndex);
-        WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods());
+        WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods(), state.getDurability());
         if (state.getReloadTicksRemaining() > 0
                 || state.getAmmoInMag() >= weapon.magazineSize()
                 || state.getReserveAmmo() <= 0) {
@@ -218,7 +220,7 @@ public final class WeaponSystem implements System {
     }
 
     private void finishReload(WeaponState state) {
-        WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods());
+        WeaponConfig weapon = config.effectiveWeapon(state.getWeaponId(), state.getMods(), state.getDurability());
         int needed = weapon.magazineSize() - state.getAmmoInMag();
         int moved = Math.min(needed, state.getReserveAmmo());
         state.setAmmoInMag(state.getAmmoInMag() + moved);

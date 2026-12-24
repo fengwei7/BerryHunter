@@ -190,4 +190,29 @@ class GameSettlementServiceTest {
         verify(characterRepository).save(charA);
         verify(characterRepository).save(charB);
     }
+
+    @Test
+    void settle_extractUpdatesDeployedWeaponDurabilityInStash() {
+        SysUser user = new SysUser();
+        user.setId(301L);
+        user.setCode("durability-user");
+        when(sysUserRepository.findByCode("durability-user")).thenReturn(user);
+        when(raidLogRepository.findByUserIdAndRaidCode(301L, "raid-dur")).thenReturn(null);
+        PlayerHideout hideout = new PlayerHideout();
+        hideout.setId(31L);
+        hideout.setStashItems("[{\"itemInstanceCode\":\"w1\",\"itemId\":\"ak74m\",\"durability\":100.0}]");
+        when(gameSaveService.loadOrCreateHideout(301L)).thenReturn(hideout);
+        PlayerCharacter character = new PlayerCharacter();
+        character.setId(32L);
+        character.setStats("{}");
+        when(gameSaveService.loadOrCreateCharacter(301L)).thenReturn(character);
+        RoomEndedEvent event = new RoomEndedEvent("room-dur", "raid-dur", "durability-user",
+                "factory", "seed", "standard", "layout", "cfg",
+                new RaidResultSummary("raid-dur", "extracted", 30, 2,
+                        List.of(), List.of(), List.of()),
+                List.of("w1"), java.util.Map.of("w1", 42.5));
+        service.settle(event);
+        assertTrue(hideout.getStashItems().contains("42.5"));
+        verify(hideoutRepository).save(hideout);
+    }
 }

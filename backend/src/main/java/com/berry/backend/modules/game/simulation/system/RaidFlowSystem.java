@@ -76,7 +76,12 @@ public final class RaidFlowSystem implements System {
                 ctx.endRaid(RaidStatus.EXTRACTED);
             }
         } else if (command instanceof GameCommand.LeaveRoom leaveRoom) {
-            if (ctx.removePlayer(leaveRoom.userCode())) {
+            // 最后一名玩家离开时先结算再移除实体，保证中止结算仍能拿到背包/武器耐久
+            if (ctx.state() == RoomState.RUNNING && ctx.players().size() <= 1
+                    && ctx.findPlayer(leaveRoom.userCode()) != null) {
+                ctx.endRaid(RaidStatus.ABORTED);
+                ctx.removePlayer(leaveRoom.userCode());
+            } else if (ctx.removePlayer(leaveRoom.userCode())) {
                 if (ctx.players().isEmpty()) {
                     ctx.endRaid(RaidStatus.ABORTED);
                 } else {

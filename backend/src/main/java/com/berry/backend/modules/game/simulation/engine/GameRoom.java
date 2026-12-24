@@ -624,9 +624,25 @@ public final class GameRoom implements RoomContext {
                 : List.of();
         RaidResultSummary result = new RaidResultSummary(raidCode, status.wire(), elapsedSeconds,
                 killsAi, extractedItems, List.copyOf(lostItems), collectedDogTags);
+        java.util.Map<String, Double> durabilityMap = new java.util.LinkedHashMap<>();
+        if (entity != null) {
+            WeaponHolderComponent holder = entity.get(WeaponHolderComponent.class);
+            if (holder != null) {
+                for (WeaponState state : holder.getSlots()) {
+                    String itemCode = state.getItemInstanceCode();
+                    if (itemCode == null || itemCode.isBlank()) {
+                        continue;
+                    }
+                    WeaponConfig weaponConfig = combatConfig.weapon(state.getWeaponId());
+                    double durability = state.getDurability() < 0.0
+                            ? weaponConfig.maxDurability() : state.getDurability();
+                    durabilityMap.put(itemCode, durability);
+                }
+            }
+        }
         RoomEndedEvent event = new RoomEndedEvent(roomCode, raidCode, slot.getUserCode(),
                 mapTemplateCode, mapSeed, mapMode.wire(), layoutHash, config.version(), result,
-                slot.getDeployedWeaponCodes());
+                slot.getDeployedWeaponCodes(), durabilityMap);
         slot.setSettled(true);
         pendingEndedEvents.add(event);
         this.lastRoomEndedEvent = event;
